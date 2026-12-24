@@ -21,7 +21,9 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "== файлы из $REF"
 [ "$REF" = HEAD ] || git -C "$REPO" fetch -q origin "${REF#origin/}"
-git -C "$REPO" archive "$REF" infra | tar -x -C "$TMP"
+# autocrlf=false: на Windows git archive иначе отдаёт все файлы с CRLF, а на сервере нужен только LF
+# (24.12.2026 CR попали в порты приложений и таблицы nginx)
+git -C "$REPO" -c core.autocrlf=false archive "$REF" infra | tar -x -C "$TMP"
 # Windows-checkout может дать CRLF — на сервере только LF
 find "$TMP" -type f \( -name '*.sh' -o -name '*.yml' -o -name '*.cnf' \) -exec sed -i 's/\r$//' {} +
 

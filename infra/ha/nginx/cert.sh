@@ -59,7 +59,7 @@ issue() {
         force=(--force); echo "список доменов новый или изменился — выпускаю заново"
     fi
     "$ACME" --home "$ACME_HOME" --issue --dns dns_yc --server letsencrypt "${args[@]}" "${force[@]}" \
-        --keylength ec-256 --dnssleep 60 || rc=$?
+        --keylength ec-384 --dnssleep 60 || rc=$?
     # код 2 у acme.sh — «пока не пора продлевать», это не ошибка
     [ "$rc" = 0 ] || [ "$rc" = 2 ] || die "acme.sh не выпустил сертификат (код $rc) — см. вывод выше"
     install -d -m 700 "$CERT_DIR"
@@ -78,7 +78,7 @@ check() {
     for d in "${CERT_NAMES[@]}"; do args+=(-d "$d"); done
     tmp="$(mktemp -d)"
     "$ACME" --home "$ACME_HOME" --config-home "$tmp" --cert-home "$tmp/certs" --issue --dns dns_yc --server letsencrypt_test \
-        "${args[@]}" --keylength ec-256 --dnssleep 60 || rc=$?
+        "${args[@]}" --keylength ec-384 --dnssleep 60 || rc=$?
     rm -rf "$tmp"
     [ "$rc" = 0 ] || die "пробный выпуск не прошёл (код $rc) — настоящий пока не запускать"
     echo "пробный выпуск на ${#CERT_NAMES[@]} имён прошёл"
