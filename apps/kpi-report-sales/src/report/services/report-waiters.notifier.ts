@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import { WsService } from '@/core/ws';
+import { WsService, type WsClientPayload } from '@/core/ws';
 import { ReportWaitersStore, type ReportWaitKey } from './report-waiters.store';
 
 /** Событие WS: имя и тело (как `WsService.sendToClient`). */
-export interface ReportWsMessage {
+export interface ReportWsMessage extends WsClientPayload {
     event: string;
     data: unknown;
 }
