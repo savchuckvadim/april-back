@@ -32,6 +32,12 @@ grep -v '^#' "$YANDEX_ENV" | grep -q '<' && die "в $YANDEX_ENV остались
 [ -s "${YC_SA_Key_File_Path:-/nonexistent}" ] || [ -n "${YC_SA_Key_File_PEM_b64:-}" ] \
     || die "нет файла закрытого ключа YC_SA_Key_File_Path (или YC_SA_Key_File_PEM_b64)"
 
+# Let's Encrypt стоит за Cloudflare, из России отдельные соединения не открываются (24.12.2026, FirstVDS:
+# 2 из 12), а curl внутри acme.sh без предела ждёт каждое около двух минут. Свой .curlrc: ждать 5 с и повторить
+install -d -m 755 "$ACME_HOME"
+printf 'connect-timeout = 5\nretry = 6\nretry-delay = 2\nretry-connrefused\n' > "$ACME_HOME/.curlrc"
+export CURL_HOME="$ACME_HOME"
+
 install_acme() {
     [ -x "$ACME" ] && return
     log "ставлю acme.sh"

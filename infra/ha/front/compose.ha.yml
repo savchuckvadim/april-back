@@ -1,0 +1,28 @@
+# Compose «front» на узле — ДОПОЛНЕНИЕ к docker-compose.prod.yml из репозитория фронта, а не его копия:
+# приложения и образы остаются там, здесь только отличия узла.
+#   - порт публикуется ещё и на адресе WireGuard: nginx соседа берёт этот фронт как запасной;
+#   - предел памяти: разросшийся фронт Docker перезапустит один, а не весь узел уйдёт в подкачку.
+# Порты — из node.env узла, под них написана таблица infra/ha/nginx/sites/front.sites.
+x-mem: &mem {mem_limit: 1g, memswap_limit: 1g}
+services:
+  front-bitrix:
+    <<: *mem
+    ports: ['${WG_IP:?задай WG_IP в node.env}:${PORT_BITRIX}:3000']
+  front-admin:
+    <<: *mem
+    ports: ['${WG_IP}:${PORT_ADMIN}:3000']
+  front-kpi-sales:
+    <<: *mem
+    ports: ['${WG_IP}:${PORT_KPI_SALES}:3000']
+  front-kpi-service:
+    <<: *mem
+    ports: ['${WG_IP}:${PORT_KPI_SERVICE}:3000']
+  front-konstructor:
+    <<: *mem
+    ports: ['${WG_IP}:${PORT_KONSTRUCTOR}:3000']
+  front-event-sales:
+    <<: *mem
+    ports: ['${WG_IP}:${PORT_EVENT_SALES}:3000']
+  front-event-service:
+    <<: *mem
+    ports: ['${WG_IP}:${PORT_EVENT_SERVICE}:3000']
