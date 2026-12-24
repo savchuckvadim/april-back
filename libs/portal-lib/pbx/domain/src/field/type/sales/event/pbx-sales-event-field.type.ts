@@ -815,6 +815,8 @@ export const PBX_SALES_EVENT_FIELDS = [
         code: 'concurents_multiple',
         lead: '',
         company: 'CONCURENTS_MULTIPLE',
+        // Контакт — конкурент конкретного человека (импорт, 24.12.2026).
+        contact: 'CONCURENTS_MULTIPLE',
         deal: 'CONCURENTS_MULTIPLE',
         smart: '',
         task: '',

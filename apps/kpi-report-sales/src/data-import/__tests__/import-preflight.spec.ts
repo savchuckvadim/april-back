@@ -59,26 +59,65 @@ const portal = {
                     items: [{ code: 'other', bitrixId: 80 }],
                 } as unknown as IField)
               : undefined,
+    getContactField: (code: string): IField | undefined =>
+        code === 'concurents_multiple'
+            ? ({ bitrixId: 'C_CONC', items: [] } as unknown as IField)
+            : code === 'op_import_amount'
+              ? ({ bitrixId: 'C_AMOUNT', items: [] } as unknown as IField)
+              : undefined,
     getFieldBitrixId: (field: IField) => `UF_CRM_${field.bitrixId}`,
 };
 
-const bitrix = () =>
+const CONTACT_LIVE = {
+    UF_CRM_C_AMOUNT: { type: 'money', isMultiple: false },
+    UF_CRM_C_CONC: {
+        type: 'enumeration',
+        isMultiple: true,
+        items: [{ ID: '71', VALUE: 'Консультант+' }],
+    },
+};
+
+const contacts: ImportCompanyDraft['contacts'] = [
+    {
+        rowNumbers: [2],
+        lastName: 'Иванов',
+        name: 'Иван',
+        secondName: null,
+        position: null,
+        phones: [],
+        emails: [],
+        amount: 100,
+        currency: 'RUB',
+        competitors: [
+            {
+                raw: 'К+ Проф',
+                brand: 'kons_plus',
+                kit: 'Проф',
+                recognized: true,
+            },
+        ],
+    },
+];
+
+const bitrix = (contactLive: object = CONTACT_LIVE) =>
     new FakeBitrix(
         () => ({ result: true }),
         method =>
             method === 'crm.company.fields'
                 ? { result: LIVE }
-                : method === 'crm.requisite.preset.list'
-                  ? {
-                        result: [
-                            {
-                                ID: '1',
-                                XML_ID: '#CRM_REQUISITE_PRESET_DEF_RU_COMPANY#',
-                                ACTIVE: 'Y',
-                            },
-                        ],
-                    }
-                  : { result: [] },
+                : method === 'crm.contact.fields'
+                  ? { result: contactLive }
+                  : method === 'crm.requisite.preset.list'
+                    ? {
+                          result: [
+                              {
+                                  ID: '1',
+                                  XML_ID: '#CRM_REQUISITE_PRESET_DEF_RU_COMPANY#',
+                                  ACTIVE: 'Y',
+                              },
+                          ],
+                      }
+                    : { result: [] },
     );
 
 describe('runImportPreflight', () => {
@@ -137,6 +176,53 @@ describe('runImportPreflight', () => {
     });
 });
 
+describe('runImportPreflight: поля контакта', () => {
+    const run = (fake: FakeBitrix, patch: Partial<ImportCompanyDraft>) =>
+        runImportPreflight({
+            bitrix: fake,
+            portal,
+            override: { override: {}, warnings: [] },
+            companies: [company(patch)],
+            addListVariants: false,
+        });
+
+    it('свои поля контакта и ID вариантов — по полю контакта; недостающие — одним замечанием', async () => {
+        const result = await run(bitrix(), { contacts });
+
+        expect(result.map.fields.contactAmount?.fieldName).toBe(
+            'UF_CRM_C_AMOUNT',
+        );
+        expect(result.map.contactCompetitorItemIds).toEqual({ kons_plus: 71 });
+        const lost = result.warnings.filter(w => w.startsWith('Контакты:'));
+        expect(lost).toEqual([
+            'Контакты: на портале нет полей — Комплект конкурента, Конкурент (исходный текст). У контактов эти данные не запишем, у компании — запишем.',
+        ]);
+    });
+
+    it('поле другого типа — в то же замечание', async () => {
+        const result = await run(
+            bitrix({ UF_CRM_C_AMOUNT: { type: 'string' } }),
+            { contacts },
+        );
+
+        const lost = result.warnings.filter(w => w.startsWith('Контакты:'));
+        expect(lost).toHaveLength(1);
+        expect(lost[0]).toContain(
+            'Сумма, Конкуренты, Комплект конкурента, Конкурент (исходный текст)',
+        );
+    });
+
+    it('у контактов нет данных — crm.contact.fields не читается', async () => {
+        const fake = bitrix();
+        const result = await run(fake, { contacts: [] });
+
+        expect(fake.calls.map(c => c.method)).not.toContain(
+            'crm.contact.fields',
+        );
+        expect(result.warnings.join()).not.toContain('Контакты:');
+    });
+});
+
 describe('ImportListVariantWriter', () => {
     const map = (): ImportWriteFieldMap => ({
         fields: {
@@ -147,6 +233,7 @@ describe('ImportListVariantWriter', () => {
             },
         },
         competitorItemIds: {},
+        contactCompetitorItemIds: {},
         listNameItemIds: { salesmax: 525 },
     });
 

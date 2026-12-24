@@ -2,6 +2,8 @@ import { CompetitorMatch } from '../competitor/competitor-match.util';
 import { uniquePhones } from '../normalize/phone-cell.util';
 import { ImportRowIssue } from '../shared/issue.types';
 import { titleKey, uniqueStrings } from '../shared/text.util';
+import { sumCompanyAmount } from './company-amount.util';
+import { competitorCommentLines } from './competitor-comment.util';
 import { buildCompanyContacts } from './contact-merge.util';
 import { ImportCompanyDraft, NormalizedImportRow } from './import-draft.types';
 import { ScalarRowKey, pickFirst } from './pick-first.util';
@@ -77,6 +79,8 @@ function buildCompany(
         rows.find(row => row.requisiteType)?.requisiteType ?? null;
     const contactsResult = buildCompanyContacts(rows, title);
     issues.push(...contactsResult.issues);
+    const money = sumCompanyAmount(rows);
+    issues.push(...money.issues);
 
     const company: ImportCompanyDraft = {
         groupKey,
@@ -91,9 +95,8 @@ function buildCompany(
         source: field('source', 'Источник'),
         segment: field('segment', 'Сегмент клиента'),
         listName: field('listName', 'Название списка'),
-        amount: field('amount', 'Сумма'),
-        currency:
-            rows.find(row => row.amount !== null)?.currency ?? rows[0].currency,
+        amount: money.amount,
+        currency: money.currency,
         competitors: uniqueCompetitors(rows),
         comment: joinComments(rows),
         phones: uniquePhones(rows.flatMap(row => row.companyPhones)),
@@ -117,15 +120,17 @@ function differentTitles(rows: NormalizedImportRow[]): ImportRowIssue[] {
         }));
 }
 
+/**
+ * Повтор — только тот же исходный текст: вторая лицензия той же линейки не
+ * должна пропасть из «Конкурент (из базы)».
+ */
 function uniqueCompetitors(rows: NormalizedImportRow[]): CompetitorMatch[] {
     const seen = new Set<string>();
     const result: CompetitorMatch[] = [];
     for (const row of rows) {
         const match = row.competitor;
         if (!match) continue;
-        const key = match.recognized
-            ? `${match.brand}|${match.kit ?? ''}`
-            : `raw|${match.raw.toLowerCase()}`;
+        const key = match.raw.toLowerCase();
         if (seen.has(key)) continue;
         seen.add(key);
         result.push(match);
@@ -133,13 +138,17 @@ function uniqueCompetitors(rows: NormalizedImportRow[]): CompetitorMatch[] {
     return result;
 }
 
-/** Комментарии строк и приписки к телефонам — без повторов, построчно. */
+/**
+ * Комментарии строк и приписки к телефонам, затем строки по конкурентам —
+ * без повторов, построчно.
+ */
 function joinComments(rows: NormalizedImportRow[]): string | null {
-    const parts = uniqueStrings(
-        rows.flatMap(row => [
+    const parts = uniqueStrings([
+        ...rows.flatMap(row => [
             ...(row.comment ? [row.comment] : []),
             ...row.phoneNotes,
         ]),
-    );
+        ...competitorCommentLines(rows),
+    ]);
     return parts.length ? parts.join('\n') : null;
 }

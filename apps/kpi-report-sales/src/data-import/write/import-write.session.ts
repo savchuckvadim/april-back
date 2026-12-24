@@ -239,6 +239,7 @@ export class ImportWriteSession {
                 contact,
                 companyId,
                 responsibleId,
+                this.input.map,
             ),
         );
         const answers = await this.sender.sendAll(

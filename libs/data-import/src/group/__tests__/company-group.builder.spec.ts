@@ -1,29 +1,10 @@
-import {
-    IMPORT_COLUMN_KEYS,
-    ImportColumnKey,
-} from '../../columns/import-column.const';
-import { normalizeImportRow } from '../../normalize/import-row.normalizer';
 import { groupImportRows } from '../company-group.builder';
 import { CONTACT_FALLBACK_NAME, CONTACT_NO_NAME } from '../contact-merge.util';
-import { NormalizedImportRow } from '../import-draft.types';
-
-let rowCounter = 1;
-const row = (
-    values: Partial<Record<ImportColumnKey, string>>,
-): NormalizedImportRow => {
-    rowCounter++;
-    const all = Object.fromEntries(
-        IMPORT_COLUMN_KEYS.map(key => [key, values[key] ?? '']),
-    );
-    return normalizeImportRow({
-        rowNumber: rowCounter,
-        values: all as Record<ImportColumnKey, string>,
-    });
-};
+import { resetRowCounter, row } from './import-row.fixture';
 
 describe('groupImportRows', () => {
     beforeEach(() => {
-        rowCounter = 1;
+        resetRowCounter();
     });
 
     it('склейка по ИНН: название из первой строки, разные названия — предупреждение', () => {
@@ -164,20 +145,6 @@ describe('groupImportRows', () => {
                 name: CONTACT_FALLBACK_NAME,
                 position: null,
             }),
-        ]);
-    });
-
-    it('конкуренты компании — без повторов, нераспознанные по исходному тексту', () => {
-        const result = groupImportRows([
-            row({ title: 'А', competitor: 'Система Главбух 100' }),
-            row({ title: 'А', competitor: 'Система Главбух 200' }),
-            row({ title: 'А', competitor: 'Непонятно' }),
-        ]);
-        expect(
-            result.companies[0].competitors.map(c => [c.brand, c.kit]),
-        ).toEqual([
-            ['action', 'Главбух'],
-            ['other', null],
         ]);
     });
 });

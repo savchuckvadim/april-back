@@ -11,10 +11,14 @@ import {
 function setup() {
     const harness = reportHarness();
     harness.reader.read.mockResolvedValue(
-        portalFields({
-            UF_CRM_1791463469310: stringField('Регион (ОП Ростов)'),
-            UF_CRM_LIST: { type: 'enumeration', formLabel: 'Источник' },
-        }),
+        portalFields(
+            {
+                UF_CRM_1791463469310: stringField('Регион (ОП Ростов)'),
+                UF_CRM_LIST: { type: 'enumeration', formLabel: 'Источник' },
+            },
+            {},
+            { live: { UF_CRM_CONTACT_KIT: stringField('Комплект человека') } },
+        ),
     );
     const service = new DataImportFieldMappingService(
         harness.store as unknown as DataImportFieldMapStore,
@@ -78,6 +82,43 @@ describe('DataImportFieldMappingService', () => {
             /другого типа \(enumeration\) — колонке «Регион»/,
         );
         expect(store.setMapping).not.toHaveBeenCalled();
+    });
+
+    it('цель контакта проверяется по полям контакта', async () => {
+        const { store, service } = setup();
+        store.setMapping.mockResolvedValue({
+            contactCompetitorKit: 'UF_CRM_CONTACT_KIT',
+        });
+
+        const row = await service.save(
+            DOMAIN,
+            'contactCompetitorKit',
+            'UF_CRM_CONTACT_KIT',
+        );
+
+        expect(row).toMatchObject({ entity: 'contact', status: 'mapped' });
+    });
+
+    it('поле только у компании для цели контакта — 400', async () => {
+        const { store, service } = setup();
+
+        const error = await service
+            .save(DOMAIN, 'contactCompetitorKit', 'UF_CRM_1791463469310')
+            .catch((e: unknown) => e);
+
+        expect(error).toBeInstanceOf(BadRequestException);
+        expect((error as Error).message).toMatch(
+            /нет среди полей контакта портала/,
+        );
+        expect(store.setMapping).not.toHaveBeenCalled();
+    });
+
+    it('поле только у контакта для цели компании — 400', async () => {
+        const { service } = setup();
+
+        await expect(
+            service.save(DOMAIN, 'region', 'UF_CRM_CONTACT_KIT'),
+        ).rejects.toThrow(/нет среди полей компании портала/);
     });
 
     it('не UF-имя — 400', async () => {

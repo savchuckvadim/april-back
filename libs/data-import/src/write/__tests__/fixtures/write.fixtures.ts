@@ -109,7 +109,28 @@ export const fullMap = (): ImportWriteFieldMap => ({
             fieldName: 'UF_INN_POOL',
             kind: 'stringMultiple',
         },
+        contactAmount: {
+            target: 'contactAmount',
+            fieldName: 'UF_C_AMOUNT',
+            kind: 'money',
+        },
+        contactCompetitors: {
+            target: 'contactCompetitors',
+            fieldName: 'UF_C_CONC',
+            kind: 'enumerationMultiple',
+        },
+        contactCompetitorKit: {
+            target: 'contactCompetitorKit',
+            fieldName: 'UF_C_KIT',
+            kind: 'string',
+        },
+        contactCompetitorRaw: {
+            target: 'contactCompetitorRaw',
+            fieldName: 'UF_C_RAW',
+            kind: 'string',
+        },
     },
     competitorItemIds: { kons_plus: 11, other: 99 },
+    contactCompetitorItemIds: { kons_plus: 111, other: 199 },
     listNameItemIds: { salesmax: 525 },
 });

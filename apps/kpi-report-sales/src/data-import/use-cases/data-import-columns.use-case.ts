@@ -2,7 +2,7 @@ import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import {
     buildImportColumnReport,
     buildImportFieldReport,
-    fetchCompanyLiveFields,
+    fetchPortalLiveFields,
     ImportFieldReportRow,
     portalModelFieldName,
 } from '@lib/data-import';
@@ -16,10 +16,10 @@ import { DataImportStatusUseCase } from './data-import-status.use-case';
 /**
  * Колонки файла напротив того, куда они запишутся в Битриксе: из
  * сохранённого предпросмотра (заголовки, распознавание, заполненность) и
- * живых полей компании портала по общей карте полей (@lib/data-import —
+ * живых полей компании и контакта портала по общей карте полей (@lib/data-import —
  * та же логика, что в настройках портала и в проверке перед записью).
- * В Битрикс только читает (crm.company.fields); портал не ответил — поля
- * компании «не проверены», ответ всё равно есть.
+ * В Битрикс только читает (crm.company.fields и crm.contact.fields); портал
+ * не ответил — поля портала «не проверены», ответ всё равно есть.
  *
  * bitrix берётся из pbx.init внутри вызова и в this не хранится —
  * @Injectable безопасен.
@@ -64,7 +64,7 @@ export class DataImportColumnsUseCase {
             ]);
             return buildImportFieldReport({
                 override: map.override,
-                live: await fetchCompanyLiveFields(bitrix),
+                live: await fetchPortalLiveFields(bitrix),
                 modelFieldName: portalModelFieldName(PortalModel),
             });
         } catch (error) {

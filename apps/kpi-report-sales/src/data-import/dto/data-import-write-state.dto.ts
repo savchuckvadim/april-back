@@ -126,7 +126,8 @@ export class DataImportWriteSummaryDto implements DataImportWriteSummary {
     created: number;
 
     @ApiProperty({
-        description: 'Дописано компаний портала (только пустые поля).',
+        description:
+            'Дописано компаний портала (пустые поля; сумма — перезаписана).',
         type: Number,
         example: 30,
     })

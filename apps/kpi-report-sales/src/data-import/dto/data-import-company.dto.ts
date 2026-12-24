@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
     IMPORT_CURRENCIES,
     IMPORT_REQUISITE_TYPES,
@@ -13,13 +13,13 @@ import {
     DataImportPhoneDto,
 } from './data-import-value.dto';
 
-/** Контакт компании после склейки строк. */
+/** Контакт компании: одна строка файла. */
 export class DataImportContactDto implements ImportContactDraft {
     @ApiProperty({
         description:
-            'Номера строк файла, из которых собран контакт (совпал мобильный или почта).',
+            'Номер строки файла, из которой взят контакт: контакты не склеиваются, в массиве всегда одна строка.',
         type: [Number],
-        example: [2, 8],
+        example: [2],
     })
     rowNumbers: number[];
 
@@ -68,6 +68,31 @@ export class DataImportContactDto implements ImportContactDraft {
         example: ['petrova@example.ru'],
     })
     emails: string[];
+
+    @ApiPropertyOptional({
+        description:
+            'Сколько платят по строке этого человека; в ячейке пусто — null. У файлов, загруженных до 24.12.2026, поля нет.',
+        type: Number,
+        nullable: true,
+        example: 53085.9,
+    })
+    amount?: number | null;
+
+    @ApiPropertyOptional({
+        description:
+            'Валюта суммы контакта; пусто в файле — RUB. У файлов, загруженных до 24.12.2026, поля нет.',
+        type: String,
+        enum: IMPORT_CURRENCIES,
+        example: 'RUB',
+    })
+    currency?: ImportCurrency;
+
+    @ApiPropertyOptional({
+        description:
+            'Конкуренты из строки этого человека. У файлов, загруженных до 24.12.2026, поля нет.',
+        type: [DataImportCompetitorDto],
+    })
+    competitors?: DataImportCompetitorDto[];
 }
 
 /** Компания после склейки строк — то, что будет создано в Битриксе. */
@@ -115,7 +140,7 @@ export class DataImportCompanyDto implements ImportCompanyDraft {
 
     @ApiProperty({
         description:
-            'Будет ли создан реквизит: только при ИНН и юридическом адресе.',
+            'Будет ли создан реквизит: достаточно валидного ИНН; юридический адрес добавляется, если он есть.',
         type: Boolean,
         example: false,
     })
@@ -170,7 +195,7 @@ export class DataImportCompanyDto implements ImportCompanyDraft {
 
     @ApiProperty({
         description:
-            'Сумма (сколько платят) — для поля «деньги» вместе с валютой.',
+            'Сколько платят: сумма всех строк компании — для поля «деньги» вместе с валютой.',
         type: Number,
         nullable: true,
         example: 106171.8,
@@ -193,7 +218,7 @@ export class DataImportCompanyDto implements ImportCompanyDraft {
 
     @ApiProperty({
         description:
-            'Комментарий компании: комментарии строк и приписки к телефонам, по строке на каждый.',
+            'Комментарий компании: комментарии строк, приписки к телефонам и строки «человек — конкурент — сумма», по строке на каждый.',
         type: String,
         nullable: true,
         example: 'Перезвонить\n+79282132288: доп. личный',
@@ -214,7 +239,7 @@ export class DataImportCompanyDto implements ImportCompanyDraft {
     emails: string[];
 
     @ApiProperty({
-        description: 'Контакты компании после склейки строк.',
+        description: 'Контакты компании: по одному на строку файла.',
         type: [DataImportContactDto],
     })
     contacts: DataImportContactDto[];

@@ -1,4 +1,5 @@
 import type { PbxCompanyInstallFieldUseCase } from '@app/pbx-install/company/use-cases/pbx-company-install-field.use-case';
+import type { PbxContactInstallFieldUseCase } from '@app/pbx-install/contact/use-cases/pbx-contact-install-field.use-case';
 import { DataImportFieldInstallService } from '../services/data-import-field-install.service';
 import {
     DOMAIN,
@@ -10,11 +11,15 @@ import {
 function setup() {
     const harness = reportHarness();
     const installer = { installCompanyFields: jest.fn().mockResolvedValue({}) };
+    const contactInstaller = {
+        installContactFields: jest.fn().mockResolvedValue({}),
+    };
     const service = new DataImportFieldInstallService(
         harness.report,
         installer as unknown as PbxCompanyInstallFieldUseCase,
+        contactInstaller as unknown as PbxContactInstallFieldUseCase,
     );
-    return { ...harness, installer, service };
+    return { ...harness, installer, contactInstaller, service };
 }
 
 const installedKit = portalFields(
@@ -22,9 +27,22 @@ const installedKit = portalFields(
     { op_import_concurent_kit: 'UF_CRM_OP_IMPORT_CONCURENT_KIT' },
 );
 
+const installedContactKit = portalFields(
+    {},
+    {},
+    {
+        live: {
+            UF_CRM_OP_IMPORT_CONCURENT_KIT: stringField('Комплект конкурента'),
+        },
+        model: {
+            op_import_concurent_kit: 'UF_CRM_OP_IMPORT_CONCURENT_KIT',
+        },
+    },
+);
+
 describe('DataImportFieldInstallService', () => {
     it('ставит наше поле установщиком компании одним полем', async () => {
-        const { reader, installer, service } = setup();
+        const { reader, installer, contactInstaller, service } = setup();
         reader.read
             .mockResolvedValueOnce(portalFields({}))
             .mockResolvedValueOnce(installedKit);
@@ -48,9 +66,35 @@ describe('DataImportFieldInstallService', () => {
             fieldName: 'UF_CRM_OP_IMPORT_CONCURENT_KIT',
             row: { status: 'our_installed' },
         });
+        expect(contactInstaller.installContactFields).not.toHaveBeenCalled();
         // До установки — обычное чтение, после — модель мимо кэшей.
         expect(reader.read).toHaveBeenNthCalledWith(1, DOMAIN, false);
         expect(reader.read).toHaveBeenNthCalledWith(2, DOMAIN, true);
+    });
+
+    it('поле контакта ставится установщиком контакта, компания не трогается', async () => {
+        const { reader, installer, contactInstaller, service } = setup();
+        // Одноимённое поле уже стоит у КОМПАНИИ — контакту это не помогает.
+        reader.read
+            .mockResolvedValueOnce(installedKit)
+            .mockResolvedValueOnce(installedContactKit);
+
+        const result = await service.install(DOMAIN, 'contactCompetitorKit');
+
+        expect(installer.installCompanyFields).not.toHaveBeenCalled();
+        expect(contactInstaller.installContactFields).toHaveBeenCalledWith({
+            domain: DOMAIN,
+            fields: [
+                expect.objectContaining({
+                    code: 'op_import_concurent_kit',
+                    bxFieldName: 'OP_IMPORT_CONCURENT_KIT',
+                }),
+            ],
+        });
+        expect(result).toMatchObject({
+            changed: true,
+            row: { entity: 'contact', status: 'our_installed' },
+        });
     });
 
     it('уже стоит — без изменений и без вызова установщика', async () => {
@@ -100,6 +144,18 @@ describe('DataImportFieldInstallService', () => {
             /другого типа/,
         );
         expect(installer.installCompanyFields).not.toHaveBeenCalled();
+    });
+
+    it('ошибка установщика контакта не глотается', async () => {
+        const { reader, contactInstaller, service } = setup();
+        reader.read.mockResolvedValue(portalFields({}));
+        contactInstaller.installContactFields.mockRejectedValue(
+            new Error('В битриксе не удалось изменить ни одного поля'),
+        );
+
+        await expect(service.install(DOMAIN, 'contactAmount')).rejects.toThrow(
+            /не удалось/,
+        );
     });
 
     it('ошибка установщика не глотается', async () => {

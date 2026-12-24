@@ -32,6 +32,7 @@ export * from './write/import-field-target.const';
 export * from './write/import-write.types';
 export * from './write/import-bitrix-values.util';
 export * from './write/import-company-fields.builder';
+export * from './write/import-contact-fields.builder';
 export * from './write/import-company-commands.builder';
 export * from './write/import-write-plan.builder';
 export * from './write/import-merge-target.util';

@@ -37,8 +37,8 @@ const fields = (): ImportFieldReportRow[] =>
             // Сопоставлено со строкой, а нужен список — другой тип.
             listNameList: 'UF_CRM_CLIENT_LIST',
         },
-        live,
-        modelFieldName: code =>
+        live: { company: live, contact: {} },
+        modelFieldName: (_entity, code) =>
             code === ownCode('region')
                 ? ownName('region')
                 : code === ownCode('inn')
@@ -98,8 +98,43 @@ describe('buildImportColumnReport', () => {
             ['UF_CRM_CLIENT_CONC', 'write', null],
             [null, 'no_field', 'missing'],
             [null, 'no_field', 'missing'],
+            // Поля контакта не стоят — те же три значения у людей пропустим.
+            [null, 'no_field', 'missing'],
+            [null, 'no_field', 'missing'],
+            [null, 'no_field', 'missing'],
+        ]);
+        expect(row.destinations.map(d => d.entity)).toEqual([
+            'company',
+            'company',
+            'company',
+            'contact',
+            'contact',
+            'contact',
         ]);
         expect(row.destinations[0].fieldTitle).toBe('Конкуренты клиента');
+    });
+
+    it('сумма: в компанию и в контакт, у каждого своё поле', () => {
+        const name = ownName('contactAmount');
+        const [row] = buildImportColumnReport({
+            columns: {
+                recognized: [column('amount', 'Сумма', 2)],
+                unrecognized: [],
+                warnings: [],
+            },
+            fields: buildImportFieldReport({
+                override: {},
+                live: { company: {}, contact: { [name]: { type: 'money' } } },
+                modelFieldName: entity => (entity === 'contact' ? name : null),
+            }),
+        });
+
+        expect(
+            row.destinations.map(d => [d.entity, d.outcome, d.fieldName]),
+        ).toEqual([
+            ['company', 'no_field', null],
+            ['contact', 'write', name],
+        ]);
     });
 
     it('сопоставлено с полем другого типа — пропустим с причиной; цель без поля и сопоставления не показываем', () => {
@@ -125,7 +160,7 @@ describe('buildImportColumnReport', () => {
             },
             fields: buildImportFieldReport({
                 override: {},
-                live,
+                live: { company: live, contact: {} },
                 modelFieldName: () => null,
             }),
         });

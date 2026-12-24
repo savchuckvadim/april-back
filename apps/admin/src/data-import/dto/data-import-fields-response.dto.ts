@@ -1,9 +1,11 @@
 import { ApiProperty } from '@nestjs/swagger';
 import {
+    IMPORT_FIELD_ENTITIES,
     IMPORT_FIELD_KINDS,
     IMPORT_FIELD_STATUSES,
     IMPORT_FIELD_TARGETS,
     ImportFieldCandidate,
+    ImportFieldEntity,
     ImportFieldKind,
     ImportFieldMappingState,
     ImportFieldStatus,
@@ -50,7 +52,9 @@ export class DataImportOwnFieldDto implements ImportOwnFieldState {
     fieldName: string;
 
     @ApiProperty({
-        description: 'Поле с этим UF-именем есть среди полей компании портала.',
+        description:
+            'Поле с этим UF-именем есть среди полей той сущности, чья ' +
+            'колонка (компании или контакта).',
         example: true,
         type: Boolean,
     })
@@ -122,14 +126,14 @@ export class DataImportFieldMappingDto implements ImportFieldMappingState {
 
 export class DataImportFieldCandidateDto implements ImportFieldCandidate {
     @ApiProperty({
-        description: 'UF-имя поля компании портала.',
+        description: 'UF-имя поля компании или контакта портала.',
         example: 'UF_CRM_1791463469310',
         type: String,
     })
     fieldName: string;
 
     @ApiProperty({
-        description: 'Название поля на портале (подпись в форме компании).',
+        description: 'Название поля на портале (подпись в форме сущности).',
         example: 'Регион (ОП Ростов)',
         type: String,
     })
@@ -144,6 +148,16 @@ export class DataImportFieldRowDto {
         type: String,
     })
     column: ImportFieldTarget;
+
+    @ApiProperty({
+        description:
+            'Чьё это поле: company — компании, contact — контакта. По нему ' +
+            'колонки делятся на два раздела страницы.',
+        enum: IMPORT_FIELD_ENTITIES,
+        example: 'company',
+        type: String,
+    })
+    entity: ImportFieldEntity;
 
     @ApiProperty({
         description: 'Название колонки по-русски.',
@@ -204,7 +218,9 @@ export class DataImportFieldRowDto {
     mapping: DataImportFieldMappingDto | null;
 
     @ApiProperty({
-        description: 'Поля компании портала, подходящие колонке по типу.',
+        description:
+            'Поля портала той же сущности (компании или контакта), ' +
+            'подходящие колонке по типу.',
         type: [DataImportFieldCandidateDto],
     })
     candidates: DataImportFieldCandidateDto[];
