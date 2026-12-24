@@ -2,8 +2,10 @@ import type { PozvonDeal } from '../lib/pozvon-decision';
 import type { PozvonPlan, PozvonPlanItem } from '../lib/pozvon-plan';
 import {
     hasTails,
+    PozvonTailDeal,
     PozvonTails,
     tailClientsOf,
+    tailElementTitle,
     tailsSummary,
     withTailNotes,
 } from '../lib/pozvon-tails';
@@ -26,6 +28,13 @@ const deal = (dealId: number, responsibleId = 643): PozvonDeal => ({
     dealId,
     stageId: 'C97:COLD',
     responsibleId,
+});
+
+/** Сделка-спутник (ТМЦ): у хвоста важна воронка, а не стадия. */
+const tailDeal = (dealId: number): PozvonTailDeal => ({
+    dealId,
+    categoryId: '103',
+    responsibleId: 643,
 });
 
 const planItem = (
@@ -51,7 +60,7 @@ describe('tailsSummary', () => {
         expect(
             tailsSummary(
                 tails({
-                    deals: [deal(1), deal(2)],
+                    deals: [tailDeal(1), tailDeal(2)],
                     tasks: [{ taskId: 5, responsibleId: 643 }],
                     elements: [
                         { smart: 'pres', itemId: 7, responsibleId: 643 },
@@ -68,7 +77,7 @@ describe('tailsSummary', () => {
         expect(
             tailsSummary(
                 tails({
-                    deals: [deal(1)],
+                    deals: [tailDeal(1)],
                     elements: [{ smart: 'pres', itemId: 7, responsibleId: 0 }],
                 }),
             ),
@@ -90,7 +99,7 @@ describe('hasTails', () => {
         expect(
             hasTails(tails({ tasks: [{ taskId: 1, responsibleId: 1 }] })),
         ).toBe(true);
-        expect(hasTails(tails({ deals: [deal(2)] }))).toBe(true);
+        expect(hasTails(tails({ deals: [tailDeal(2)] }))).toBe(true);
         expect(
             hasTails(
                 tails({
@@ -143,6 +152,30 @@ describe('tailClientsOf', () => {
     });
 });
 
+describe('tailClientsOf без промежуточной стадии', () => {
+    it('перезапуск не выполняется — его хвосты не читаем, отправку — читаем', () => {
+        const items = [
+            planItem({ key: 'company:1', action: 'restart' }),
+            planItem({ key: 'company:2', action: 'send' }),
+        ];
+        expect(tailClientsOf(items, false).map(item => item.key)).toEqual([
+            'company:2',
+        ]);
+        expect(tailClientsOf(items, true)).toHaveLength(2);
+    });
+});
+
+describe('tailElementTitle', () => {
+    it('называет смарт по-русски, а не кодом', () => {
+        expect(tailElementTitle({ smart: 'pres', itemId: 5 })).toBe(
+            'карточка «Презентации» #5',
+        );
+        expect(tailElementTitle({ smart: 'zpr', itemId: 6 })).toBe(
+            'карточка «Звонки по решению» #6',
+        );
+    });
+});
+
 describe('withTailNotes', () => {
     it('дописывает в разбор, что закроется, и не трогает остальных', () => {
         const plan = planOf([
@@ -165,7 +198,7 @@ describe('withTailNotes', () => {
                 [
                     'company:1',
                     tails({
-                        deals: [deal(31)],
+                        deals: [tailDeal(31)],
                         tasks: [{ taskId: 1, responsibleId: 643 }],
                     }),
                 ],
