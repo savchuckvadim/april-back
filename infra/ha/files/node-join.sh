@@ -34,9 +34,12 @@ mkdir -p "$FILES_STORAGE/.stfolder"
 # Файлы-замки LibreOffice живут секунды и нужны только на своём узле
 [ -f "$FILES_STORAGE/.stignore" ] || printf '%s\n' '// не синхронизируется: замки LibreOffice' '(?d).~lock.*' >"$FILES_STORAGE/.stignore"
 
+# Полная сверка раз в минуту, а не раз в час: Syncthing 1.29.5 перестаёт следить за папкой, которую
+# удалили и создали заново под тем же именем, — новые файлы в ней он видит только при сверке.
+# Сверка 2,3 тыс. файлов занимает меньше секунды (содержимое не перечитывается, только даты и размеры).
 jq -n --arg id "$FILES_FOLDER" --arg path "$FILES_STORAGE" --arg trash "$FILES_TRASH" --argjson devices "$DEVICES" \
     '{id: $id, label: "storage", path: $path, type: "sendreceive", devices: $devices,
-      rescanIntervalS: 3600, fsWatcherEnabled: true, fsWatcherDelayS: 5,
+      rescanIntervalS: 60, fsWatcherEnabled: true, fsWatcherDelayS: 5,
       ignorePerms: false, maxConflicts: 10, paused: false,
       minDiskFree: {value: 5, unit: "GB"},
       versioning: {type: "trashcan", params: {cleanoutDays: "30"}, cleanupIntervalS: 86400,
