@@ -31,21 +31,30 @@ export class MemoryReportWaiters {
     }
 }
 
-/** WS в тестах: отправка — мок; «подключён» не задан — подключены все. */
+/**
+ * WS в тестах: отправка — мок. `isConnected` — сокет на этом узле (не задан —
+ * подключены все), `isConnectedAnywhere` — на любом (не задан — узел один).
+ */
 export interface TestWs {
     sendToClient: jest.Mock;
     isConnected?: (socketId: string) => boolean;
+    isConnectedAnywhere?: (socketId: string) => Promise<boolean>;
 }
 
 /** Рассылка ждущим ключа поверх мока WS и набора в памяти. */
 export const notifierFor = (
     ws: TestWs,
     waiters: MemoryReportWaiters = new MemoryReportWaiters(),
-): ReportWaitersNotifier =>
-    new ReportWaitersNotifier(
+): ReportWaitersNotifier => {
+    const isConnected = ws.isConnected ?? (() => true);
+    return new ReportWaitersNotifier(
         {
             sendToClient: ws.sendToClient,
-            isConnected: ws.isConnected ?? (() => true),
+            isConnected,
+            isConnectedAnywhere:
+                ws.isConnectedAnywhere ??
+                ((socketId: string) => Promise.resolve(isConnected(socketId))),
         } as never,
         waiters as never,
     );
+};

@@ -16,14 +16,12 @@ export interface ReportWsMessage extends WsClientPayload {
  * Промежуточный ответ набор не меняет — ждут дальше; итог и ошибка убирают
  * получивших. Отключившийся сокет убирается при первой же отправке.
  *
- * Отправка — в сокеты этого процесса (`WsService` без общего адаптера
- * socket.io): сокет, подключённый к другому узлу, отсюда не достать, для
- * него остаётся опрос; поэтому «не подключён здесь» значит «ушёл». Набор при
- * этом общий: на каком бы узле ни шла задача, она видит все сокеты ключа.
- * Сокету самой задачи ответ уходит, как раньше, без этой проверки — где он,
- * решает `WsService`. Появится у `WsService` доставка на другие узлы —
- * проверку «подключён» брать оттуда же, иначе ждущие на других узлах будут
- * считаться ушедшими.
+ * Вкладка может быть подключена к другому узлу, а набор ждущих общий: на
+ * каком бы узле ни шла задача, она видит все сокеты ключа. Поэтому «ушёл» —
+ * это «не подключён ни к одному узлу» (`isConnectedAnywhere`), а доставку на
+ * другой узел `sendToClient` делает сам. Узел один (без `WS_CLUSTER`) —
+ * проверка равна «подключён здесь». Сокету самой задачи ответ уходит без
+ * проверки: где он, решает `WsService`.
  * Используется отчётом, статистикой звонков и дайджестом. Без
  * bitrix-состояния.
  */
@@ -71,9 +69,9 @@ export class ReportWaitersNotifier {
         const ids = new Set(own ? [own, ...listed] : listed);
         const gone: string[] = [];
         for (const id of ids) {
-            const here = this.ws.isConnected(id);
-            if (here || id === own) this.ws.sendToClient(id, message);
-            if (!here) gone.push(id);
+            const online = await this.ws.isConnectedAnywhere(id);
+            if (online || id === own) this.ws.sendToClient(id, message);
+            if (!online) gone.push(id);
         }
         await this.waiters.remove(at, final ? [...ids] : gone);
     }

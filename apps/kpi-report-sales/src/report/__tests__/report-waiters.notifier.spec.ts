@@ -19,10 +19,16 @@ const OTHER = { ...AT, resultKey: 'v3:result:other' };
 const PARTIAL = { event: 'kpi-report:partial', data: { requestKey: 'k' } };
 const DONE = { event: 'kpi-report:done', data: { requestKey: 'k' } };
 
-const setup = (connected: readonly string[] = ['tab-1', 'tab-2', 'tab-3']) => {
+const setup = (
+    connected: readonly string[] = ['tab-1', 'tab-2', 'tab-3'],
+    onOtherNodes: readonly string[] = [],
+) => {
+    const isConnected = (id: string) => connected.includes(id);
     const ws = {
         sendToClient: jest.fn(),
-        isConnected: (id: string) => connected.includes(id),
+        isConnected,
+        isConnectedAnywhere: (id: string) =>
+            Promise.resolve(isConnected(id) || onOtherNodes.includes(id)),
     };
     const waiters = new MemoryReportWaiters();
     const notifier = notifierFor(ws, waiters);
@@ -72,6 +78,25 @@ describe('ReportWaitersNotifier', () => {
 
         expect(sentTo()).toEqual(['tab-1 kpi-report:partial']);
         expect([...waiters.of(AT)]).toEqual(['tab-1']);
+    });
+
+    it('вкладка на другом узле: ответ отправлен, на промежуточном из набора не убрана', async () => {
+        const { notifier, waiters, sentTo } = setup(['tab-1'], ['tab-far']);
+        await notifier.register(AT, 'tab-1');
+        await notifier.register(AT, 'tab-far');
+
+        await notifier.progress(AT, 'tab-1', PARTIAL);
+        expect([...waiters.of(AT)]).toEqual(['tab-1', 'tab-far']);
+
+        await notifier.finish(AT, 'tab-1', DONE);
+
+        expect(sentTo()).toEqual([
+            'tab-1 kpi-report:partial',
+            'tab-far kpi-report:partial',
+            'tab-1 kpi-report:done',
+            'tab-far kpi-report:done',
+        ]);
+        expect([...waiters.of(AT)]).toEqual([]);
     });
 
     it('сокету задачи ответ уходит, как раньше, без проверки подключения (где он — решает WS); из набора он уходит', async () => {
