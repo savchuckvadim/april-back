@@ -35,7 +35,7 @@ export class DataImportColumnDestinationDto implements ImportColumnDestination {
 
     @ApiProperty({
         description:
-            'UF-имя поля компании портала — для ссылки на настройки поля. Стандартное поле или поля на портале нет — null.',
+            'UF-имя поля компании или контакта портала (чьё — см. entity) — для ссылки на настройки поля. Стандартное поле или поля на портале нет — null.',
         type: String,
         nullable: true,
         example: 'UF_CRM_1791463469310',
@@ -120,7 +120,7 @@ export class DataImportColumnReportRowDto implements ImportColumnReportRow {
 export class DataImportColumnsResponseDto {
     @ApiProperty({
         description:
-            'Поля портала проверены. false — портал не ответил: про поля компании сказано «не проверены», проверка повторится перед записью.',
+            'Поля портала проверены. false — портал не ответил: про поля компании и контакта сказано «не проверены», проверка повторится перед записью.',
         type: Boolean,
         example: true,
     })

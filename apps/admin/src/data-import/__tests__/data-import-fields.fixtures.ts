@@ -1,4 +1,5 @@
-import type {
+import {
+    IMPORT_FIELD_ENTITY,
     ImportFieldMapOverride,
     LiveCompanyFields,
 } from '@lib/data-import';
@@ -17,12 +18,23 @@ export const stringField = (formLabel: string) => ({
     formLabel,
 });
 
+/** Поля одной сущности: живые из Битрикса и «код → UF-имя» модели. */
+interface EntityFieldsFixture {
+    live?: LiveCompanyFields;
+    model?: Record<string, string>;
+}
+
+/** Первые два аргумента — поля компании, третий — поля контакта. */
 export const portalFields = (
     live: LiveCompanyFields,
     model: Record<string, string> = {},
+    contact: EntityFieldsFixture = {},
 ): DataImportPortalFields => ({
-    live,
-    modelFieldName: code => model[code] ?? null,
+    live: { company: live, contact: contact.live ?? {} },
+    modelFieldName: (entity, code) =>
+        (entity === IMPORT_FIELD_ENTITY.contact
+            ? contact.model?.[code]
+            : model[code]) ?? null,
 });
 
 /** Моки хранилища карты и чтения портала + настоящий сервис отчёта. */

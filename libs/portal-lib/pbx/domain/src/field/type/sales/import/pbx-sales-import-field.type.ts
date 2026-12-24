@@ -1,13 +1,16 @@
 import { createEnumObject } from '../../pbx-field-type.util';
 
 /**
- * Поля компании для импорта базы клиентов («Загрузка данных» kpi-sales,
+ * Поля компании и контакта для импорта базы клиентов («Загрузка данных» kpi-sales,
  * план ai/tasks/kpi-sales-data-import-plan.md, решения владельца 11.12.2026).
  *
  * Отдельный реестр, а не PBX_SALES_EVENT_FIELDS: общий реестр ставит
  * установщик по всем порталам, а эти поля ставятся только по «да»
  * владельца (этап 0). Форма записей — та же, что у event-полей, чтобы
  * установщик мог взять их без переделки.
+ *
+ * `contact` — суффикс UF-имени на контакте (24.12.2026): у человека свой
+ * конкурент и своя сумма. Нет ключа — поле только у компании.
  *
  * Код — компайл-тайм идентификатор; реальное UF-имя — только через
  * PortalModel (поле установлено) или переопределение портала в настройке
@@ -74,6 +77,7 @@ export const PBX_SALES_IMPORT_FIELDS = [
         code: 'op_import_amount',
         lead: '',
         company: 'OP_IMPORT_AMOUNT',
+        contact: 'OP_IMPORT_AMOUNT',
         deal: '',
         smart: '',
         task: '',
@@ -91,6 +95,7 @@ export const PBX_SALES_IMPORT_FIELDS = [
         code: 'op_import_concurent_kit',
         lead: '',
         company: 'OP_IMPORT_CONCURENT_KIT',
+        contact: 'OP_IMPORT_CONCURENT_KIT',
         deal: '',
         smart: '',
         task: '',
@@ -109,6 +114,7 @@ export const PBX_SALES_IMPORT_FIELDS = [
         code: 'op_import_concurent_raw',
         lead: '',
         company: 'OP_IMPORT_CONCURENT_RAW',
+        contact: 'OP_IMPORT_CONCURENT_RAW',
         deal: '',
         smart: '',
         task: '',

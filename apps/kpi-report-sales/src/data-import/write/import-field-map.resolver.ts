@@ -1,7 +1,9 @@
 import {
     describeLiveFieldType,
-    fetchCompanyLiveFields,
+    fetchEntityLiveFields,
+    IMPORT_FIELD_ENTITY,
     IMPORT_FIELD_TARGET_DEFAULT_CODE,
+    IMPORT_FIELD_TARGET_ENTITY,
     IMPORT_FIELD_TARGET_KIND,
     IMPORT_FIELD_TARGET_LABEL,
     IMPORT_FIELD_TARGETS,
@@ -13,17 +15,15 @@ import {
     ImportWriteFieldMap,
     isImportFieldCompatible,
     listItemKey,
+    LiveCompanyField,
     LiveCompanyFields,
+    LivePortalFields,
+    portalFieldByCode,
 } from '@lib/data-import';
-import {
-    findPbxSalesEventField,
-    PBX_SALES_EVENT_FIELD_CODES,
-} from '@lib/portal-lib/pbx-domain/field/type/sales/event/pbx-sales-event-field.type';
-import {
-    PBX_CONCURENT_BRAND_CODES,
-    PbxConcurentBrandCode,
-} from '@lib/portal-lib/pbx-domain/field/type/sales/event/concurents/pbx-concurents-dictionary.const';
 import { ImportWriteBitrix } from './import-batch.sender';
+import { competitorPortalItemIds } from './import-competitor-items.util';
+import { IMPORT_TARGET_HAS_DATA } from './import-field-map.data';
+import { readRequisitePresets } from './import-requisite-presets';
 
 /** Что резолверу нужно от PortalModel (общий контракт — @lib/data-import). */
 export type { ImportPortalFields };
@@ -36,53 +36,30 @@ export interface ImportPreflight {
     missingListValues: string[];
 }
 
-/** XML_ID штатных шаблонов реквизитов (РФ). */
-export const REQUISITE_PRESET_XML_ID = {
-    org: '#CRM_REQUISITE_PRESET_DEF_RU_COMPANY#',
-    ip: '#CRM_REQUISITE_PRESET_DEF_RU_INDIVIDUAL#',
-} as const;
-
-/** Варианты «Конкурентов» из типизации: item-код и название. */
-function concurentItems(): { code: PbxConcurentBrandCode; name: string }[] {
-    const field = findPbxSalesEventField(
-        PBX_SALES_EVENT_FIELD_CODES.concurents_multiple,
-    );
-    // Тип элементов общего реестра не сужается по коду поля — берём форму
-    // «код + название» и сверяем код с брендами поля.
-    const items: readonly { code: string; name?: unknown }[] =
-        field?.items ?? [];
-    return items.flatMap(item => {
-        const code = Object.values(PBX_CONCURENT_BRAND_CODES).find(
-            brand => brand === item.code,
-        );
-        return code && typeof item.name === 'string'
-            ? [{ code, name: item.name }]
-            : [];
-    });
+/** Замечание о колонке компании; цель без своего поля — null (молчим). */
+function skippedCompanyWarning(
+    target: ImportFieldTarget,
+    name: string | null,
+    field: LiveCompanyField | undefined,
+): string | null {
+    const label = IMPORT_FIELD_TARGET_LABEL[target];
+    if (!name) {
+        return IMPORT_FIELD_TARGET_DEFAULT_CODE[target]
+            ? `«${label}»: поле не установлено на портале — колонка пропущена.`
+            : null;
+    }
+    return field
+        ? `«${label}»: поле ${name} другого типа (${describeLiveFieldType(field)}) — колонка пропущена.`
+        : `«${label}»: поля ${name} нет на портале — колонка пропущена.`;
 }
-
-/** Есть ли у компаний загрузки данные для цели. */
-const HAS_DATA: Record<ImportFieldTarget, (c: ImportCompanyDraft) => boolean> =
-    {
-        region: c => !!c.region,
-        segment: c => !!c.segment,
-        listName: c => !!c.listName,
-        listNameList: c => !!c.listName,
-        amount: c => c.amount !== null,
-        source: c => !!c.source,
-        competitors: c => c.competitors.length > 0,
-        competitorKit: c => c.competitors.some(m => !!m.kit),
-        competitorRaw: c => c.competitors.length > 0,
-        inn: c => !!c.inn,
-        innPool: c => !!c.inn,
-    };
 
 /**
  * Preflight загрузки: карта «колонка → поле портала» (переопределение
- * портала → наше поле из PortalModel), сверка с живыми полями компании
- * (есть ли, подходит ли тип), варианты списков, шаблоны реквизитов. Поле
- * не найдено — колонка пропускается с предупреждением, загрузка не падает.
- * Ничего не пишет. Не @Injectable: инстанс домена приходит снаружи.
+ * портала → наше поле из PortalModel), сверка с живыми полями компании и
+ * контакта (есть ли, подходит ли тип), варианты списков, шаблоны
+ * реквизитов. Поле не найдено — колонка пропускается с предупреждением,
+ * загрузка не падает. Ничего не пишет. Не @Injectable: инстанс домена
+ * приходит снаружи.
  */
 export class ImportFieldMapResolver {
     constructor(
@@ -94,87 +71,113 @@ export class ImportFieldMapResolver {
         override: ImportFieldMapOverride,
         companies: readonly ImportCompanyDraft[],
     ): Promise<ImportPreflight> {
-        const live = await this.liveFields();
+        const used = new Set(
+            IMPORT_FIELD_TARGETS.filter(target =>
+                companies.some(IMPORT_TARGET_HAS_DATA[target]),
+            ),
+        );
+        // Поля контакта читаем, только если контактам есть что писать.
+        const withContacts = [...used].some(
+            target =>
+                IMPORT_FIELD_TARGET_ENTITY[target] ===
+                IMPORT_FIELD_ENTITY.contact,
+        );
+        const live = await this.liveFields(withContacts);
         const warnings: string[] = [];
+        const lostContact: string[] = [];
         const map: ImportWriteFieldMap = {
             fields: {},
             competitorItemIds: {},
+            contactCompetitorItemIds: {},
             listNameItemIds: {},
         };
         for (const target of IMPORT_FIELD_TARGETS) {
-            const used = companies.some(HAS_DATA[target]);
+            const entity = IMPORT_FIELD_TARGET_ENTITY[target];
+            const isContact = entity === IMPORT_FIELD_ENTITY.contact;
+            if (isContact && !withContacts) continue;
             const name = override[target] ?? this.ownFieldName(target);
             const kind = IMPORT_FIELD_TARGET_KIND[target];
-            const label = IMPORT_FIELD_TARGET_LABEL[target];
-            if (!name) {
-                if (used && IMPORT_FIELD_TARGET_DEFAULT_CODE[target])
-                    warnings.push(
-                        `«${label}»: поле не установлено на портале — колонка пропущена.`,
-                    );
+            const field = name ? live[entity][name] : undefined;
+            if (name && field && isImportFieldCompatible(kind, field)) {
+                map.fields[target] = { target, fieldName: name, kind };
                 continue;
             }
-            const field = live[name];
-            if (!field) {
-                if (used)
-                    warnings.push(
-                        `«${label}»: поля ${name} нет на портале — колонка пропущена.`,
-                    );
+            if (!used.has(target)) continue;
+            if (isContact) {
+                lostContact.push(IMPORT_FIELD_TARGET_LABEL[target]);
                 continue;
             }
-            if (!isImportFieldCompatible(kind, field)) {
-                if (used)
-                    warnings.push(
-                        `«${label}»: поле ${name} другого типа (${describeLiveFieldType(field)}) — колонка пропущена.`,
-                    );
-                continue;
-            }
-            map.fields[target] = { target, fieldName: name, kind };
+            const warning = skippedCompanyWarning(target, name, field);
+            if (warning) warnings.push(warning);
         }
+        // Одно замечание на все поля контакта: по строке на каждое утонуло бы
+        // среди замечаний компании, а данные не теряются — они есть у неё.
+        if (lostContact.length)
+            warnings.push(
+                `Контакты: на портале нет полей — ${lostContact.join(', ')}. У контактов эти данные не запишем, у компании — запишем.`,
+            );
         this.fillCompetitorItems(map, live);
-        const missingListValues = this.fillListItems(map, live, companies);
-        const presets = await this.presets(warnings, companies);
+        const missingListValues = this.fillListItems(
+            map,
+            live.company,
+            companies,
+        );
+        const presets = await readRequisitePresets(
+            this.bitrix,
+            companies,
+            warnings,
+        );
         return { map, presets, warnings, missingListValues };
     }
 
-    /** Живые поля компании (один запрос). */
-    async liveFields(): Promise<LiveCompanyFields> {
-        return fetchCompanyLiveFields(this.bitrix);
+    /** Живые поля компании и, если нужно, контакта. */
+    private async liveFields(withContacts: boolean): Promise<LivePortalFields> {
+        const company = await fetchEntityLiveFields(
+            this.bitrix,
+            IMPORT_FIELD_ENTITY.company,
+        );
+        const contact = withContacts
+            ? await fetchEntityLiveFields(
+                  this.bitrix,
+                  IMPORT_FIELD_ENTITY.contact,
+              )
+            : {};
+        return { company, contact };
     }
 
     private ownFieldName(target: ImportFieldTarget): string | null {
         const code = IMPORT_FIELD_TARGET_DEFAULT_CODE[target];
         const field = code
-            ? this.portal.getCompanyFieldByCode(code)
+            ? portalFieldByCode(
+                  this.portal,
+                  IMPORT_FIELD_TARGET_ENTITY[target],
+                  code,
+              )
             : undefined;
         return field ? this.portal.getFieldBitrixId(field) : null;
     }
 
-    /** Конкуренты: ID вариантов из PortalModel, иначе — по названию варианта. */
+    /** Конкуренты: ID вариантов своего поля у компании и у контакта. */
     private fillCompetitorItems(
         map: ImportWriteFieldMap,
-        live: LiveCompanyFields,
+        live: LivePortalFields,
     ): void {
-        const target = map.fields.competitors;
-        if (!target) return;
-        const typed = concurentItems();
-        const own = this.portal.getCompanyFieldByCode(
-            PBX_SALES_EVENT_FIELD_CODES.concurents_multiple,
-        );
-        const ownName = own ? this.portal.getFieldBitrixId(own) : null;
-        const liveItems = live[target.fieldName]?.items ?? [];
-        for (const item of typed) {
-            const fromModel =
-                ownName === target.fieldName
-                    ? own?.items?.find(i => i.code === item.code)?.bitrixId
-                    : undefined;
-            const fromLive = liveItems.find(
-                i =>
-                    listItemKey(String(i.VALUE ?? '')) ===
-                    listItemKey(item.name),
-            )?.ID;
-            const id = Number(fromModel ?? fromLive);
-            if (Number.isInteger(id) && id > 0)
-                map.competitorItemIds[item.code] = id;
+        const { competitors, contactCompetitors } = map.fields;
+        if (competitors) {
+            map.competitorItemIds = competitorPortalItemIds({
+                portal: this.portal,
+                entity: IMPORT_FIELD_ENTITY.company,
+                fieldName: competitors.fieldName,
+                live: live.company,
+            });
+        }
+        if (contactCompetitors) {
+            map.contactCompetitorItemIds = competitorPortalItemIds({
+                portal: this.portal,
+                entity: IMPORT_FIELD_ENTITY.contact,
+                fieldName: contactCompetitors.fieldName,
+                live: live.contact,
+            });
         }
     }
 
@@ -197,40 +200,5 @@ export class ImportFieldMapResolver {
                 missing.set(listItemKey(value), value);
         }
         return [...missing.values()];
-    }
-
-    private async presets(
-        warnings: string[],
-        companies: readonly ImportCompanyDraft[],
-    ): Promise<ImportRequisitePresets> {
-        const response = (await this.bitrix.api.call(
-            'crm.requisite.preset.list',
-            {
-                select: ['ID', 'XML_ID', 'ACTIVE'],
-            },
-        )) as { result?: { ID?: string; XML_ID?: string; ACTIVE?: string }[] };
-        const rows = Array.isArray(response?.result) ? response.result : [];
-        const idOf = (xmlId: string): number | null => {
-            const row = rows.find(r => r.XML_ID === xmlId && r.ACTIVE !== 'N');
-            const id = Number(row?.ID);
-            return id > 0 ? id : null;
-        };
-        const presets = {
-            org: idOf(REQUISITE_PRESET_XML_ID.org),
-            ip: idOf(REQUISITE_PRESET_XML_ID.ip),
-        };
-        const needs = (type: 'ORGANIZATION' | 'IP') =>
-            companies.some(
-                c => c.canCreateRequisite && c.requisiteType === type,
-            );
-        if (needs('ORGANIZATION') && !presets.org)
-            warnings.push(
-                'Шаблона реквизитов «Организация» нет на портале — реквизиты организаций не создаются, ИНН пишется в поле.',
-            );
-        if (needs('IP') && !presets.ip)
-            warnings.push(
-                'Шаблона реквизитов «ИП» нет на портале — реквизиты ИП не создаются, ИНН пишется в поле.',
-            );
-        return presets;
     }
 }

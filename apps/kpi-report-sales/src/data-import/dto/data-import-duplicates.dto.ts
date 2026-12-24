@@ -121,7 +121,7 @@ export class DataImportMergeContactDto implements ImportMergeContactRef {
 export class DataImportMergeTargetDto implements ImportMergeTarget {
     @ApiProperty({
         description:
-            'ID компании портала, в которую запись допишет пустые поля и привяжет контакты.',
+            'ID компании портала, в которую запись допишет пустые поля, перезапишет сумму (если она есть в файле) и привяжет контакты.',
         type: Number,
         example: 188287,
     })

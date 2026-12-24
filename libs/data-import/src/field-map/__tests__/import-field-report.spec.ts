@@ -10,6 +10,7 @@ import {
     buildImportFieldReportRow,
     IMPORT_FIELD_STATUS,
     ImportFieldReportInput,
+    ImportModelFieldName,
     portalModelFieldName,
 } from '../import-field-report';
 
@@ -21,15 +22,24 @@ const str = (formLabel: string, isMultiple = false) => ({
 
 /** Модель портала: код → UF-имя (как PortalModel после установки). */
 const model =
-    (fields: Record<string, string>) =>
-    (code: string): string | null =>
-        fields[code] ?? null;
+    (
+        company: Record<string, string>,
+        contact: Record<string, string> = {},
+    ): ImportModelFieldName =>
+    (entity, code) =>
+        (entity === 'contact' ? contact : company)[code] ?? null;
+
+/** Живые поля портала: компании и, если нужно, контакта. */
+const portalLive = (
+    company: LiveCompanyFields,
+    contact: LiveCompanyFields = {},
+) => ({ company, contact });
 
 const input = (
     over: Partial<ImportFieldReportInput> = {},
 ): ImportFieldReportInput => ({
     override: {},
-    live: {},
+    live: portalLive({}),
     modelFieldName: model({}),
     ...over,
 });
@@ -80,7 +90,7 @@ describe('buildImportFieldReportRow — статусы', () => {
         const row = buildImportFieldReportRow(
             'region',
             input({
-                live: { UF_CRM_OP_IMPORT_REGION: str('Регион') },
+                live: portalLive({ UF_CRM_OP_IMPORT_REGION: str('Регион') }),
                 modelFieldName: model({
                     op_import_region: 'UF_CRM_OP_IMPORT_REGION',
                 }),
@@ -111,7 +121,9 @@ describe('buildImportFieldReportRow — статусы', () => {
     it('missing: поле на портале есть, но не в модели — переустановить', () => {
         const row = buildImportFieldReportRow(
             'region',
-            input({ live: { UF_CRM_OP_IMPORT_REGION: str('Регион') } }),
+            input({
+                live: portalLive({ UF_CRM_OP_IMPORT_REGION: str('Регион') }),
+            }),
         );
         expect(row.status).toBe(IMPORT_FIELD_STATUS.missing);
         expect(row.canInstall).toBe(true);
@@ -121,7 +133,9 @@ describe('buildImportFieldReportRow — статусы', () => {
     it('missing: поле с нашим именем другого типа — ставить нельзя', () => {
         const row = buildImportFieldReportRow(
             'amount',
-            input({ live: { UF_CRM_OP_IMPORT_AMOUNT: str('Сумма') } }),
+            input({
+                live: portalLive({ UF_CRM_OP_IMPORT_AMOUNT: str('Сумма') }),
+            }),
         );
         expect(row.status).toBe(IMPORT_FIELD_STATUS.missing);
         expect(row.canInstall).toBe(false);
@@ -141,10 +155,10 @@ describe('buildImportFieldReportRow — статусы', () => {
             'region',
             input({
                 override: { region: 'UF_CRM_1791463469310' },
-                live: {
+                live: portalLive({
                     UF_CRM_1791463469310: str('Регион (ОП Ростов)'),
                     UF_CRM_OP_IMPORT_REGION: str('Регион'),
-                },
+                }),
                 modelFieldName: model({
                     op_import_region: 'UF_CRM_OP_IMPORT_REGION',
                 }),
@@ -177,12 +191,30 @@ describe('buildImportFieldReportRow — статусы', () => {
             'listNameList',
             input({
                 override: { listNameList: 'UF_CRM_7' },
-                live: { UF_CRM_7: str('Источник') },
+                live: portalLive({ UF_CRM_7: str('Источник') }),
             }),
         );
         expect(row.status).toBe(IMPORT_FIELD_STATUS.mapped_broken);
         expect(row.mapping).toMatchObject({ exists: true, compatible: false });
         expect(row.problem).toMatch(/другого типа/);
+    });
+});
+
+describe('цели контакта', () => {
+    it('сверяются с полями контакта и моделью контакта, а не компании', () => {
+        const name = 'UF_CRM_OP_IMPORT_AMOUNT';
+        const live = portalLive({}, { [name]: { type: 'money' } });
+        const modelFieldName = model({}, { op_import_amount: name });
+        const data = input({ live, modelFieldName });
+
+        expect(buildImportFieldReportRow('contactAmount', data)).toMatchObject({
+            entity: 'contact',
+            status: IMPORT_FIELD_STATUS.our_installed,
+        });
+        expect(buildImportFieldReportRow('amount', data)).toMatchObject({
+            entity: 'company',
+            status: IMPORT_FIELD_STATUS.missing,
+        });
     });
 });
 
@@ -196,17 +228,25 @@ describe('кандидаты для выбора', () => {
     };
 
     it('только UF-поля подходящего типа, по названию', () => {
-        const row = buildImportFieldReportRow('region', input({ live }));
+        const row = buildImportFieldReportRow(
+            'region',
+            input({ live: portalLive(live) }),
+        );
         expect(row.candidates).toEqual([
             { fieldName: 'UF_CRM_A', title: 'Арбуз' },
             { fieldName: 'UF_CRM_B', title: 'Яблоко' },
         ]);
         expect(
-            buildImportFieldReportRow('listNameList', input({ live }))
-                .candidates,
+            buildImportFieldReportRow(
+                'listNameList',
+                input({ live: portalLive(live) }),
+            ).candidates,
         ).toEqual([{ fieldName: 'UF_CRM_L', title: 'Список' }]);
         expect(
-            buildImportFieldReportRow('innPool', input({ live })).candidates,
+            buildImportFieldReportRow(
+                'innPool',
+                input({ live: portalLive(live) }),
+            ).candidates,
         ).toEqual([{ fieldName: 'UF_CRM_M', title: 'Много' }]);
     });
 });
@@ -226,6 +266,10 @@ describe('buildImportFieldReport', () => {
             'competitorRaw',
             'inn',
             'innPool',
+            'contactAmount',
+            'contactCompetitors',
+            'contactCompetitorKit',
+            'contactCompetitorRaw',
         ]);
         expect(rows.find(row => row.target === 'inn')?.label).toBe('ИНН');
     });
@@ -234,6 +278,10 @@ describe('buildImportFieldReport', () => {
 describe('portalModelFieldName', () => {
     it('код → UF-имя через PortalModel; нет поля — null', () => {
         const fieldName = portalModelFieldName({
+            getContactField: code =>
+                code === 'op_inn'
+                    ? ({ code, bitrixId: 'C_INN' } as never)
+                    : undefined,
             getCompanyFieldByCode: code =>
                 code === 'op_inn'
                     ? ({ code, bitrixId: 'OP_INN' } as never)
@@ -241,7 +289,8 @@ describe('portalModelFieldName', () => {
             getFieldBitrixId: field =>
                 `UF_CRM_${String((field as { bitrixId: string }).bitrixId)}`,
         });
-        expect(fieldName('op_inn')).toBe('UF_CRM_OP_INN');
-        expect(fieldName('op_import_region')).toBeNull();
+        expect(fieldName('company', 'op_inn')).toBe('UF_CRM_OP_INN');
+        expect(fieldName('contact', 'op_inn')).toBe('UF_CRM_C_INN');
+        expect(fieldName('company', 'op_import_region')).toBeNull();
     });
 });

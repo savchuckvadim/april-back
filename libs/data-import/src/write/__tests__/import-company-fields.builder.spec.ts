@@ -82,6 +82,7 @@ describe('buildCompanyFieldValues', () => {
             {
                 fields: { amount: fullMap().fields.amount },
                 competitorItemIds: {},
+                contactCompetitorItemIds: {},
                 listNameItemIds: {},
             },
         );

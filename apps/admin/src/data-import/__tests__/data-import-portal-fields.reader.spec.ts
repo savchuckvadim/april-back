@@ -5,15 +5,27 @@ import { DOMAIN, stringField } from './data-import-fields.fixtures';
 function setup() {
     const bitrix = {
         api: {
-            call: jest.fn().mockResolvedValue({
-                result: { UF_CRM_OP_IMPORT_REGION: stringField('Регион') },
-            }),
+            call: jest.fn().mockImplementation((method: string) =>
+                Promise.resolve({
+                    result:
+                        method === 'crm.contact.fields'
+                            ? { UF_CRM_OP_IMPORT_AMOUNT: stringField('Сумма') }
+                            : {
+                                  UF_CRM_OP_IMPORT_REGION:
+                                      stringField('Регион'),
+                              },
+                }),
+            ),
         },
     };
     const PortalModel = {
         getCompanyFieldByCode: (code: string) =>
             code === 'op_import_region'
                 ? { bitrixId: 'OP_IMPORT_REGION' }
+                : undefined,
+        getContactField: (code: string) =>
+            code === 'op_import_amount'
+                ? { bitrixId: 'OP_IMPORT_AMOUNT' }
                 : undefined,
         getFieldBitrixId: (field: { bitrixId: string }) =>
             `UF_CRM_${field.bitrixId}`,
@@ -30,7 +42,7 @@ function setup() {
 }
 
 describe('DataImportPortalFieldsReader', () => {
-    it('поля компании одним запросом и модель портала из кэша', async () => {
+    it('поля компании и контакта по запросу и модель портала из кэша', async () => {
         const { bitrix, pbx, reader } = setup();
 
         const fields = await reader.read(DOMAIN);
@@ -38,11 +50,22 @@ describe('DataImportPortalFieldsReader', () => {
         expect(pbx.init).toHaveBeenCalledWith(DOMAIN);
         expect(pbx.forgetCachedPortal).not.toHaveBeenCalled();
         expect(bitrix.api.call).toHaveBeenCalledWith('crm.company.fields', {});
-        expect(Object.keys(fields.live)).toEqual(['UF_CRM_OP_IMPORT_REGION']);
-        expect(fields.modelFieldName('op_import_region')).toBe(
+        expect(bitrix.api.call).toHaveBeenCalledWith('crm.contact.fields', {});
+        expect(Object.keys(fields.live.company)).toEqual([
+            'UF_CRM_OP_IMPORT_REGION',
+        ]);
+        expect(Object.keys(fields.live.contact)).toEqual([
+            'UF_CRM_OP_IMPORT_AMOUNT',
+        ]);
+        expect(fields.modelFieldName('company', 'op_import_region')).toBe(
             'UF_CRM_OP_IMPORT_REGION',
         );
-        expect(fields.modelFieldName('op_inn')).toBeNull();
+        expect(fields.modelFieldName('contact', 'op_import_amount')).toBe(
+            'UF_CRM_OP_IMPORT_AMOUNT',
+        );
+        // Поле есть только у одной сущности — у другой его нет.
+        expect(fields.modelFieldName('contact', 'op_import_region')).toBeNull();
+        expect(fields.modelFieldName('company', 'op_inn')).toBeNull();
     });
 
     it('fresh — модель портала мимо кэшей процесса и Redis', async () => {

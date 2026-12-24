@@ -3,8 +3,11 @@ import { PBX_SALES_EVENT_FIELDS } from '@lib/portal-lib/pbx-domain/field/type/sa
 import { PBX_SALES_IMPORT_FIELDS } from '@lib/portal-lib/pbx-domain/field/type/sales/import/pbx-sales-import-field.type';
 import { PBX_SALES_KONSTRUCTOR_FIELDS } from '@lib/portal-lib/pbx-domain/field/type/sales/konstructor/pbx-sales-konstructor-field.type';
 import {
+    IMPORT_FIELD_ENTITY,
     IMPORT_FIELD_TARGET_DEFAULT_CODE,
+    IMPORT_FIELD_TARGET_ENTITY,
     IMPORT_FIELD_TARGET_KIND,
+    ImportFieldEntity,
     ImportFieldKind,
     ImportFieldTarget,
 } from '../write/import-field-target.const';
@@ -17,12 +20,14 @@ export interface ImportOwnFieldItem {
 }
 
 /**
- * Наше поле компании для колонки импорта: что ставить на портал, если у
- * клиента своего поля нет. Тип и множественность — из вида значения колонки
+ * Наше поле компании или контакта для колонки импорта: что ставить на
+ * портал, если у клиента своего поля нет. Тип и множественность — из вида значения колонки
  * (их же проверяет preflight), остальное — из реестров portal-lib.
  */
 export interface ImportOwnField {
     target: ImportFieldTarget;
+    /** На какую сущность ставится поле. */
+    entity: ImportFieldEntity;
     /** Код канона: по нему поле ищется в модели портала. */
     code: string;
     name: string;
@@ -31,7 +36,7 @@ export interface ImportOwnField {
     type: Extract<FieldType, 'string' | 'money' | 'enumeration'>;
     multiple: boolean;
     order: number;
-    /** UF-имя на портале после установки: UF_CRM_ + суффикс компании. */
+    /** UF-имя на портале после установки: UF_CRM_ + суффикс сущности. */
     fieldName: string;
     items: ImportOwnFieldItem[];
 }
@@ -43,6 +48,8 @@ interface RegistryField {
     appType: string;
     /** Суффикс UF-имени компании; у старых полей — число. */
     company: string | number;
+    /** Суффикс UF-имени контакта; ключа нет — поле не для контакта. */
+    contact?: string | number;
     order: number;
     items?: readonly { code: string; name?: unknown }[];
 }
@@ -63,21 +70,28 @@ const OWN_FIELD_TYPE: Readonly<
     enumerationMultiple: 'enumeration',
 };
 
-const COMPANY_FIELD_PREFIX = 'UF_CRM_';
+const FIELD_PREFIX = 'UF_CRM_';
 
 /**
  * Наше поле колонки; null — своего поля нет (колонка работает только
- * через сопоставление с полем клиента) или в реестре нет записи компании.
+ * через сопоставление с полем клиента) или в реестре нет записи для её
+ * сущности.
  */
 export function importTargetOwnField(
     target: ImportFieldTarget,
 ): ImportOwnField | null {
     const code = IMPORT_FIELD_TARGET_DEFAULT_CODE[target];
     const entry = code ? REGISTRY.find(field => field.code === code) : null;
-    if (!entry || !entry.company) return null;
+    const entity = IMPORT_FIELD_TARGET_ENTITY[target];
+    const suffix =
+        entity === IMPORT_FIELD_ENTITY.contact
+            ? entry?.contact
+            : entry?.company;
+    if (!entry || !suffix) return null;
     const kind = IMPORT_FIELD_TARGET_KIND[target];
     return {
         target,
+        entity,
         code: entry.code,
         name: entry.name.trim(),
         appType: entry.appType,
@@ -85,7 +99,7 @@ export function importTargetOwnField(
         type: OWN_FIELD_TYPE[kind],
         multiple: IMPORT_FIELD_KIND_BITRIX[kind].multiple,
         order: entry.order,
-        fieldName: `${COMPANY_FIELD_PREFIX}${String(entry.company)}`,
+        fieldName: `${FIELD_PREFIX}${String(suffix)}`,
         items: (entry.items ?? []).flatMap(item =>
             typeof item.name === 'string'
                 ? [{ code: item.code, name: item.name }]
@@ -95,7 +109,8 @@ export function importTargetOwnField(
 }
 
 /**
- * Наше поле → описание для установщика полей компании (pbx-install):
+ * Наше поле → описание для установщика полей компании или контакта
+ * (pbx-install, форма описания общая):
  * bxFieldName без префикса UF_CRM_ — его добавляет установщик; код
  * варианта списка идёт и в XML_ID, чтобы модель портала узнала варианты.
  */
@@ -105,7 +120,7 @@ export function importOwnFieldToInstallField(own: ImportOwnField): Field {
         appType: own.appType,
         type: own.type,
         code: own.code,
-        bxFieldName: own.fieldName.slice(COMPANY_FIELD_PREFIX.length),
+        bxFieldName: own.fieldName.slice(FIELD_PREFIX.length),
         order: own.order,
         isNeedUpdate: true,
         isMultiple: own.multiple,

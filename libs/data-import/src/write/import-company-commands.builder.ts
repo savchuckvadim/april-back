@@ -9,11 +9,11 @@ import {
     ImportContactDraft,
 } from '../group/import-draft.types';
 import { buildCompanyFieldValues } from './import-company-fields.builder';
+import { buildContactFieldValues } from './import-contact-fields.builder';
+import { mergeCompanyUpdate } from './import-merge-update.util';
 import {
     batchRef,
     batchSafeValue,
-    isEmptyBitrixValue,
-    stringList,
     toEmailMultiField,
     toPhoneMultiField,
 } from './import-bitrix-values.util';
@@ -61,8 +61,8 @@ export const companyOriginId = (
 ) => buildImportOriginId(importId, company.rowNumbers[0]);
 
 /**
- * Одна компания загрузки → группа batch-команд: компания (или дописывание
- * пустых полей), реквизит с юр. адресом, контакты. Ссылки `$result[…]`
+ * Одна компания загрузки → группа batch-команд: компания (или дописывание,
+ * см. mergeCompanyUpdate), реквизит с юр. адресом, контакты. Ссылки `$result[…]`
  * только целым значением и только внутри группы — группа уходит одной
  * пачкой (ai/rules/bitrix-batch-grouping.md).
  */
@@ -92,7 +92,12 @@ export function buildCompanyCommands(
         }
         companyRef = existing.id;
         responsibleId = existing.assignedById ?? plan.responsibleId;
-        const update = emptyOnly(company, fields.values, existing, input.map);
+        const update = mergeCompanyUpdate(
+            company,
+            fields.values,
+            existing,
+            input.map,
+        );
         if (Object.keys(update).length) {
             commands.push({
                 cmd: `u${plan.index}`,
@@ -152,19 +157,24 @@ export function buildCompanyCommands(
                 contact,
                 companyRef,
                 responsibleId,
+                input.map,
             ),
         );
     }
     return { commands, deferredContacts: pending.slice(room), warnings };
 }
 
-/** Контакт компании: имя обязательно (в черновике оно уже есть). */
+/**
+ * Контакт компании: имя обязательно (в черновике оно уже есть). Карта нужна
+ * для суммы и конкурента его строки.
+ */
 export function contactCommand(
     importId: string,
     index: number,
     contact: ImportContactDraft,
     companyRef: string | number,
     responsibleId: number | null,
+    map: ImportWriteFieldMap,
 ): ImportWriteCommand {
     const row = contact.rowNumbers[0];
     return {
@@ -186,6 +196,7 @@ export function contactCommand(
                     : {}),
                 COMPANY_ID: companyRef,
                 ...(responsibleId ? { ASSIGNED_BY_ID: responsibleId } : {}),
+                ...buildContactFieldValues(contact, map),
                 ...origin(importId, row),
             }),
             params: { REGISTER_SONET_EVENT: 'N' },
@@ -257,39 +268,4 @@ function requisiteCommands(
         });
     }
     return commands;
-}
-
-/**
- * Дописывание: только пустые поля компании портала. «ИНН все связанные» —
- * объединением (правило libs/portal-lib/pbx/inn: пул — варианты, их не
- * теряем); ИНН — только в пустое.
- */
-function emptyOnly(
-    company: ImportCompanyDraft,
-    values: Record<string, unknown>,
-    existing: ImportExistingCompany,
-    map: ImportWriteFieldMap,
-): Record<string, unknown> {
-    const update: Record<string, unknown> = {};
-    const poolName = map.fields.innPool?.fieldName;
-    for (const [name, value] of Object.entries(values)) {
-        const current = existing.values[name];
-        if (name === poolName) {
-            const pool = stringList(current);
-            const next = [...new Set([...pool, ...stringList(value)])];
-            if (next.length > pool.length) update[name] = next;
-            continue;
-        }
-        if (isEmptyBitrixValue(current)) update[name] = value;
-    }
-    if (company.phones.length && isEmptyBitrixValue(existing.values.PHONE)) {
-        update.PHONE = toPhoneMultiField(company.phones);
-    }
-    if (company.emails.length && isEmptyBitrixValue(existing.values.EMAIL)) {
-        update.EMAIL = toEmailMultiField(company.emails);
-    }
-    if (company.comment && isEmptyBitrixValue(existing.values.COMMENTS)) {
-        update.COMMENTS = company.comment;
-    }
-    return update;
 }

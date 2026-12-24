@@ -1,10 +1,12 @@
-import { PBX_CONCURENT_BRAND_CODES } from '@lib/portal-lib/pbx-domain/field/type/sales/event/concurents/pbx-concurents-dictionary.const';
 import { ImportCompanyDraft } from '../group/import-draft.types';
-import { uniqueStrings } from '../shared/text.util';
+import { IMPORT_FIELD_TARGET } from './import-field-target.const';
 import {
-    IMPORT_FIELD_TARGET,
-    ImportFieldTarget,
-} from './import-field-target.const';
+    competitorItemIdsOf,
+    competitorKitValue,
+    competitorRawValue,
+    createFieldValues,
+    moneyFieldValue,
+} from './import-field-values.util';
 import { ImportWriteFieldMap } from './import-write.types';
 
 /** Значения UF-полей компании и замечания к ним. */
@@ -12,9 +14,6 @@ export interface ImportCompanyFieldValues {
     values: Record<string, unknown>;
     warnings: string[];
 }
-
-/** Разделитель нескольких значений в одной строке (комплекты, тексты). */
-const JOIN = '; ';
 
 /** Ключ варианта списка: регистр и лишние пробелы не важны. */
 export const listItemKey = (value: string): string =>
@@ -29,15 +28,8 @@ export function buildCompanyFieldValues(
     company: ImportCompanyDraft,
     map: ImportWriteFieldMap,
 ): ImportCompanyFieldValues {
-    const values: Record<string, unknown> = {};
+    const { values, put } = createFieldValues(map);
     const warnings: string[] = [];
-    const put = (target: ImportFieldTarget, value: unknown): void => {
-        const field = map.fields[target];
-        if (!field || value === null || value === undefined || value === '')
-            return;
-        if (Array.isArray(value) && !value.length) return;
-        values[field.fieldName] = value;
-    };
 
     put(IMPORT_FIELD_TARGET.region, company.region);
     put(IMPORT_FIELD_TARGET.segment, company.segment);
@@ -54,7 +46,7 @@ export function buildCompanyFieldValues(
     if (company.amount !== null) {
         put(
             IMPORT_FIELD_TARGET.amount,
-            `${company.amount}|${company.currency}`,
+            moneyFieldValue(company.amount, company.currency),
         );
     }
     if (company.inn) {
@@ -63,40 +55,20 @@ export function buildCompanyFieldValues(
     }
 
     const competitors = company.competitors;
-    put(
-        IMPORT_FIELD_TARGET.competitorRaw,
-        uniqueStrings(competitors.map(c => c.raw)).join(JOIN),
-    );
-    put(
-        IMPORT_FIELD_TARGET.competitorKit,
-        uniqueStrings(competitors.flatMap(c => (c.kit ? [c.kit] : []))).join(
-            JOIN,
-        ),
-    );
+    put(IMPORT_FIELD_TARGET.competitorRaw, competitorRawValue(competitors));
+    put(IMPORT_FIELD_TARGET.competitorKit, competitorKitValue(competitors));
     if (competitors.length && map.fields.competitors) {
-        const ids = competitorIds(company, map, warnings);
+        const { ids, unmatched } = competitorItemIdsOf(
+            competitors,
+            map.competitorItemIds,
+        );
+        warnings.push(
+            ...unmatched.map(
+                raw =>
+                    `Конкурент «${raw}»: на портале нет варианта ни для бренда, ни «Другое» — в «Конкуренты» не записан.`,
+            ),
+        );
         put(IMPORT_FIELD_TARGET.competitors, ids);
     }
     return { values, warnings };
-}
-
-/** Бренды → ID вариантов портала; нет варианта — «Другое». */
-function competitorIds(
-    company: ImportCompanyDraft,
-    map: ImportWriteFieldMap,
-    warnings: string[],
-): number[] {
-    const other = map.competitorItemIds[PBX_CONCURENT_BRAND_CODES.other];
-    const ids: number[] = [];
-    for (const match of company.competitors) {
-        const id = map.competitorItemIds[match.brand] ?? other;
-        if (!id) {
-            warnings.push(
-                `Конкурент «${match.raw}»: на портале нет варианта ни для бренда, ни «Другое» — в «Конкуренты» не записан.`,
-            );
-            continue;
-        }
-        if (!ids.includes(id)) ids.push(id);
-    }
-    return ids;
 }

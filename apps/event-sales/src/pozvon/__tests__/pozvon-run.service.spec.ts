@@ -1,6 +1,8 @@
 import { Logger } from '@nestjs/common';
 import { PBXService } from '@/modules/pbx';
 import { PortalAppSettingsService } from '@lib/portal-lib/store/app-settings';
+import { PbxPresentationSmartService } from '@lib/portal-lib/pbx/pbx-presentation-smart';
+import { PbxZprSmartService } from '@lib/portal-lib/pbx/pbx-zpr-smart';
 import { PozvonRunService } from '../services/pozvon-run.service';
 import { PozvonSettingsReader } from '../services/pozvon-settings.reader';
 import {
@@ -28,6 +30,9 @@ const ON = {
     xoStartBotUserIds: '643',
 };
 
+/** Смарты на портале не установлены. */
+const noSmart = { resolveInfo: jest.fn(() => Promise.resolve(null)) };
+
 const make = (
     data: FakeBitrixOptions,
     settings: Record<string, unknown> = ON,
@@ -46,6 +51,8 @@ const make = (
         service: new PozvonRunService(
             pbx,
             new PozvonSettingsReader(appSettings),
+            noSmart as unknown as PbxPresentationSmartService,
+            noSmart as unknown as PbxZprSmartService,
         ),
     };
 };

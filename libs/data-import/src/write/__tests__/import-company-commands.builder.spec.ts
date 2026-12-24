@@ -198,6 +198,49 @@ describe('buildCompanyCommands: дописывание (merge)', () => {
         });
     });
 
+    const merge = (patch: Partial<ImportCompanyCommandsInput> = {}) =>
+        buildCompanyCommands(
+            input({
+                plan: plan(0, { action: 'merge', targetCompanyId: 500 }),
+                existing: {
+                    id: 500,
+                    assignedById: 42,
+                    values: {
+                        UF_AMOUNT: '999|RUB',
+                        UF_CONC: ['5'],
+                        COMMENTS: 'писал менеджер',
+                    },
+                },
+                ...patch,
+            }),
+        );
+    const competitors = [
+        { raw: 'К+', brand: 'kons_plus' as const, kit: null, recognized: true },
+    ];
+
+    it('заполненная сумма перезаписывается итогом загрузки, конкуренты и комментарий — нет', () => {
+        const { commands } = merge({
+            company: company('k0', {
+                amount: 1500,
+                competitors,
+                comment: 'из файла',
+            }),
+        });
+        const fields = fieldsOf(commands[0].params);
+        expect(fields.UF_AMOUNT).toBe('1500|RUB');
+        expect(fields.UF_CONC).toBeUndefined();
+        expect(fields.COMMENTS).toBeUndefined();
+    });
+
+    it('в файле суммы нет — прежняя не трогается', () => {
+        const { commands } = merge({
+            company: company('k0', { amount: null, region: 'Воронеж' }),
+        });
+        const fields = fieldsOf(commands[0].params);
+        expect(fields.UF_REGION).toBe('Воронеж');
+        expect(fields).not.toHaveProperty('UF_AMOUNT');
+    });
+
     it('компания портала не прочитана — без команд, с замечанием', () => {
         const result = buildCompanyCommands(
             input({
@@ -207,5 +250,35 @@ describe('buildCompanyCommands: дописывание (merge)', () => {
         );
         expect(result.commands).toEqual([]);
         expect(result.warnings[0]).toContain('500');
+    });
+});
+
+describe('buildCompanyCommands: поля контакта', () => {
+    it('сумма и конкурент своей строки — в команде контакта, значения экранированы', () => {
+        const { commands } = buildCompanyCommands(
+            input({
+                company: company('k0', {
+                    contacts: [
+                        contact(5, {
+                            amount: 700,
+                            competitors: [
+                                {
+                                    raw: 'К+ & Ко',
+                                    brand: 'kons_plus',
+                                    kit: null,
+                                    recognized: true,
+                                },
+                            ],
+                        }),
+                    ],
+                }),
+            }),
+        );
+        const added = commands.find(c => c.role === 'contact');
+        expect(fieldsOf(added?.params ?? {})).toMatchObject({
+            UF_C_AMOUNT: '700|RUB',
+            UF_C_CONC: [111],
+            UF_C_RAW: 'К%2B %26 Ко',
+        });
     });
 });

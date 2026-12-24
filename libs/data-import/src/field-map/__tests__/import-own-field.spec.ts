@@ -21,7 +21,7 @@ const registry: readonly {
 ];
 
 describe('importTargetOwnField', () => {
-    it('у каждой колонки с кодом по умолчанию есть наше поле компании', () => {
+    it('у каждой колонки с кодом по умолчанию есть наше поле компании или контакта', () => {
         for (const target of IMPORT_FIELD_TARGETS) {
             const own = importTargetOwnField(target);
             if (IMPORT_FIELD_TARGET_DEFAULT_CODE[target]) {
@@ -62,6 +62,14 @@ describe('importTargetOwnField', () => {
             code: 'op_inn_pool',
             type: 'string',
             multiple: true,
+        });
+    });
+
+    it('цели контакта — наше поле контакта с тем же кодом', () => {
+        expect(importTargetOwnField('contactAmount')).toMatchObject({
+            entity: 'contact',
+            code: 'op_import_amount',
+            fieldName: 'UF_CRM_OP_IMPORT_AMOUNT',
         });
     });
 

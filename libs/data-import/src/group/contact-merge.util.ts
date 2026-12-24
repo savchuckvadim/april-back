@@ -21,27 +21,33 @@ export function buildCompanyContacts(
     companyTitle: string,
 ): { contacts: ImportContactDraft[]; issues: ImportRowIssue[] } {
     const contacts = rows.flatMap(row =>
-        row.contact ? [buildContact(row.rowNumber, row.contact, companyTitle)] : [],
+        row.contact ? [buildContact(row, row.contact, companyTitle)] : [],
     );
     return { contacts, issues: [] };
 }
 
+/** Сумму и конкурента контакт получает от СВОЕЙ строки — своей лицензии. */
 function buildContact(
-    rowNumber: number,
+    row: NormalizedImportRow,
     draft: RowContactDraft,
     companyTitle: string,
 ): ImportContactDraft {
     const { person, position } = draft;
     const phones = uniquePhones([...draft.mobilePhones, ...draft.cityPhones]);
     const emails = uniqueStrings(draft.emails);
-    const rowNumbers = [rowNumber];
+    const own = {
+        rowNumbers: [row.rowNumber],
+        amount: row.amount,
+        currency: row.currency,
+        competitors: row.competitor ? [row.competitor] : [],
+    };
 
     if (person) {
-        return { rowNumbers, ...person, position, phones, emails };
+        return { ...own, ...person, position, phones, emails };
     }
     if (position) {
         return {
-            rowNumbers,
+            ...own,
             lastName: position,
             name: CONTACT_NO_NAME,
             secondName: null,
@@ -51,7 +57,7 @@ function buildContact(
         };
     }
     return {
-        rowNumbers,
+        ...own,
         lastName: companyTitle,
         name: CONTACT_FALLBACK_NAME,
         secondName: null,

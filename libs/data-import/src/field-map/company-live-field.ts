@@ -1,10 +1,12 @@
 import {
+    IMPORT_FIELD_ENTITY,
+    IMPORT_FIELD_TARGET_KIND,
+    ImportFieldEntity,
     ImportFieldKind,
     ImportFieldTarget,
-    IMPORT_FIELD_TARGET_KIND,
 } from '../write/import-field-target.const';
 
-/** Поле компании портала из ответа crm.company.fields. */
+/** Поле портала из ответа crm.company.fields / crm.contact.fields (форма одна). */
 export interface LiveCompanyField {
     type?: string;
     isMultiple?: boolean;
@@ -15,8 +17,13 @@ export interface LiveCompanyField {
     items?: { ID?: string | number; VALUE?: string }[];
 }
 
-/** Поля компании портала: UF-имя → описание. */
+/** Поля одной сущности портала: UF-имя → описание. */
 export type LiveCompanyFields = Record<string, LiveCompanyField>;
+
+/** Поля компании и контакта портала — вход отчёта карты полей. */
+export type LivePortalFields = Readonly<
+    Record<ImportFieldEntity, LiveCompanyFields>
+>;
 
 /** Тип и множественность UF-поля, которые принимает вид значения. */
 export const IMPORT_FIELD_KIND_BITRIX: Readonly<
@@ -65,7 +72,7 @@ export function liveFieldTitle(name: string, field: LiveCompanyField): string {
     return label?.trim() ?? name;
 }
 
-/** Ответ crm.company.fields → поля (кривой ответ — пусто). */
+/** Ответ crm.*.fields → поля (кривой ответ — пусто). */
 export function parseCompanyLiveFields(response: unknown): LiveCompanyFields {
     const result =
         response && typeof response === 'object'
@@ -83,11 +90,36 @@ export interface CompanyFieldsReader {
     };
 }
 
+const FIELDS_METHOD: Readonly<Record<ImportFieldEntity, string>> = {
+    company: 'crm.company.fields',
+    contact: 'crm.contact.fields',
+};
+
+/** Поля одной сущности портала одним запросом (только чтение). */
+export async function fetchEntityLiveFields(
+    bitrix: CompanyFieldsReader,
+    entity: ImportFieldEntity,
+): Promise<LiveCompanyFields> {
+    return parseCompanyLiveFields(
+        await bitrix.api.call(FIELDS_METHOD[entity], {}),
+    );
+}
+
 /** Поля компании портала одним запросом (только чтение). */
 export async function fetchCompanyLiveFields(
     bitrix: CompanyFieldsReader,
 ): Promise<LiveCompanyFields> {
-    return parseCompanyLiveFields(
-        await bitrix.api.call('crm.company.fields', {}),
+    return fetchEntityLiveFields(bitrix, IMPORT_FIELD_ENTITY.company);
+}
+
+/** Поля компании и контакта — по очереди, двумя запросами. */
+export async function fetchPortalLiveFields(
+    bitrix: CompanyFieldsReader,
+): Promise<LivePortalFields> {
+    const company = await fetchCompanyLiveFields(bitrix);
+    const contact = await fetchEntityLiveFields(
+        bitrix,
+        IMPORT_FIELD_ENTITY.contact,
     );
+    return { company, contact };
 }

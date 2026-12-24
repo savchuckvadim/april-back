@@ -13,7 +13,7 @@ import { PbxContactSearchService } from './services/pbx-contact-search.service';
 import { PbxContactInstallUseCase } from './use-cases/pbx-contact-install.use-case';
 import { PbxContactInstallController } from './controllers/pbx-contact-install.controller';
 import { InstallEntityModule } from '../shared/entity/install-entity.module';
-import { PbxContactInstallFieldUseCase } from './use-cases/pbx-contact-install-field.use-case';
+import { PbxContactFieldInstallModule } from './pbx-contact-field-install.module';
 import { PbxContactFieldManageUseCase } from './use-cases/pbx-contact-field-manage.use-case';
 import { PbxContactBitrixUseCase } from './use-cases/pbx-contact-bitrix.use-case';
 import { PbxContactBitrixController } from './controllers/pbx-contact-bitrix.controller';
@@ -26,6 +26,7 @@ import { PbxContactBitrixController } from './controllers/pbx-contact-bitrix.con
         ParseFieldExcelModule,
         PbxFieldModule,
         InstallEntityModule,
+        PbxContactFieldInstallModule,
     ],
     controllers: [
         PbxContactInstallMonitoringController,
@@ -38,7 +39,6 @@ import { PbxContactBitrixController } from './controllers/pbx-contact-bitrix.con
         PbxContactSearchService,
         // PortalEntityFieldInstallService,
         PbxContactInstallUseCase,
-        PbxContactInstallFieldUseCase,
         PbxContactFieldManageUseCase,
         PbxContactBitrixUseCase,
     ],

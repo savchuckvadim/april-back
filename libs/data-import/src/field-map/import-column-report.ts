@@ -1,12 +1,12 @@
 import { ImportColumnKey } from '../columns/import-column.const';
 import { ImportPreviewColumns } from '../preview/import-preview.types';
 import {
+    IMPORT_FIELD_TARGET_ENTITY,
     IMPORT_FIELD_TARGET_LABEL,
     ImportFieldTarget,
 } from '../write/import-field-target.const';
 import {
     IMPORT_COLUMN_DESTINATIONS,
-    IMPORT_DESTINATION_ENTITY,
     ImportColumnDestinationSpec,
     ImportDestinationEntity,
 } from './import-column-destination.const';
@@ -59,7 +59,7 @@ export interface ImportColumnDestination {
     entity: ImportDestinationEntity;
     /** Название поля: стандартного — по-русски, поля портала — с портала. */
     fieldTitle: string;
-    /** UF-имя поля компании портала; стандартное поле или поля нет — null. */
+    /** UF-имя поля компании или контакта портала; стандартное поле или поля нет — null. */
     fieldName: string | null;
     outcome: ImportDestinationOutcome;
     /** Почему пропустим (только для no_field). */
@@ -85,8 +85,6 @@ export interface ImportColumnReportInput {
     fields: readonly ImportFieldReportRow[] | null;
 }
 
-const COMPANY = IMPORT_DESTINATION_ENTITY.company;
-
 /** Наше название цели: имя нашего поля или подпись колонки. */
 function targetTitle(target: ImportFieldTarget): string {
     return (
@@ -107,10 +105,11 @@ function targetDestination(
     fields: readonly ImportFieldReportRow[] | null,
 ): ImportColumnDestination | null {
     const own = importTargetOwnField(target);
+    const entity = IMPORT_FIELD_TARGET_ENTITY[target];
     if (!fields) {
         if (!own) return null;
         return {
-            entity: COMPANY,
+            entity,
             fieldTitle: own.name,
             fieldName: null,
             outcome: 'unchecked',
@@ -122,7 +121,7 @@ function targetDestination(
     if (row.status === IMPORT_FIELD_STATUS.mapped && row.mapping) {
         const { fieldName, title } = row.mapping;
         return {
-            entity: COMPANY,
+            entity,
             fieldTitle: title ?? fieldName,
             fieldName,
             outcome: 'write',
@@ -131,7 +130,7 @@ function targetDestination(
     }
     if (row.status === IMPORT_FIELD_STATUS.our_installed && row.ownField) {
         return {
-            entity: COMPANY,
+            entity,
             fieldTitle: row.ownField.name,
             fieldName: row.ownField.fieldName,
             outcome: 'write',
@@ -139,7 +138,7 @@ function targetDestination(
         };
     }
     return {
-        entity: COMPANY,
+        entity,
         fieldTitle: row.mapping?.title ?? targetTitle(target),
         fieldName: null,
         outcome: 'no_field',
@@ -175,8 +174,8 @@ function outcomeOf(
 
 /**
  * Колонки файла → куда каждая запишется в Битриксе и что с ней будет:
- * распознанные — в порядке файла, затем нераспознанные. Поля компании
- * сверяются с отчётом карты полей (тот же, что в настройках портала и в
+ * распознанные — в порядке файла, затем нераспознанные. Поля компании и
+ * контакта сверяются с отчётом карты полей (тот же, что в настройках портала и в
  * проверке перед записью). Чистая функция: в Битрикс не ходит.
  */
 export function buildImportColumnReport(

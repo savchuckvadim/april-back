@@ -3,14 +3,20 @@ import { PBXService } from '@/modules/pbx';
 import { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
 import { BitrixService } from '@/modules/bitrix';
 import { BitrixDateTime } from '@lib/shared/lib/date';
+import { PbxPresentationSmartService } from '@lib/portal-lib/pbx/pbx-presentation-smart';
+import { PbxZprSmartService } from '@lib/portal-lib/pbx/pbx-zpr-smart';
 import { PozvonPlanDto, PozvonRunMode } from '../dto/pozvon.dto';
 import { PozvonOptions } from '../lib/pozvon-options';
 import { planPozvon, PozvonPlan, toPozvonRows } from '../lib/pozvon-plan';
+import { PozvonSmartSpec, pozvonSmartSpecs } from '../lib/pozvon-tail-smarts';
+import { tailClientsOf, withTailNotes } from '../lib/pozvon-tails';
 import { PozvonTarget, pozvonTargetKey } from '../lib/pozvon-targets';
 import { PozvonClientLoader } from './pozvon-client.loader';
 import { PozvonMarkerWriter } from './pozvon-marker.writer';
+import { PozvonNoticeWriter } from './pozvon-notice.writer';
 import { PozvonPlanWriter } from './pozvon-plan.writer';
 import { PozvonSettingsReader } from './pozvon-settings.reader';
+import { PozvonTailsLoader } from './pozvon-tails.loader';
 
 /** Сколько строк разбора кладём в ответ ручки (полный журнал — в лог). */
 const RESPONSE_ROWS_LIMIT = 50;
@@ -35,7 +41,8 @@ export interface PozvonRunResult {
 }
 
 /**
- * Прогон прозвона по целям: разбор, затем запись. Общий для окна запусков
+ * Прогон прозвона по целям: разбор и хвосты клиента, затем запись, лента и
+ * уведомления. Общий для окна запусков
  * из сущностей и для части «перезапустить всех» — разница только в
  * `PozvonRunScope`.
  *
@@ -50,6 +57,8 @@ export class PozvonRunService {
     constructor(
         private readonly pbxService: PBXService,
         private readonly settings: PozvonSettingsReader,
+        private readonly presSmart: PbxPresentationSmartService,
+        private readonly zprSmart: PbxZprSmartService,
     ) {}
 
     /** Разбор без записи — для `mode=preview`. Цели не заданы — вся пачка. */
@@ -67,9 +76,16 @@ export class PozvonRunService {
                 ? await loader.restartAllTargets(options)
                 : targets;
         const { clients } = await loader.load(list);
-        const plan = planPozvon(clients, options, {
+        const drafted = planPozvon(clients, options, {
             restartOnly: targets === 'restart-all',
         });
+        const tails = await new PozvonTailsLoader(
+            bitrix,
+            portal,
+            domain,
+            await this.smartSpecs(domain),
+        ).load(tailClientsOf(drafted.items, options.restartStage !== null));
+        const plan = withTailNotes(drafted, tails);
         this.logPlan(domain, 'preview', plan);
         return this.toDto(domain, 'preview', plan, null);
     }
@@ -107,18 +123,34 @@ export class PozvonRunService {
                 { domain },
             );
         }
-        const plan = planPozvon(clients, options, {
+        const drafted = planPozvon(clients, options, {
             restartOnly: scope.restartOnly,
         });
+        // Хвосты читаем ДО записи: не прочитались — окно падает целиком, и
+        // робот не запускается при живых задачах менеджеров.
+        const smarts = await this.smartSpecs(domain);
+        const tails = await new PozvonTailsLoader(
+            bitrix,
+            portal,
+            domain,
+            smarts,
+        ).load(tailClientsOf(drafted.items, options.restartStage !== null));
+        const plan = withTailNotes(drafted, tails);
         this.logPlan(domain, scope.label, plan);
 
-        const ok = await new PozvonPlanWriter(bitrix, portal, domain).write(
+        const { ok, notices } = await new PozvonPlanWriter(
+            bitrix,
+            portal,
+            domain,
+            smarts,
+        ).write(
             options,
             plan,
             {
                 botUserId: await this.settings.botUserId(domain),
                 now: BitrixDateTime.now(portal.getTimezone()).toCrmDateTime(),
             },
+            tails,
         );
         const settled: PozvonTarget[] = [];
         const failed: PozvonTarget[] = [];
@@ -138,6 +170,10 @@ export class PozvonRunService {
             );
         }
         await this.clear(bitrix, portal, domain, scope, settled);
+        await new PozvonNoticeWriter(bitrix, domain).notify(
+            notices,
+            await this.settings.botUserIds(domain),
+        );
         return {
             plan: this.toDto(
                 domain,
@@ -148,6 +184,14 @@ export class PozvonRunService {
             settled,
             failed,
         };
+    }
+
+    /** Смарты портала, чьи элементы закрываем; не установлены — пусто. */
+    private async smartSpecs(domain: string): Promise<PozvonSmartSpec[]> {
+        return pozvonSmartSpecs({
+            pres: await this.presSmart.resolveInfo(domain),
+            zpr: await this.zprSmart.resolveInfo(domain),
+        });
     }
 
     private async clear(
