@@ -69,9 +69,9 @@ groups:
             model:
               refId: A
               expr: >-
-                (sum by (domain) (((kpi_day_store_gate_total{kind="events", decision="bitrix"} unless kpi_day_store_gate_total{kind="events", decision="bitrix"} offset 2h) * 1 or increase(kpi_day_store_gate_total{kind="events", decision="bitrix"}[2h])))
-                / sum by (domain) (((kpi_day_store_gate_total{kind="events"} unless kpi_day_store_gate_total{kind="events"} offset 2h) * 1 or increase(kpi_day_store_gate_total{kind="events"}[2h]))))
-                and sum by (domain) (((kpi_day_store_gate_total{kind="events"} unless kpi_day_store_gate_total{kind="events"} offset 2h) * 1 or increase(kpi_day_store_gate_total{kind="events"}[2h]))) > 3.5
+                (sum by (domain) (((kpi_day_store_gate_total{kind="events", decision="bitrix", reason!~"force|rereading"} unless kpi_day_store_gate_total{kind="events", decision="bitrix", reason!~"force|rereading"} offset 2h) * 1 or increase(kpi_day_store_gate_total{kind="events", decision="bitrix", reason!~"force|rereading"}[2h])))
+                / sum by (domain) (((kpi_day_store_gate_total{kind="events", reason!~"force|rereading"} unless kpi_day_store_gate_total{kind="events", reason!~"force|rereading"} offset 2h) * 1 or increase(kpi_day_store_gate_total{kind="events", reason!~"force|rereading"}[2h]))))
+                and sum by (domain) (((kpi_day_store_gate_total{kind="events", reason!~"force|rereading"} unless kpi_day_store_gate_total{kind="events", reason!~"force|rereading"} offset 2h) * 1 or increase(kpi_day_store_gate_total{kind="events", reason!~"force|rereading"}[2h]))) > 3.5
               instant: true
               range: false
           - refId: B
@@ -99,7 +99,8 @@ groups:
             https://log.back.april-app.ru/d/april-kpi-first-load
           description: >-
             Отчётов за 2 часа было не меньше четырёх. Из Битрикса отчёт считается
-            заметно дольше и тратит лимит запросов портала.
+            заметно дольше и тратит лимит запросов портала. Нажатия «Пересчитать»
+            не считаются: там Битрикс читают по просьбе человека.
 
       - uid: april-kpi-queue-wait
         title: KPI — отчёты долго ждут своей очереди

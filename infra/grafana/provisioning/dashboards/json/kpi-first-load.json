@@ -2152,7 +2152,7 @@
       "id": 23,
       "type": "table",
       "title": "Доля отчётов из нашей базы",
-      "description": "Чем ближе к 100 %, тем лучше. Только порталы, где база включена.",
+      "description": "Чем ближе к 100 %, тем лучше. Только порталы, где база включена. Нажатия «Пересчитать» не считаются: там Битрикс читают по просьбе человека.",
       "fieldConfig": {
         "defaults": {},
         "overrides": [
@@ -2217,14 +2217,14 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "(sum by (domain, kind) (((kpi_day_store_gate_total{decision=\"store\", domain=~\"$domain\"} unless kpi_day_store_gate_total{decision=\"store\", domain=~\"$domain\"} offset $__range) * 1 or increase(kpi_day_store_gate_total{decision=\"store\", domain=~\"$domain\"}[$__range]))) or sum by (domain, kind) (((kpi_day_store_gate_total{domain=~\"$domain\"} unless kpi_day_store_gate_total{domain=~\"$domain\"} offset $__range) * 1 or increase(kpi_day_store_gate_total{domain=~\"$domain\"}[$__range]))) * 0) / sum by (domain, kind) (((kpi_day_store_gate_total{domain=~\"$domain\"} unless kpi_day_store_gate_total{domain=~\"$domain\"} offset $__range) * 1 or increase(kpi_day_store_gate_total{domain=~\"$domain\"}[$__range])))",
+          "expr": "(sum by (domain, kind) (((kpi_day_store_gate_total{decision=\"store\", domain=~\"$domain\"} unless kpi_day_store_gate_total{decision=\"store\", domain=~\"$domain\"} offset $__range) * 1 or increase(kpi_day_store_gate_total{decision=\"store\", domain=~\"$domain\"}[$__range]))) or sum by (domain, kind) (((kpi_day_store_gate_total{reason!~\"force|rereading\", domain=~\"$domain\"} unless kpi_day_store_gate_total{reason!~\"force|rereading\", domain=~\"$domain\"} offset $__range) * 1 or increase(kpi_day_store_gate_total{reason!~\"force|rereading\", domain=~\"$domain\"}[$__range]))) * 0) / sum by (domain, kind) (((kpi_day_store_gate_total{reason!~\"force|rereading\", domain=~\"$domain\"} unless kpi_day_store_gate_total{reason!~\"force|rereading\", domain=~\"$domain\"} offset $__range) * 1 or increase(kpi_day_store_gate_total{reason!~\"force|rereading\", domain=~\"$domain\"}[$__range])))",
           "format": "table",
           "instant": true,
           "range": false
         },
         {
           "refId": "B",
-          "expr": "round(sum by (domain, kind) (((kpi_day_store_gate_total{domain=~\"$domain\"} unless kpi_day_store_gate_total{domain=~\"$domain\"} offset $__range) * 1 or increase(kpi_day_store_gate_total{domain=~\"$domain\"}[$__range]))))",
+          "expr": "round(sum by (domain, kind) (((kpi_day_store_gate_total{reason!~\"force|rereading\", domain=~\"$domain\"} unless kpi_day_store_gate_total{reason!~\"force|rereading\", domain=~\"$domain\"} offset $__range) * 1 or increase(kpi_day_store_gate_total{reason!~\"force|rereading\", domain=~\"$domain\"}[$__range]))))",
           "format": "table",
           "instant": true,
           "range": false
@@ -2333,7 +2333,7 @@
       "id": 25,
       "type": "table",
       "title": "Почему пошли в Битрикс",
-      "description": "Причины отказа базы за выбранный период.",
+      "description": "Причины за выбранный период. Нажатие «Пересчитать» — не сбой: человек сам попросил свежие данные.",
       "fieldConfig": {
         "defaults": {},
         "overrides": [
@@ -2364,6 +2364,57 @@
           {
             "matcher": {
               "id": "byName",
+              "options": "Причина"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "ready": {
+                        "text": "база готова"
+                      },
+                      "topped_up": {
+                        "text": "дождались дочитки"
+                      },
+                      "history_not_ready": {
+                        "text": "«К исполнению» взяли из Битрикса: в базе нет дней до начала периода"
+                      },
+                      "days_missing": {
+                        "text": "дни периода ещё не загружены в базу"
+                      },
+                      "days_error": {
+                        "text": "загрузка дня в базу упала"
+                      },
+                      "wait_expired": {
+                        "text": "дочитка не успела за отведённое время"
+                      },
+                      "top_up_failed": {
+                        "text": "дочитка не удалась"
+                      },
+                      "busy": {
+                        "text": "в базу шла загрузка истории или ночная работа"
+                      },
+                      "rereading": {
+                        "text": "ещё шёл пересчёт по кнопке «Пересчитать»"
+                      },
+                      "force": {
+                        "text": "нажали «Пересчитать»"
+                      },
+                      "store_error": {
+                        "text": "сбой нашей базы"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
               "options": "Раз"
             },
             "properties": [
@@ -2382,7 +2433,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "round(sum by (domain, kind, reason) (((kpi_day_store_gate_total{decision=\"bitrix\", domain=~\"$domain\"} unless kpi_day_store_gate_total{decision=\"bitrix\", domain=~\"$domain\"} offset $__range) * 1 or increase(kpi_day_store_gate_total{decision=\"bitrix\", domain=~\"$domain\"}[$__range]))))",
+          "expr": "round(sum by (domain, kind, reason) (((kpi_day_store_gate_total{reason!~\"ready|topped_up\", domain=~\"$domain\"} unless kpi_day_store_gate_total{reason!~\"ready|topped_up\", domain=~\"$domain\"} offset $__range) * 1 or increase(kpi_day_store_gate_total{reason!~\"ready|topped_up\", domain=~\"$domain\"}[$__range]))))",
           "format": "table",
           "instant": true,
           "range": false
@@ -2560,10 +2611,73 @@
       "id": 27,
       "type": "table",
       "title": "Дочитка свежих изменений из Битрикса в базу",
-      "description": "Пока идёт дочитка, отчёт может её ждать. «Повод» и «Итог» — служебные обозначения.",
+      "description": "Пока идёт дочитка, отчёт может её ждать. «Повод» — кто её запустил.",
       "fieldConfig": {
         "defaults": {},
         "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Повод"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "schedule": {
+                        "text": "по расписанию"
+                      },
+                      "entry": {
+                        "text": "открыли приложение"
+                      },
+                      "report": {
+                        "text": "открыли отчёт"
+                      },
+                      "sheet": {
+                        "text": "запись в Google-таблицу"
+                      },
+                      "nightly": {
+                        "text": "ночная работа"
+                      },
+                      "check": {
+                        "text": "сверка с Битриксом"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Итог"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "ok": {
+                        "text": "успешно"
+                      },
+                      "partial": {
+                        "text": "частично, остаток в следующий раз"
+                      },
+                      "error": {
+                        "text": "не удалась"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
           {
             "matcher": {
               "id": "byName",
@@ -2928,7 +3042,7 @@
         {
           "refId": "A",
           "expr": "histogram_quantile(0.95, sum by (le, queue, exported_job) (((queue_job_wait_seconds_bucket unless queue_job_wait_seconds_bucket offset 10m) * 1 or increase(queue_job_wait_seconds_bucket[10m]))))",
-          "legendFormat": "[{{queue}}] · {{exported_job}}"
+          "legendFormat": "[{{queue}}] · [{{exported_job}}]"
         }
       ],
       "transformations": [
@@ -2958,6 +3072,160 @@
           "options": {
             "regex": "^(.*)\\[kpi-google-sheet\\](.*)$",
             "renamePattern": "$1Google-таблицы$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-kpi-report-generate\\](.*)$",
+            "renamePattern": "$1отчёт$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-calling-statistic\\](.*)$",
+            "renamePattern": "$1звонки$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-digest-generate\\](.*)$",
+            "renamePattern": "$1дайджест$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-user-report-generate\\](.*)$",
+            "renamePattern": "$1отчёт сотрудника$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-kpi-plan-mirror\\](.*)$",
+            "renamePattern": "$1планы в Битрикс$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[share-link-refresh\\](.*)$",
+            "renamePattern": "$1публичная ссылка$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[airtime-month-partition\\](.*)$",
+            "renamePattern": "$1эфир за месяц$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[airtime-day-span\\](.*)$",
+            "renamePattern": "$1эфир по дням$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-finance-closed-sales\\](.*)$",
+            "renamePattern": "$1финансы: продажи$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-finance-hot-clients\\](.*)$",
+            "renamePattern": "$1финансы: горячие клиенты$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[kpi-day-store-task\\](.*)$",
+            "renamePattern": "$1база по дням$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[kpi-task-store-task\\](.*)$",
+            "renamePattern": "$1база задач$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[kpi-google-sheet-task\\](.*)$",
+            "renamePattern": "$1Google-таблица$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-ai-analytics-overview\\](.*)$",
+            "renamePattern": "$1AI: обзор$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-ai-analytics-brief\\](.*)$",
+            "renamePattern": "$1AI: сводка$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-ai-analytics-snapshot\\](.*)$",
+            "renamePattern": "$1AI: ночной расчёт$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-ai-analytics-dossier\\](.*)$",
+            "renamePattern": "$1AI: досье$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-ai-analytics-push\\](.*)$",
+            "renamePattern": "$1AI: рассылка$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-ai-analytics-owner-report\\](.*)$",
+            "renamePattern": "$1AI: отчёт собственнику$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-ai-analytics-owner-report-delivery\\](.*)$",
+            "renamePattern": "$1AI: отправка отчёта собственнику$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-ai-analytics-owner-report-export\\](.*)$",
+            "renamePattern": "$1AI: выгрузка отчёта собственнику$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[other\\](.*)$",
+            "renamePattern": "$1другое$2"
           }
         }
       ],
@@ -2991,7 +3259,7 @@
         {
           "refId": "A",
           "expr": "sum by (queue, exported_job) (queue_jobs_running)",
-          "legendFormat": "[{{queue}}] · {{exported_job}}"
+          "legendFormat": "[{{queue}}] · [{{exported_job}}]"
         }
       ],
       "transformations": [
@@ -3021,6 +3289,160 @@
           "options": {
             "regex": "^(.*)\\[kpi-google-sheet\\](.*)$",
             "renamePattern": "$1Google-таблицы$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-kpi-report-generate\\](.*)$",
+            "renamePattern": "$1отчёт$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-calling-statistic\\](.*)$",
+            "renamePattern": "$1звонки$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-digest-generate\\](.*)$",
+            "renamePattern": "$1дайджест$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-user-report-generate\\](.*)$",
+            "renamePattern": "$1отчёт сотрудника$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-kpi-plan-mirror\\](.*)$",
+            "renamePattern": "$1планы в Битрикс$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[share-link-refresh\\](.*)$",
+            "renamePattern": "$1публичная ссылка$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[airtime-month-partition\\](.*)$",
+            "renamePattern": "$1эфир за месяц$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[airtime-day-span\\](.*)$",
+            "renamePattern": "$1эфир по дням$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-finance-closed-sales\\](.*)$",
+            "renamePattern": "$1финансы: продажи$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-finance-hot-clients\\](.*)$",
+            "renamePattern": "$1финансы: горячие клиенты$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[kpi-day-store-task\\](.*)$",
+            "renamePattern": "$1база по дням$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[kpi-task-store-task\\](.*)$",
+            "renamePattern": "$1база задач$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[kpi-google-sheet-task\\](.*)$",
+            "renamePattern": "$1Google-таблица$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-ai-analytics-overview\\](.*)$",
+            "renamePattern": "$1AI: обзор$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-ai-analytics-brief\\](.*)$",
+            "renamePattern": "$1AI: сводка$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-ai-analytics-snapshot\\](.*)$",
+            "renamePattern": "$1AI: ночной расчёт$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-ai-analytics-dossier\\](.*)$",
+            "renamePattern": "$1AI: досье$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-ai-analytics-push\\](.*)$",
+            "renamePattern": "$1AI: рассылка$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-ai-analytics-owner-report\\](.*)$",
+            "renamePattern": "$1AI: отчёт собственнику$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-ai-analytics-owner-report-delivery\\](.*)$",
+            "renamePattern": "$1AI: отправка отчёта собственнику$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-ai-analytics-owner-report-export\\](.*)$",
+            "renamePattern": "$1AI: выгрузка отчёта собственнику$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[other\\](.*)$",
+            "renamePattern": "$1другое$2"
           }
         }
       ],
@@ -3190,7 +3612,7 @@
       "id": 36,
       "type": "table",
       "title": "Сколько шли задачи очереди",
-      "description": "Время самой работы без ожидания. «Задача», «Вид» — служебные имена.",
+      "description": "Время самой работы без ожидания. Прочерк в «Вид» — у задачи один вид.",
       "fieldConfig": {
         "defaults": {},
         "overrides": [
@@ -3217,6 +3639,153 @@
                       },
                       "kpi-google-sheet": {
                         "text": "Google-таблицы"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Задача"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "sales-kpi-report-generate": {
+                        "text": "отчёт"
+                      },
+                      "sales-calling-statistic": {
+                        "text": "звонки"
+                      },
+                      "sales-digest-generate": {
+                        "text": "дайджест"
+                      },
+                      "sales-user-report-generate": {
+                        "text": "отчёт сотрудника"
+                      },
+                      "sales-kpi-plan-mirror": {
+                        "text": "планы в Битрикс"
+                      },
+                      "share-link-refresh": {
+                        "text": "публичная ссылка"
+                      },
+                      "airtime-month-partition": {
+                        "text": "эфир за месяц"
+                      },
+                      "airtime-day-span": {
+                        "text": "эфир по дням"
+                      },
+                      "sales-finance-closed-sales": {
+                        "text": "финансы: продажи"
+                      },
+                      "sales-finance-hot-clients": {
+                        "text": "финансы: горячие клиенты"
+                      },
+                      "kpi-day-store-task": {
+                        "text": "база по дням"
+                      },
+                      "kpi-task-store-task": {
+                        "text": "база задач"
+                      },
+                      "kpi-google-sheet-task": {
+                        "text": "Google-таблица"
+                      },
+                      "sales-ai-analytics-overview": {
+                        "text": "AI: обзор"
+                      },
+                      "sales-ai-analytics-brief": {
+                        "text": "AI: сводка"
+                      },
+                      "sales-ai-analytics-snapshot": {
+                        "text": "AI: ночной расчёт"
+                      },
+                      "sales-ai-analytics-dossier": {
+                        "text": "AI: досье"
+                      },
+                      "sales-ai-analytics-push": {
+                        "text": "AI: рассылка"
+                      },
+                      "sales-ai-analytics-owner-report": {
+                        "text": "AI: отчёт собственнику"
+                      },
+                      "sales-ai-analytics-owner-report-delivery": {
+                        "text": "AI: отправка отчёта собственнику"
+                      },
+                      "sales-ai-analytics-owner-report-export": {
+                        "text": "AI: выгрузка отчёта собственнику"
+                      },
+                      "other": {
+                        "text": "другое"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Вид"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "none": {
+                        "text": "—"
+                      },
+                      "range": {
+                        "text": "загрузка дней"
+                      },
+                      "nightly": {
+                        "text": "ночная"
+                      },
+                      "check": {
+                        "text": "сверка"
+                      },
+                      "resync": {
+                        "text": "перечитка по кнопке"
+                      },
+                      "delta": {
+                        "text": "дочитка"
+                      },
+                      "open-reload": {
+                        "text": "перечитка открытых"
+                      },
+                      "full-reload": {
+                        "text": "полная перечитка"
+                      },
+                      "write": {
+                        "text": "запись дней"
+                      },
+                      "overdue_snapshot": {
+                        "text": "просрочено на конец дня"
+                      },
+                      "weekly": {
+                        "text": "недельная"
+                      },
+                      "monthly": {
+                        "text": "месячная"
+                      },
+                      "backfill": {
+                        "text": "история"
+                      },
+                      "audit": {
+                        "text": "аудит"
+                      },
+                      "other": {
+                        "text": "другое"
                       }
                     }
                   }
@@ -3372,7 +3941,7 @@
       "id": 38,
       "type": "timeseries",
       "title": "Запросы в Битрикс в секунду",
-      "description": "Менеджеры (interactive) и фон (background). Все наши приложения.",
+      "description": "Люди — запросы, которых ждёт человек; фон — ночные и служебные. Все наши приложения.",
       "fieldConfig": {
         "defaults": {
           "unit": "reqps",
@@ -3387,7 +3956,23 @@
         {
           "refId": "A",
           "expr": "sum by (domain, call_class) (rate(bitrix_requests_total{domain=~\"$domain\"}[5m]))",
-          "legendFormat": "{{domain}} · {{call_class}}"
+          "legendFormat": "{{domain}} · [{{call_class}}]"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[interactive\\](.*)$",
+            "renamePattern": "$1люди$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[background\\](.*)$",
+            "renamePattern": "$1фон$2"
+          }
         }
       ],
       "gridPos": {
@@ -3420,7 +4005,23 @@
         {
           "refId": "A",
           "expr": "histogram_quantile(0.95, sum by (le, domain, call_class) (rate(bitrix_request_duration_seconds_bucket{domain=~\"$domain\"}[5m])))",
-          "legendFormat": "{{domain}} · {{call_class}}"
+          "legendFormat": "{{domain}} · [{{call_class}}]"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[interactive\\](.*)$",
+            "renamePattern": "$1люди$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[background\\](.*)$",
+            "renamePattern": "$1фон$2"
+          }
         }
       ],
       "gridPos": {
@@ -3453,7 +4054,23 @@
         {
           "refId": "A",
           "expr": "histogram_quantile(0.95, sum by (le, domain, call_class) (rate(bitrix_rate_limit_wait_seconds_bucket{domain=~\"$domain\"}[5m])))",
-          "legendFormat": "{{domain}} · {{call_class}}"
+          "legendFormat": "{{domain}} · [{{call_class}}]"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[interactive\\](.*)$",
+            "renamePattern": "$1люди$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[background\\](.*)$",
+            "renamePattern": "$1фон$2"
+          }
         }
       ],
       "gridPos": {
@@ -3504,7 +4121,7 @@
       "id": 42,
       "type": "timeseries",
       "title": "Ошибки и таймауты Битрикса за 15 минут",
-      "description": "error — Битрикс ответил ошибкой, timeout — не ответил.",
+      "description": "Сколько запросов Битрикс не выполнил или не ответил вовремя.",
       "fieldConfig": {
         "defaults": {
           "unit": "short",
@@ -3519,7 +4136,23 @@
         {
           "refId": "A",
           "expr": "sum by (domain, result) (increase(bitrix_requests_total{domain=~\"$domain\", result!=\"ok\"}[15m]))",
-          "legendFormat": "{{domain}} · {{result}}"
+          "legendFormat": "{{domain}} · [{{result}}]"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[error\\](.*)$",
+            "renamePattern": "$1ошибка$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[timeout\\](.*)$",
+            "renamePattern": "$1не ответил$2"
+          }
         }
       ],
       "gridPos": {
