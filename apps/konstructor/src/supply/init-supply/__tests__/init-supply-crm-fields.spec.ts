@@ -84,7 +84,7 @@ describe('InitSupplyRpaCrmFieldsService: менеджеры заявки', () =>
         expect(fields['UF_manager_op' as never]).toBe(501);
     });
 
-    it('новая заявка: менеджер ОС по умолчанию — запустивший, как раньше', async () => {
+    it('менеджера ОС конструктор не заполняет: поля нет в запросе', async () => {
         const get = jest
             .fn()
             .mockResolvedValue({ result: { ASSIGNED_BY_ID: '501' } });
@@ -95,12 +95,10 @@ describe('InitSupplyRpaCrmFieldsService: менеджеры заявки', () =>
             bitrixWithDeal(get),
         );
 
-        // пустое поле отдало бы сервисную сделку пользователю 1 (init-deal)
-        expect(fields['UF_manager_os' as never]).toBe(12);
-        expect(fields['UF_manager_op' as never]).toBe(501);
+        expect(fields).not.toHaveProperty('UF_manager_os');
     });
 
-    it('обновление заявки: менеджера ОС нет в запросе, назначенный в заявке не стирается', async () => {
+    it('обновление заявки: менеджера ОС тоже нет в запросе, его ставит руководитель в заявке', async () => {
         const get = jest
             .fn()
             .mockResolvedValue({ result: { ASSIGNED_BY_ID: '501' } });
