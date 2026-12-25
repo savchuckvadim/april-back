@@ -59,4 +59,21 @@ describe('sales-хуки: окно тишины → очередь операц�
             expect(processes.map(p => p.name)).toContain(jobName);
         },
     );
+
+    it('вебхук бизнес-процесса ставится действием менеджера, а не фоном', async () => {
+        const accept = jest.fn().mockResolvedValue({ operationId: 'op-1' });
+        const subscriber = new SalesHookSilenceSubscriber(
+            { accept } as never,
+            { fingerprint: () => 'fp' } as never,
+        );
+
+        await subscriber.onTransferWork({
+            payload: { domain: 'a.bitrix24.ru' },
+            collected: { one: { entityKey: 'deal:42', data: {} } },
+        } as never);
+
+        expect((accept.mock.calls[0] as unknown[])[4]).toEqual({
+            managerAction: true,
+        });
+    });
 });

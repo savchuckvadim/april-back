@@ -18,5 +18,9 @@ export const INVOICE_PAYMENT_CMD = {
 /** Пауза перед повторной попыткой занять слот сделки. */
 export const INVOICE_PAYMENT_SLOT_RETRY_DELAY_MS = 3000;
 
-/** Потолок перекладываний (~7,5 минуты): дальше — ошибка. */
-export const INVOICE_PAYMENT_MAX_SLOT_RETRIES = 150;
+/**
+ * Потолок перекладываний (12,5 минуты): дальше — ошибка. Больше паузы ядра
+ * Битрикса при лимите времени метода (до 10 минут) — иначе оплата, ждущая
+ * её, не отметилась бы в сделке.
+ */
+export const INVOICE_PAYMENT_MAX_SLOT_RETRIES = 250;

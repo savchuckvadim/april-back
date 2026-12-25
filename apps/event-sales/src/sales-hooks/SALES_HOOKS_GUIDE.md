@@ -79,7 +79,8 @@ pbx-install нажать переустановку полей сделки и �
                                                         ▼
                                         очередь EVENT_SALES_HOOK_OPS
                                                         │
-                                  SalesHookOpsProcessor → SalesHookRunnerService
+              SalesHookOpsProcessor → SalesHookJobHandler → SalesHookRunnerService
+                                                        │  (замок сущности; занята — обратно в очередь)
                                                         │  (pbx.init → буфер → use-case → flush)
                                                         ▼
                           статус done/failed + WS sales-hook:done|error + Bull-retry
@@ -97,6 +98,7 @@ pbx-install нажать переустановку полей сделки и �
 | Конверт robot-элемента (entityKey + data) | `core/contracts/sales-hook-job.type.ts` |
 | Статусы операций (app-cache, TTL 1 ч) | `core/services/sales-hook-status.service.ts` |
 | Идемпотентность (NX-lock, seen, alias) | `core/services/sales-hook-idempotency.service.ts` |
+| Замок сущности и действие менеджера | `core/queue/sales-hook-job.handler.ts` |
 | Единая приёмка обоих путей | `core/services/sales-hook-dispatch.service.ts` |
 | Исполнитель (обобщённый event-flow.processor) | `core/services/sales-hook-runner.service.ts` |
 | Поллинг статуса | `GET /api/sales-hooks/operations/:operationId?domain=` |
@@ -120,6 +122,16 @@ pbx-install нажать переустановку полей сделки и �
 7. Тесты в `__tests__/` (см. `core/__tests__/` как образец).
 
 ## Обязательные правила
+
+- **Одна сущность — одна операция хука за раз.** Метод Битрикса занят —
+  операция ждёт сброса до 10 минут (`libs/bitrix/src/core/operation-limit`).
+  Замок на `entityKey` всё это время продлевается; вторая операция того же
+  хука по той же сущности возвращается в очередь и идёт после первой, а
+  повторный клик с теми же параметрами отдаёт прежнюю незаконченную операцию.
+- **Действие менеджера или фон** — решает `managerAction` в
+  `dispatch.accept`: кнопка фрейма и вебхук бизнес-процесса — действие,
+  кроны и подстраховки — нет. Продолжение чужой операции наследует её
+  признак (`getCallContext().managerAction`).
 
 - **Доменная идемпотентность в use-case** — кэш-слои каркаса вспомогательные
   и могут потерять состояние. Use-case перед записью перечитывает состояние

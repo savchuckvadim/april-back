@@ -2,6 +2,7 @@ import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { CallSource } from '@lib/core/call-context';
 import { RedisService } from '@lib/core/redis/redis.service';
+import { acquireRedisLock } from '@lib/core/redis/redis-lock';
 import {
     EnumPortalAppCode,
     PORTAL_APP_SETTINGS_SCHEMA,
@@ -16,7 +17,12 @@ import {
 import { CronOncePerCluster } from '@lib/core/schedule';
 
 const LOCK_KEY = 'lead-request:sla-lock';
-const LOCK_TTL_SEC = 9 * 60;
+/**
+ * Срок замка без продления: чуть меньше периода крона, чтобы упавший тик не
+ * съел следующий. Живой тик замок продлевает (redis-lock.ts): пауза ядра
+ * Битрикса при лимите времени метода длиннее срока.
+ */
+const LOCK_TTL_MS = 9 * 60_000;
 
 /**
  * Планировщик SLA принятия заявок: раз в 10 минут обходит порталы, у
@@ -57,15 +63,14 @@ export class LeadRequestSlaScheduler implements OnModuleInit {
         const domains = await this.resolveEnabledDomains();
         if (!domains.length) return;
 
-        const redis = this.redisService.getClient();
-        const locked = await redis.set(
-            LOCK_KEY,
-            String(process.pid),
-            'EX',
-            LOCK_TTL_SEC,
-            'NX',
-        );
-        if (!locked) {
+        const lock = await acquireRedisLock(this.redisService.getClient(), {
+            key: LOCK_KEY,
+            ttlMs: LOCK_TTL_MS,
+            logger: this.logger,
+            // Прошлая версия снимала замок DEL без токена: см. redis-lock.ts.
+            restoreMissing: true,
+        });
+        if (!lock) {
             this.logger.warn('Предыдущий SLA-тик ещё выполняется — пропуск');
             return;
         }
@@ -120,7 +125,7 @@ export class LeadRequestSlaScheduler implements OnModuleInit {
                 }
             }
         } finally {
-            await redis.del(LOCK_KEY).catch(() => undefined);
+            await lock.release();
         }
     }
 

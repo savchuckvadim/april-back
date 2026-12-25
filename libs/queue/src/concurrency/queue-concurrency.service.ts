@@ -1,6 +1,7 @@
 import { randomUUID } from 'crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { RedisService } from '@lib/core/redis/redis.service';
+import { holdRedisLock, startRenewal } from '@lib/core/redis/redis-lock';
 
 /**
  * Сериализация и шардирование параллельных джобов.
@@ -21,21 +22,19 @@ import { RedisService } from '@lib/core/redis/redis.service';
  */
 
 /**
- * Клиентский лок: TTL с запасом на самый долгий отчёт (штатный — секунды).
- * Отчёт ДОЛЬШЕ TTL — аномалия: лок истечёт и сериализация на этого клиента
- * временно снимется; владельческий токен ниже гарантирует, что хотя бы
- * release такого «пережившего» джоба не удалит чужой свежий лок.
+ * Клиентский лок: столько он живёт после падения процесса. Живой джоб лок
+ * продлевает (redis-lock.ts), поэтому пауза ядра Битрикса на лимите метода
+ * (до 10 минут) его не роняет.
  */
 const ENTITY_LOCK_TTL_SEC = 600;
 /** Слот домена живёт не дольше лока — иначе счётчик «протечёт» вверх. */
 const DOMAIN_SLOT_TTL_SEC = ENTITY_LOCK_TTL_SEC;
-
 /**
- * Удаление лока ТОЛЬКО владельцем: сравнение и del атомарно, иначе release
- * джоба, пережившего TTL, снёс бы лок, уже захваченный следующим джобом.
+ * Счётчик домена продлевается редко: токена у него нет, и частое продление
+ * не дало бы умереть месту, утёкшему после падения воркера. Джобы короче
+ * пяти минут его не трогают.
  */
-const RELEASE_IF_OWNER_LUA =
-    'if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("del", KEYS[1]) else return 0 end';
+const DOMAIN_SLOT_RENEW_EVERY_MS = (DOMAIN_SLOT_TTL_SEC / 2) * 1000;
 
 /**
  * Перехват СВОЕГО лока: значение подменяется, только если оно не изменилось
@@ -126,16 +125,7 @@ export class QueueConcurrencyService {
                 input.ownerId &&
                 (await this.takeOver(redis, lockKey, input.ownerId, token))
             ) {
-                const releaseDomain = this.domainReleaser(redis, domainKey);
-                return {
-                    acquired: true,
-                    release: this.lockReleaser(
-                        redis,
-                        lockKey,
-                        token,
-                        releaseDomain,
-                    ),
-                };
+                return this.holdSlot(redis, domainKey, { lockKey, token });
             }
 
             const active = await redis.incr(domainKey);
@@ -143,10 +133,10 @@ export class QueueConcurrencyService {
              * TTL — только СВЕЖЕМУ ключу (находка ревью): переармирование на
              * каждом acquire означало бы, что утёкший после падения воркера
              * счётчик никогда не умрёт — retry-цикл перекладок сам продлевал
-             * бы ему жизнь каждые 3 секунды. Цена: у долго занятого домена
-             * TTL может истечь посреди работы и счётчик обнулится — это
-             * деградация в сторону «пропустить», а не «заклинить», release
-             * ниже клампует уход в минус.
+             * бы ему жизнь каждые 3 секунды. Долгую работу продлевает
+             * только сам её джоб (holdSlot). Истёк счётчик всё-таки
+             * посреди работы — это деградация в сторону «пропустить», а не
+             * «заклинить», release ниже клампует уход в минус.
              */
             if (active === 1) {
                 await redis.expire(domainKey, DOMAIN_SLOT_TTL_SEC);
@@ -160,11 +150,7 @@ export class QueueConcurrencyService {
                 };
             }
 
-            const releaseDomain = this.domainReleaser(redis, domainKey);
-
-            if (!lockKey) {
-                return { acquired: true, release: releaseDomain };
-            }
+            if (!lockKey) return this.holdSlot(redis, domainKey, null);
 
             const locked = await redis.set(
                 lockKey,
@@ -174,7 +160,7 @@ export class QueueConcurrencyService {
                 'NX',
             );
             if (!locked) {
-                await releaseDomain();
+                await this.releaseDomain(redis, domainKey);
                 return {
                     acquired: false,
                     reason: 'entity-busy',
@@ -182,15 +168,7 @@ export class QueueConcurrencyService {
                 };
             }
 
-            return {
-                acquired: true,
-                release: this.lockReleaser(
-                    redis,
-                    lockKey,
-                    token,
-                    releaseDomain,
-                ),
-            };
+            return this.holdSlot(redis, domainKey, { lockKey, token });
         } catch (error) {
             this.logger.warn(
                 `слот ${input.queue}/${input.domain} не проверен (${(error as Error).message}) — джоб выполняется без ограничений`,
@@ -239,41 +217,57 @@ export class QueueConcurrencyService {
         return true;
     }
 
-    /** Вернуть место домена. Идемпотентно. */
-    private domainReleaser(
+    /**
+     * Слот взят: лок клиента и место домена продлеваются, пока джоб жив (но
+     * не дольше предела redis-lock.ts). Снятие — в порядке, обратном
+     * захвату, идемпотентно; лок снимается только своим токеном.
+     */
+    private holdSlot(
         redis: QueueRedis,
         domainKey: string,
-    ): () => Promise<void> {
+        lock: { lockKey: string; token: string } | null,
+    ): QueueSlotHandle {
+        const held = lock
+            ? holdRedisLock(redis, {
+                  key: lock.lockKey,
+                  token: lock.token,
+                  ttlMs: ENTITY_LOCK_TTL_SEC * 1000,
+                  logger: this.logger,
+              })
+            : null;
+        const stopDomainRenewal = startRenewal({
+            everyMs: DOMAIN_SLOT_RENEW_EVERY_MS,
+            renew: async () =>
+                (await redis.expire(domainKey, DOMAIN_SLOT_TTL_SEC)) === 1,
+            // Счётчик не замок: истечёт — портал возьмёт лишний джоб.
+            onError: () => undefined,
+            onMaxLife: () => undefined,
+        });
         let released = false;
-        return async () => {
-            if (released) return;
-            released = true;
-            // Кламп: счётчик мог истечь по TTL посреди работы — decr из нуля
-            // увёл бы его в минус и навсегда расширил лимит.
-            const next = await redis.decr(domainKey).catch(() => undefined);
-            if (typeof next === 'number' && next < 0) {
-                await redis.del(domainKey).catch(() => undefined);
-            }
+        return {
+            acquired: true,
+            release: async () => {
+                if (released) return;
+                released = true;
+                stopDomainRenewal();
+                await held?.release();
+                await this.releaseDomain(redis, domainKey);
+            },
         };
     }
 
     /**
-     * Снять лок клиента и вернуть место домена. Порядок обратный захвату;
-     * ошибки глушим — джоб уже выполнен, а протухшие ключи снимет TTL.
-     * Удаление — только своего токена (Lua, атомарно).
+     * Вернуть место домена. Кламп: счётчик мог истечь по TTL посреди работы —
+     * decr из нуля увёл бы его в минус и навсегда расширил лимит.
      */
-    private lockReleaser(
+    private async releaseDomain(
         redis: QueueRedis,
-        lockKey: string,
-        token: string,
-        releaseDomain: () => Promise<void>,
-    ): () => Promise<void> {
-        return async () => {
-            await (redis as unknown as EvalOnKey)
-                .eval(RELEASE_IF_OWNER_LUA, 1, lockKey, token)
-                .catch(() => undefined);
-            await releaseDomain();
-        };
+        domainKey: string,
+    ): Promise<void> {
+        const next = await redis.decr(domainKey).catch(() => undefined);
+        if (typeof next === 'number' && next < 0) {
+            await redis.del(domainKey).catch(() => undefined);
+        }
     }
 
     private domainKey(queue: string, domain: string): string {
