@@ -87,16 +87,16 @@ export const stopSchedule = async (
  * Пауза воркеров очередей только в этом процессе (`isLocal`): состояние
  * очереди в Redis не трогаем — на зеркале это реплика, и она только для
  * чтения. Активных задач на старте нет, ждать их незачем.
+ *
+ * Все очереди сразу, не по одной: пауза переподключает соединение воркера,
+ * и у event-sales (46 очередей) по одной это занимало 8,7 с — всё это время
+ * последние очереди списка могли забрать задачу у рабочего узла.
  */
 export const pauseQueues = async (
     queues: readonly PausableQueue[],
 ): Promise<string[]> => {
-    const names: string[] = [];
-    for (const queue of queues) {
-        await queue.pause(true, true);
-        names.push(queue.name);
-    }
-    return names;
+    await Promise.all(queues.map(queue => queue.pause(true, true)));
+    return queues.map(queue => queue.name);
 };
 
 const list = (names: readonly string[]): string =>
