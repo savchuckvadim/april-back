@@ -8,6 +8,7 @@ import {
     type KpiTaskStoreSettings,
     type KpiTaskStoreSettingsReader,
     type KpiTaskSyncRepository,
+    type KpiTaskSyncState,
 } from '@lib/kpi-task-store';
 import {
     REPORT_TASK_STORE_MODE,
@@ -26,12 +27,14 @@ import {
     storeFreshAt,
     storeReadinessProblem,
 } from './task-store-readiness.util';
+import { taskStoreReads } from './task-store-reads.util';
 import {
     KPI_TASK_STORE_REFRESH,
     KPI_TASK_STORE_VALUE_SOURCE,
     type KpiTaskStoreConsumer,
 } from './task-store-source.const';
 import type {
+    KpiTaskStoreBeforeRefresh,
     KpiTaskStoreCompute,
     KpiTaskStoreReads,
     KpiTaskStoreRunPort,
@@ -60,6 +63,12 @@ type KpiTaskStoreAccess =
           freshAt: Date | null;
       };
 
+/** Портал и его строка загрузки задач. */
+interface KpiTaskStoreState {
+    portalId: bigint;
+    sync: KpiTaskSyncState | null;
+}
+
 const messageOf = (error: unknown): string => {
     if (isKpiTaskStoreSchemaMissing(error)) {
         return KPI_TASK_STORE_SCHEMA_MISSING_MESSAGE;
@@ -81,6 +90,7 @@ const { bitrix: FROM_BITRIX, store: FROM_STORE } = KPI_TASK_STORE_VALUE_SOURCE;
 export class KpiTaskStoreRun implements KpiTaskStoreRunPort {
     private decision: Promise<KpiTaskStoreAccess> | null = null;
     private settingsRead: Promise<KpiTaskStoreSettings | null> | null = null;
+    private stateRead: Promise<KpiTaskStoreState> | null = null;
     private readonly now: Date;
 
     constructor(
@@ -134,6 +144,26 @@ export class KpiTaskStoreRun implements KpiTaskStoreRunPort {
         );
     }
 
+    async beforeRefresh<T>(
+        store: KpiTaskStoreCompute<T>['store'],
+    ): Promise<KpiTaskStoreBeforeRefresh<T> | null> {
+        const settings = await this.settings();
+        if (settings?.mode !== REPORT_TASK_STORE_MODE.on) return null;
+        const { groupId } = this.target;
+        try {
+            const { portalId, sync } = await this.state();
+            if (!sync || storeReadinessProblem(sync, groupId, this.now)) {
+                return null;
+            }
+            const asOf = storeFreshAt(sync);
+            if (!asOf || !isStoreStale(asOf, this.now)) return null;
+            return { value: await store(this.readsOf(portalId)), asOf };
+        } catch {
+            // Причину назовёт итог: `compute` прочитает ту же базу и напишет.
+            return null;
+        }
+    }
+
     /** Сверка: база — сразу после дочитки, потом Битрикс; отдаём Битрикс. */
     private async shadow<T>(
         consumer: KpiTaskStoreConsumer,
@@ -180,6 +210,16 @@ export class KpiTaskStoreRun implements KpiTaskStoreRunPort {
         return this.settingsRead;
     }
 
+    /** Строка загрузки портала — одно чтение на счёт. */
+    private state(): Promise<KpiTaskStoreState> {
+        this.stateRead ??= (async () => {
+            const { domain } = this.target;
+            const portalId = await this.deps.portals.requirePortalId(domain);
+            return { portalId, sync: await this.deps.syncs.find(portalId) };
+        })();
+        return this.stateRead;
+    }
+
     private async decide(): Promise<KpiTaskStoreAccess> {
         const { domain } = this.target;
         const settings = await this.settings();
@@ -188,8 +228,7 @@ export class KpiTaskStoreRun implements KpiTaskStoreRunPort {
         }
         const { mode, refreshIntervalMin } = settings;
         try {
-            const portalId = await this.deps.portals.requirePortalId(domain);
-            const sync = await this.deps.syncs.find(portalId);
+            const { portalId, sync } = await this.state();
             const problem = storeReadinessProblem(
                 sync,
                 this.target.groupId,
@@ -243,23 +282,7 @@ export class KpiTaskStoreRun implements KpiTaskStoreRunPort {
     }
 
     private readsOf(portalId: bigint): KpiTaskStoreReads {
-        const { groupId } = this.target;
-        return {
-            rows: (responsibleIds, ranges) =>
-                this.deps.facts.findInRanges({
-                    portalId,
-                    groupId,
-                    responsibleIds,
-                    ranges,
-                }),
-            counts: (responsibleIds, ranges) =>
-                this.deps.facts.countByResponsible({
-                    portalId,
-                    groupId,
-                    responsibleIds,
-                    ranges,
-                }),
-        };
+        return taskStoreReads(this.deps.facts, portalId, this.target.groupId);
     }
 
     private fallback(consumer: KpiTaskStoreConsumer, reason: string): void {

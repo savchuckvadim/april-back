@@ -268,6 +268,7 @@ describe('DigestUseCase', () => {
         const begin = jest.fn(() => ({
             compute: jest.fn(),
             servesFromStore: jest.fn(() => Promise.resolve(false)),
+            beforeRefresh: jest.fn(() => Promise.resolve(null)),
         }));
         const useCase = new DigestUseCase();
         await useCase.init(

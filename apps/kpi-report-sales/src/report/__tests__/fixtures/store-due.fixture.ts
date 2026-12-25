@@ -6,6 +6,7 @@ import {
     type FakeListCommand,
 } from '../../../shared/__tests__/fixtures/fake-list-bitrix.fixture';
 import { ReportResultCacheService } from '../../cache/report-result-cache.service';
+import type { KpiTaskStoreSourcePort } from '../../../task-store/source';
 import type { ReportGetFiltersDto } from '../../dto/kpi-report-request.dto';
 import type { KpiReportPartialResult } from '../../types/kpi-report-partial.type';
 import {
@@ -73,6 +74,8 @@ export interface StoreDueOptions extends MemoryDayStoreOptions {
     dueEnabled?: boolean;
     /** Чтение «Просрочено (задачи)» из Битрикса; нет — колонка выключена. */
     tasks?: () => Promise<KpiTasksOverdueCounts>;
+    /** Хранилище задач (колонка «Просрочено (задачи)» — из него). */
+    taskStore?: KpiTaskStoreSourcePort;
     /** Ответ Битрикса на команду «К исполнению» по номеру обращения (с 1). */
     dueAnswer?: (attempt: number) => FakeListAnswer;
     period?: { from: string; to: string };
@@ -168,22 +171,29 @@ export async function setupStoreDue(options: StoreDueOptions = {}) {
         new ReportResultCacheService(appCache as never),
         {
             dueEnabled: options.dueEnabled !== false,
-            tasksOverdueEnabled: tasks !== undefined,
+            tasksOverdueEnabled:
+                tasks !== undefined || options.taskStore !== undefined,
         },
         dayStore.source,
+        options.taskStore,
     );
     const { from, to } = options.period ?? {
         from: STORE_DUE_FROM,
         to: STORE_DUE_TO,
     };
-    const generate = () =>
+    /** `progressive` false — клиент без промежуточных ответов. */
+    const generate = (progressive = true) =>
         useCase.generateKpiReport(filters(from, to), STORE_DUE_NOW, {
             dayStore: true,
             topUpWait: 'long',
-            onPartial: partial => {
-                partials.push(partial);
-                return Promise.resolve();
-            },
+            ...(progressive
+                ? {
+                      onPartial: (partial: KpiReportPartialResult) => {
+                          partials.push(partial);
+                          return Promise.resolve();
+                      },
+                  }
+                : {}),
         });
     /** Ключи всех команд, ушедших в Битрикс. */
     const commandKeys = (): string[] =>

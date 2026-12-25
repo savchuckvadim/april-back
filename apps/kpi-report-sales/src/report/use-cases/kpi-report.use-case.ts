@@ -188,7 +188,7 @@ export class ReportKpiUseCase {
                       forceRefresh,
                       topUpWait: request.topUpWait,
                       tasksOverdue: () => overdue.start(),
-                      tasksOverdueFromStore: () => overdueReads.fromStore(),
+                      tasksOverdueStore: overdueReads,
                       due: () => fromBitrix.due(),
                       // Промежуточные ответы пути хранилища: тем же кэшем
                       // и в тот же ключ, что итог из хранилища.
@@ -237,7 +237,7 @@ export class ReportKpiUseCase {
      * пачки батча одного экземпляра смешались бы (колонки нет — без init).
      * Путь Битрикса — как на проде: основной экземпляр, после батча.
      * Закрытый период — из своего кэша (`KpiTasksOverdueCache`). Чтение —
-     * `flight()`; придёт ли колонка из базы задач — `fromStore()`.
+     * `flight()`; первые цифры из базы задач — `tasksOverdueStore`.
      */
     private tasksOverdue(
         departament: readonly BXUserDto[],

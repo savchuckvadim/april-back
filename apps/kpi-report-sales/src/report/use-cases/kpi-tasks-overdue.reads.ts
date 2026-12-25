@@ -4,6 +4,7 @@ import {
     KPI_TASK_STORE_CONSUMER,
     KPI_TASK_STORE_REFRESH,
     KPI_TASK_STORE_VALUE_SOURCE,
+    type KpiTaskStoreReads,
     type KpiTaskStoreRunPort,
     type KpiTaskStoreSourcePort,
     type KpiTaskStoreValueSource,
@@ -40,6 +41,20 @@ import { KpiTasksOverdueFlight } from './kpi-tasks-overdue.flight';
 /** Почему число из кэша закрытых месяцев не сверяем с базой на сейчас. */
 const cachedOverdueNoCheck = (generatedAt: string): string =>
     `число Битрикса из кэша закрытых месяцев (записано ${generatedAt || 'когда — неизвестно'}) — «Пересчитать» сверит заново`;
+
+/** Число базы задач до дочитки на входе: на какой момент оно верно. */
+export interface KpiTasksOverdueBeforeRefresh {
+    counts: KpiTasksOverdueCounts;
+    asOf: Date;
+}
+
+/** База задач для первых цифр отчёта (`KpiReportStorePartials`). */
+export interface KpiTasksOverdueStorePort {
+    /** Колонка придёт из базы задач, без Битрикса. */
+    fromStore(): Promise<boolean>;
+    /** Число базы сразу, до дочитки на входе; нечего показать — null. */
+    beforeRefresh(): Promise<KpiTasksOverdueBeforeRefresh | null>;
+}
 
 /** Всё, что нужно «Просрочено (задачи)» одного расчёта отчёта. */
 export interface KpiTasksOverdueReadsInput {
@@ -78,7 +93,7 @@ export interface KpiTasksOverdueReadsInput {
  * Строка журнала `[report] <домен> просрочки задач N мс (база|Битрикс)`.
  * НЕ Injectable: создаётся расчётом отчёта.
  */
-export class KpiTasksOverdueReads {
+export class KpiTasksOverdueReads implements KpiTasksOverdueStorePort {
     private readonly enabled: boolean;
     private readonly cached: KpiTasksOverdueCache;
     private run: KpiTaskStoreRunPort | null | undefined;
@@ -117,6 +132,29 @@ export class KpiTasksOverdueReads {
         return run !== null && (await run.servesFromStore());
     }
 
+    /**
+     * Число базы как есть, не дожидаясь дочитки на входе (до 15 с после
+     * простоя), — только для первых цифр; итог — `flight()`.
+     */
+    async beforeRefresh(): Promise<KpiTasksOverdueBeforeRefresh | null> {
+        const stored = await this.storeRun()?.beforeRefresh(reads =>
+            this.countStored(reads),
+        );
+        return stored ? { counts: stored.value, asOf: stored.asOf } : null;
+    }
+
+    /** Счёт по строкам базы — тем же правилом, что у строк Битрикса. */
+    private async countStored(
+        reads: KpiTaskStoreReads,
+    ): Promise<KpiTasksOverdueCounts> {
+        const { period, departament, now, portal } = this.input;
+        const userIds = departament.map(user => String(user.ID));
+        const rows = await reads.rows(reportResponsibleIds(userIds), [
+            reportOverdueStoreRange(period, portal.timezone()),
+        ]);
+        return countReportTasksOverdue(userIds, rows, now.valueOf());
+    }
+
     private async read(
         bitrixOf: () => Promise<KpiReportExtrasBitrix>,
     ): Promise<KpiTasksOverdueCounts> {
@@ -141,7 +179,7 @@ export class KpiTasksOverdueReads {
         value: KpiTasksOverdueCounts;
         source: KpiTaskStoreValueSource;
     }> {
-        const { period, departament, now } = this.input;
+        const { period, departament } = this.input;
         const userIds = departament.map(user => String(user.ID));
         let truncatedUserIds: string[] = [];
         let cached: KpiTasksOverdueLookup['cached'] = null;
@@ -159,17 +197,7 @@ export class KpiTasksOverdueReads {
                 cached = lookup.cached;
                 return lookup.counts;
             },
-            store: async reads =>
-                countReportTasksOverdue(
-                    userIds,
-                    await reads.rows(reportResponsibleIds(userIds), [
-                        reportOverdueStoreRange(
-                            period,
-                            this.input.portal.timezone(),
-                        ),
-                    ]),
-                    now.valueOf(),
-                ),
+            store: reads => this.countStored(reads),
             check: (bitrix, store) =>
                 cached
                     ? { unchecked: cachedOverdueNoCheck(cached.generatedAt) }
