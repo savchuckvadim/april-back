@@ -3,7 +3,8 @@ import { VendorSettingsModule } from '@lib/portal-lib/store/vendor-settings/vend
 import { ConfigModule } from '@nestjs/config';
 import { LoggerModule } from '@lib/logger';
 import { PortalSessionApiModule } from '@lib/auth';
-import { MetricsModule } from '@lib/metrics';
+import { FirstLoadMetricsHttpModule, MetricsModule } from '@lib/metrics';
+import { QueueMetricsModule, QueueNames } from '@lib/queue';
 import { ScheduleModule } from '@nestjs/schedule';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 
@@ -90,6 +91,17 @@ import { KpiTaskStoreSalesModule } from './task-store';
         }),
         LoggerModule.forRoot({ appName: 'kpi-report-sales' }),
         MetricsModule.forRoot({ appName: 'kpi-report-sales' }),
+        // Замеры первой загрузки с фронта: POST telemetry/first-load.
+        FirstLoadMetricsHttpModule,
+        // Очереди, которые считает это приложение: ожидание, время, глубина.
+        QueueMetricsModule.forRoot({
+            queues: [
+                QueueNames.SALES_KPI_REPORT,
+                QueueNames.KPI_DAY_STORE,
+                QueueNames.KPI_TASK_STORE,
+                QueueNames.KPI_GOOGLE_SHEET,
+            ],
+        }),
         ScheduleModule.forRoot(),
         EventEmitterModule.forRoot(),
         HealthModule,

@@ -11,3 +11,6 @@ export * from './constants/sales-document-event-job';
 export * from './constants/sales-invoice-payment-job';
 export * from './constants/job-names.enum';
 export * from './constants/queue-names.enum';
+export * from './metrics/queue-metrics.const';
+export * from './metrics/queue-job-metrics.service';
+export * from './metrics/queue-metrics.module';
