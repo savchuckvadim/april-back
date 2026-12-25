@@ -125,7 +125,8 @@ this.dealsProcessed.labels('ok').inc();
 | `front_first_load_rejected_total` | `reason` | незаписанные замеры: предел частоты, нечитаемое тело |
 
 Метрики очередей (`queue_*`) — `QueueMetricsModule` в `@lib/queue`; отчёта и
-дайджеста (`kpi_*`) — `apps/kpi-report-sales/src/shared/metrics`.
+дайджеста (`kpi_*`) — `apps/kpi-report-sales/src/shared/metrics`, ворот
+хранилища и дочитки (`kpi_day_store_*`) — `…/src/day-store/metrics`.
 
 ## Тесты
 
