@@ -6,7 +6,7 @@
 // База этой нагрузкой почти не проверяется: для неё нужна тестовая база и приложение из lab/app
 // (TESTING.md, этап 3).
 //
-// Имена сайтов в DNS могут указывать на действующий прод. Поэтому адрес узла подставляется здесь
+// Имена сайтов в DNS могут указывать на действующий прод. Поэтому адрес узла (NODE_IP) подставляется здесь
 // (hosts), а каждый ответ сверяется с NODE_IP: ответил другой сервер — прогон обрывается.
 import http from 'k6/http';
 import exec from 'k6/execution';
@@ -18,13 +18,16 @@ if (!NODE_IP) throw new Error('не задан NODE_IP — запускай че
 const API = 'https://api.event-sales.april-app.ru/api';
 const PORTAL = 'domain=april-dev.bitrix24.ru';
 
-const PAGES = [
-    { name: 'настройки', url: `${API}/app-settings/event-sales?${PORTAL}` },
-    { name: 'бейджики', url: `${API}/badges?${PORTAL}` },
-    { name: 'анкеты', url: `${API}/questionnaires?${PORTAL}` },
-    { name: 'готовность', url: `${API}/health/ready` },
-    { name: 'страница kpi-sales', url: 'https://next.april-app.ru/kpi-sales/report' },
+const ALL_PAGES = [
+    { id: 'settings', name: 'настройки', url: `${API}/app-settings/event-sales?${PORTAL}` },
+    { id: 'badges', name: 'бейджики', url: `${API}/badges?${PORTAL}` },
+    { id: 'questionnaires', name: 'анкеты', url: `${API}/questionnaires?${PORTAL}` },
+    { id: 'ready', name: 'готовность', url: `${API}/health/ready` },
+    { id: 'report', name: 'страница kpi-sales', url: 'https://next.april-app.ru/kpi-sales/report' },
 ];
+const WANTED = (__ENV.PAGES || '').split(',').filter(Boolean);
+const PAGES = WANTED.length ? ALL_PAGES.filter(({ id }) => WANTED.includes(id)) : ALL_PAGES;
+if (!PAGES.length) throw new Error(`нет таких страниц: ${__ENV.PAGES}`);
 
 export const hosts = { '*.april-app.ru': NODE_IP };
 
