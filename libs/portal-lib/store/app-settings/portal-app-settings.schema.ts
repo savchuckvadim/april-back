@@ -1648,13 +1648,14 @@ export const PORTAL_APP_SETTINGS_SCHEMA = {
             type: 'number',
             default: 20000,
         }),
-        // Карта полей загрузки: колонка → UF-поле компании портала, когда у
-        // клиента уже есть своё поле (иначе — наше поле из PortalModel).
+        // Карта полей загрузки: колонка → UF-поле компании или контакта
+        // портала, когда у клиента уже есть своё поле (иначе — наше поле из
+        // PortalModel). Править удобнее на странице админки «Импорт данных».
         // JSON-строкой по образцу ai_analytics_calendar; разбор —
         // parseImportFieldMapSetting (@lib/data-import), битое — пропуск.
         dataImportFieldMap: setting({
             code: 'data_import_field_map',
-            name: 'Загрузка данных: карта полей (JSON колонка → поле компании)',
+            name: 'Загрузка данных: карта полей (JSON колонка → поле компании или контакта)',
             description:
                 'Объект {"колонка":"UF_CRM_…"}. Колонки: region (регион), ' +
                 'segment (сегмент), listName (название списка строкой), ' +
@@ -1662,7 +1663,10 @@ export const PORTAL_APP_SETTINGS_SCHEMA = {
                 'добавляется), amount (сумма, поле «деньги»), source ' +
                 '(источник), competitors (конкуренты, множественный список), ' +
                 'competitorKit (комплект конкурента), competitorRaw (конкурент ' +
-                'исходным текстом), inn, innPool. Не указано — наше поле, если ' +
+                'исходным текстом), inn, innPool; у контакта — contactAmount, ' +
+                'contactCompetitors, contactCompetitorKit, contactCompetitorRaw ' +
+                '(конкурент и сумма строки этого человека). Удобнее править на ' +
+                'странице «Импорт данных». Не указано — наше поле, если ' +
                 'установлено; поля нет на портале — колонка пропускается с ' +
                 'предупреждением. Пример garantservisvoronezh: ' +
                 '{"region":"UF_CRM_1791463469310","segment":' +

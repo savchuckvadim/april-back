@@ -48,7 +48,14 @@ export interface IssuedInvoiceDraft {
 export interface InvoicesIssuedEvent {
     readonly domain: string;
     readonly dealId: number;
+    /** Кто выставил счёт (нажал «Выставить» или «Сформировать КП»). */
     readonly userId: number | null;
+    /**
+     * Менеджер, чьё имя напечатано в счёте: ответственный сделки. Его
+     * присылает фронт (`managerUserId`); не прислал — null, и менеджером
+     * счёта считается `userId`, как раньше.
+     */
+    readonly managerUserId?: number | null;
     /** Поставщик документа (`agents.id`). */
     readonly providerId: number;
     /** Вариант комплекта, по которому выставлены счета; null — не известен. */

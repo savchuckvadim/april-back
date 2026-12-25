@@ -26,6 +26,10 @@
 # 9,6 с при пределе по умолчанию 10 с (infra/ha/README.md; замером с 20 не проверено).
 
 x-ha-env: &ha-env
+  # standby — кроны и очереди стоят; rehearsal — кроны стоят, очереди работают (проверка вживую,
+  # нужен образ с этой ролью); active — рабочий узел. Без значения приложения не запустятся:
+  # в коде пустая роль означает active, и узел до переезда молча стал бы вторым продом
+  APP_ROLE: ${APP_ROLE:?задай APP_ROLE в node.env — standby до переезда, active после}
   # База — через MySQL Router своего узла (проект cluster, сеть april)
   DATABASE_URL: ${HA_DATABASE_URL:?задай HA_DATABASE_URL в окружении узла}
   # Redis — через Sentinel всех трёх узлов; REDIS_HOST/REDIS_PORT больше не используются
@@ -36,6 +40,9 @@ x-ha-env: &ha-env
   CRON_ONCE_PER_CLUSTER: 'true'
   # Запросы пережидают смену главного узла базы (~9 с) вместо ошибки
   DB_RETRY: 'true'
+  # Сообщения WebSocket доходят до клиента, подключённого к другому узлу: пересылка через Redis
+  # (libs/core/src/ws; в образе без этой правки переменная ничего не меняет)
+  WS_CLUSTER: 'true'
   # /api/health/ready проверяет состав группы, а не SELECT 1 (libs/core/src/health/readiness):
   # главный, не меньше двух ONLINE, ни одного UNREACHABLE. Пользователю приложений нужен
   # GRANT SELECT ON performance_schema.replication_group_members (infra/ha/README.md)
@@ -70,44 +77,56 @@ x-ha-env-small: &ha-env-small
 # Для каждого приложения: без зависимости от локального Redis, плюс сеть april и переменные узла.
 # Блоки расписаны явно: тег !reset, переданный через якорь YAML, compose не применяет.
 # environment складывается с прод-файлом по ключам — свои переменные приложений (konstructor) остаются.
+# Порт приложения публикуется ещё и на адресе WireGuard узла (в прод-файле — только 127.0.0.1;
+# списки ports складываются). Снаружи он не виден, а nginx соседнего узла ходит на него как на
+# запасной: пока приложение здесь перезапускается при выкладке, запрос обслуживает сосед
+# (infra/ha/nginx). У rq и bitrix-app-client имён снаружи нет — им это не нужно.
 services:
   back:
     <<: *mem-small
+    ports: ['${WG_IP}:${BACK_HOST_PORT}:3000']
     depends_on: !reset {}
     networks: [app-network, april]
     environment: *ha-env-small
   kpi-report-sales:
     <<: *mem-large
+    ports: ['${WG_IP}:${KPI_REPORT_SALES_HOST_PORT}:3000']
     depends_on: !reset {}
     networks: [app-network, april]
     environment: *ha-env-large
   pbx-install:
     <<: *mem-small
+    ports: ['${WG_IP}:${PBX_INSTALL_HOST_PORT}:3000']
     depends_on: !reset {}
     networks: [app-network, april]
     environment: *ha-env-small
   kpi-report-service:
     <<: *mem-small
+    ports: ['${WG_IP}:${KPI_REPORT_SERVICE_HOST_PORT}:3000']
     depends_on: !reset {}
     networks: [app-network, april]
     environment: *ha-env-small
   admin:
     <<: *mem-large
+    ports: ['${WG_IP}:${ADMIN_HOST_PORT}:3000']
     depends_on: !reset {}
     networks: [app-network, april]
     environment: *ha-env-large
   event-sales:
     <<: *mem-medium
+    ports: ['${WG_IP}:${EVENT_SALES_HOST_PORT}:3000']
     depends_on: !reset {}
     networks: [app-network, april]
     environment: *ha-env-medium
   event-service:
     <<: *mem-small
+    ports: ['${WG_IP}:${EVENT_SERVICE_HOST_PORT}:3000']
     depends_on: !reset {}
     networks: [app-network, april]
     environment: *ha-env-small
   konstructor:
     <<: *mem-medium
+    ports: ['${WG_IP}:${KONSTRUCTOR_HOST_PORT}:3000']
     depends_on: !reset {}
     networks: [app-network, april]
     environment: *ha-env-medium
@@ -118,11 +137,13 @@ services:
     environment: *ha-env-small
   pbx:
     <<: *mem-small
+    ports: ['${WG_IP}:${PBX_HOST_PORT}:3000']
     depends_on: !reset {}
     networks: [app-network, april]
     environment: *ha-env-small
   bot:
     <<: *mem-small
+    ports: ['${WG_IP}:${BOT_HOST_PORT}:3000']
     depends_on: !reset {}
     networks: [app-network, april]
     environment: *ha-env-small

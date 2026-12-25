@@ -8,7 +8,8 @@
 # С рабочей машины удобнее: infra/ha/node/new-node.sh <ssh-хост> --node 3 --role voter
 #
 # Что делает: часовой пояс и время, пакеты (Docker из архива Ubuntu, WireGuard, ufw), настройки Docker
-# (порты только на 127.0.0.1, зеркало образов, ротация журналов, ежедневная чистка старых образов),
+# (порт без явного адреса — только на 127.0.0.1, зеркало образов, ротация журналов, ежедневная чистка старых образов),
+# замок выхода контейнеров в интернет (на полном узле; до переезда закрыт),
 # подкачка и swappiness,
 # вход по SSH только по ключам, ufw, автоматические обновления безопасности без перезагрузки,
 # ключи WireGuard. Чего не делает: не пишет wg0.conf (нужны ключи соседей — wireguard/README.md),
@@ -77,6 +78,22 @@ if [ -n "$FOREIGN" ] && [ "${ALLOW_FOREIGN:-}" != 1 ]; then
     die "сервер не чистый, работают:$FOREIGN. Переустановить Ubuntu в кабинете хостера без панели и без предустановленного ПО, потом запустить снова. Обход на свой риск: ALLOW_FOREIGN=1 bash /opt/april/bootstrap.sh …"
 fi
 
+# Живой сервер с контейнерами — не новый узел. Ниже скрипт переписывает daemon.json и перезапускает
+# Docker: на сервере без live-restore это останавливает все контейнеры (так было бы на проде).
+# Свой узел узнаём по отметке /etc/april/node — её ставит конец первого запуска, повторный проходит.
+NODE_MARK=/etc/april/node
+if [ -f "$NODE_MARK" ]; then
+    MARK_NODE="$(sed -n 's/^node=//p' "$NODE_MARK")"
+    if [ "$MARK_NODE" != "$NODE" ] && [ "${ALLOW_FOREIGN:-}" != 1 ]; then
+        die "этот сервер уже подготовлен как узел $MARK_NODE, а запрошен узел $NODE — не тот сервер? Ничего не изменено. Обход на свой риск: ALLOW_FOREIGN=1 bash /opt/april/bootstrap.sh …"
+    fi
+elif command -v docker >/dev/null 2>&1; then
+    HAVE_CONTAINERS="$({ docker ps -aq 2>/dev/null || true; } | wc -l)"
+    if [ "$HAVE_CONTAINERS" -gt 0 ] && [ "${ALLOW_FOREIGN:-}" != 1 ]; then
+        die "на сервере уже есть контейнеры Docker ($HAVE_CONTAINERS шт.), а отметки узла $NODE_MARK нет: это не новый узел (не рабочий ли это сервер?). Скрипт перезапустил бы Docker и остановил их. Ничего не изменено. Обход на свой риск: ALLOW_FOREIGN=1 bash /opt/april/bootstrap.sh …"
+    fi
+fi
+
 # ---------- имя сервера ----------
 # Хостер называет сервер по домену из заказа и вписывает это имя в /etc/hosts на публичный адрес.
 # На узле такое имя вредно: рабочий домен открывался бы «в себя», минуя DNS и сторожей.
@@ -128,25 +145,108 @@ echo "docker: $(docker --version | cut -d, -f1), compose: $(docker compose versi
 log "настройки Docker"
 DAEMON_JSON='{
   "ip": "127.0.0.1",
+  "default-network-opts": { "bridge": { "com.docker.network.bridge.host_binding_ipv4": "127.0.0.1" } },
   "registry-mirrors": ["https://mirror.gcr.io"],
   "log-driver": "json-file",
   "log-opts": { "max-size": "50m", "max-file": "3" },
   "live-restore": true
 }'
-# ip: порты контейнеров публикуются только на 127.0.0.1 — Docker обходит ufw, наружу приложения
-#   выходят только через nginx (база, Redis и Sentinel — в сети хоста, слушают WireGuard сами);
+# ip и default-network-opts: порт, опубликованный без явного адреса, открывается только на 127.0.0.1.
+#   Docker обходит ufw — порт «на всех адресах» был бы виден из интернета. Сам по себе ip действует
+#   только на сеть Docker по умолчанию; сетям compose и нашей april то же задаёт default-network-opts,
+#   и только тем, что созданы после настройки (проверено 23.12.2026 на Docker 29.1.3: без него порт
+#   в сети april открывался на 0.0.0.0). Наши compose-файлы адрес пишут явно (127.0.0.1 или адрес
+#   WireGuard) — это страховка от забытого адреса. База, Redis и Sentinel — в сети хоста, слушают
+#   WireGuard сами;
 # registry-mirrors: Docker Hub из России часто висит — зеркало Google;
 # log-opts: журналы контейнеров не съедают диск;
 # live-restore: перезапуск самого Docker не останавливает контейнеры
 if [ "$(cat /etc/docker/daemon.json 2>/dev/null)" != "$DAEMON_JSON" ]; then
-    printf '%s\n' "$DAEMON_JSON" > /etc/docker/daemon.json
+    printf '%s\n' "$DAEMON_JSON" > /etc/docker/daemon.json.new
+    if ! dockerd --validate --config-file /etc/docker/daemon.json.new >/dev/null 2>&1; then
+        rm -f /etc/docker/daemon.json.new
+        die "Docker не принял новые настройки (dockerd --validate): daemon.json не тронут, Docker не перезапущен"
+    fi
+    mv /etc/docker/daemon.json.new /etc/docker/daemon.json
     systemctl restart docker
     echo "daemon.json обновлён, Docker перезапущен"
 else
     echo "daemon.json уже такой"
 fi
-docker network inspect april >/dev/null 2>&1 || docker network create april >/dev/null
+# Сеть april, созданная до настройки выше, её не получила — пересоздаём, пока к сети никто не привязан
+BIND_OPT=com.docker.network.bridge.host_binding_ipv4
+if ! docker network inspect april >/dev/null 2>&1; then
+    docker network create april >/dev/null
+elif [ "$(docker network inspect april -f "{{index .Options \"$BIND_OPT\"}}")" != 127.0.0.1 ]; then
+    if [ -z "$(docker ps -aq --filter network=april)" ]; then
+        docker network rm april >/dev/null && docker network create april >/dev/null
+        echo "сеть april пересоздана: порт без явного адреса в ней теперь только на 127.0.0.1"
+    else
+        warn "сеть april создана до этой настройки и занята контейнерами: порт без явного адреса в ней откроется на всех адресах. Пересоздать при остановленных приложениях: docker network rm april && docker network create april"
+    fi
+fi
 echo "сеть Docker april есть"
+
+# ---------- выход контейнеров в интернет ----------
+# До переезда узел работает рядом с действующим продом: приложения на нём запущены в режиме ожидания
+# (APP_ROLE=standby). Замок — вторая защита: даже если по ошибке запустится крон или очередь,
+# контейнер не достучится ни до Битрикса, ни до Telegram. Закрыт только выход через внешний
+# интерфейс: база, Redis и соседи по WireGuard доступны; сам сервер (apt, docker pull) не ограничен.
+# В день переезда — april-egress open на каждом узле. Состояние переживает перезагрузку.
+if [ "$ROLE" = full ]; then
+    log "замок выхода контейнеров в интернет"
+    cat > /usr/local/sbin/april-egress <<'EOF'
+#!/usr/bin/env bash
+# Замок на выход контейнеров узла April в интернет: april-egress close|open|apply|status
+# Ставится infra/ha/node/bootstrap.sh; apply выполняет служба april-egress после старта Docker.
+set -euo pipefail
+STATE_FILE=/etc/april/egress
+TAG=april-egress
+ext_if() { ip -4 route get 1.1.1.1 | awk '{for (i = 1; i < NF; i++) if ($i == "dev") print $(i + 1)}'; }
+remove_rules() {
+    local rule
+    while rule=$(iptables -S DOCKER-USER 2>/dev/null | grep -- "--comment $TAG" | head -n1) && [ -n "$rule" ]; do
+        # shellcheck disable=SC2086
+        iptables ${rule/#-A /-D }
+    done
+}
+add_rules() {
+    local out
+    out=$(ext_if)
+    [ -n "$out" ] || { echo "не найден внешний интерфейс" >&2; exit 1; }
+    iptables -N DOCKER-USER 2>/dev/null || true
+    # Только новые исходящие соединения: ответы на входящие через nginx проходят
+    iptables -I DOCKER-USER 1 -o "$out" -m conntrack --ctstate NEW -m comment --comment "$TAG" -j REJECT
+}
+case "${1:-status}" in
+    close) remove_rules; add_rules; echo closed > "$STATE_FILE"; echo "выход контейнеров в интернет закрыт" ;;
+    open) remove_rules; echo open > "$STATE_FILE"; echo "выход контейнеров в интернет открыт" ;;
+    apply) remove_rules; [ "$(cat "$STATE_FILE" 2>/dev/null || echo closed)" = open ] || add_rules ;;
+    status) if iptables -S DOCKER-USER 2>/dev/null | grep -q -- "--comment $TAG"; then echo closed; else echo open; fi ;;
+    *) echo "использование: april-egress close|open|apply|status" >&2; exit 2 ;;
+esac
+EOF
+    chmod 755 /usr/local/sbin/april-egress
+    cat > /etc/systemd/system/april-egress.service <<'EOF'
+[Unit]
+Description=April: замок выхода контейнеров в интернет
+After=docker.service
+Requires=docker.service
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/april-egress apply
+RemainAfterExit=yes
+[Install]
+WantedBy=multi-user.target
+EOF
+    install -d -m 700 /etc/april
+    # Новый узел — закрыт; на уже настроенном состояние не меняем
+    [ -f /etc/april/egress ] || echo closed > /etc/april/egress
+    systemctl daemon-reload
+    systemctl enable april-egress.service >/dev/null 2>&1
+    systemctl restart april-egress.service
+    echo "выход контейнеров в интернет: $(/usr/local/sbin/april-egress status) (сменить: april-egress open|close)"
+fi
 
 # Чистка образов. Простого docker image prune мало: выкладка тянет наши образы по номеру коммита
 # (IMAGE_TAG), поэтому старая версия остаётся С ИМЕНЕМ и «безымянной» не становится — prune её не видит,
@@ -164,6 +264,11 @@ set -uo pipefail
 KEEP="${KEEP:-2}"
 MIN_FREE_GB="${MIN_FREE_GB:-40}"
 removed=0
+# Во время выкладки не чистим: удалились бы слои образа, который сейчас скачивается
+if [ -z "${APRIL_DEPLOY_LOCKED:-}" ]; then
+    exec 9>/run/lock/april-deploy.lock
+    flock -n 9 || { echo "идёт выкладка — чистка образов пропущена"; exit 0; }
+fi
 free_gb() { df --output=avail -BG / | tail -1 | tr -dc '0-9'; }
 # Удалить у каждого образа april-* всё, кроме $1 самых свежих версий
 clean() {
@@ -258,6 +363,12 @@ ufw allow 22/tcp comment 'ssh' >/dev/null
 ufw allow "$WG_PORT"/udp comment 'wireguard' >/dev/null
 # Внутри WireGuard — всё: база, Router, Redis, Sentinel слушают только 10.10.0.N
 ufw allow in on wg0 comment 'узлы по wireguard' >/dev/null
+# Контейнеры сети Docker идут к базе и Redis СВОЕГО узла через адрес 10.10.0.N, но не через wg0 —
+# без правила Router и приложения не видят соседнюю базу (24.12.2026: таймаут 110 на всех трёх узлах)
+if [ "$ROLE" = full ]; then
+    ufw allow proto tcp from 172.16.0.0/12 to "10.10.0.$NODE" port 3306,33060,6379,26379 \
+        comment 'свои контейнеры к базе и redis' >/dev/null
+fi
 # monitor: Grafana открывается через nginx с сертификатом
 if [ "$ROLE" = full ] || [ "$ROLE" = monitor ]; then
     ufw allow 80/tcp comment 'http' >/dev/null
@@ -298,4 +409,7 @@ echo "ОТКРЫТЫЙ КЛЮЧ УЗЛА (вписать соседям): $(cat 
 [ -f /etc/wireguard/wg0.conf ] || echo "wg0.conf ещё нет — собрать по infra/ha/wireguard/README.md"
 
 install -d -m 755 /opt/april
+# Отметка «это наш узел»: по ней повторный запуск отличает свой сервер от чужого с контейнерами
+install -d -m 700 /etc/april
+printf 'node=%s\nrole=%s\n' "$NODE" "$ROLE" > "$NODE_MARK"
 log "готово: узел $NODE ($ROLE). Дальше — infra/ha/README.md, «Узел: первый запуск»"

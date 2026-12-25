@@ -11,9 +11,11 @@ import {
 } from 'class-validator';
 import { ReportData } from '../../shared/dto/kpi.dto';
 import {
-    KPI_QUEUE_RESPONSE_STATUSES,
-    KpiQueueResponseStatus,
-} from '../constants/report-queue.const';
+    KPI_REPORT_PENDING_COLUMNS,
+    KPI_REPORT_RESPONSE_STATUSES,
+    type KpiReportPendingColumn,
+    type KpiReportResponseStatus,
+} from '../constants/report-progressive.const';
 import { PlanPeriodDto } from '../../plans/by-day/dto/plan-period.dto';
 
 /**
@@ -25,18 +27,22 @@ import { PlanPeriodDto } from '../../plans/by-day/dto/plan-period.dto';
 export class KpiReportGetResponseDto {
     @ApiProperty({
         description:
-            'Статус: ready — отчёт готов (data заполнен); queued — расчёт ' +
-            'в очереди, результат придёт WS-событием kpi-report:done либо ' +
-            'повторным POST (поллинг до status ready); error — расчёт упал ' +
-            '(текст в message), повтор — forceRefresh.',
-        enum: KPI_QUEUE_RESPONSE_STATUSES,
+            'Статус: ready — отчёт готов (data заполнен); partial — только ' +
+            'с progressive: цифры есть, но предварительные (dataAsOf, ' +
+            'pending), итог ещё считается — опрос продолжать; queued — ' +
+            'расчёт в очереди, результат придёт WS-событием kpi-report:done ' +
+            'либо повторным POST (поллинг до status ready); error — расчёт ' +
+            'упал (текст в message), повтор — forceRefresh.',
+        enum: KPI_REPORT_RESPONSE_STATUSES,
         example: 'ready',
     })
-    @IsIn(KPI_QUEUE_RESPONSE_STATUSES)
-    status: KpiQueueResponseStatus;
+    @IsIn(KPI_REPORT_RESPONSE_STATUSES)
+    status: KpiReportResponseStatus;
 
     @ApiPropertyOptional({
-        description: 'KPI-отчёт по сотрудникам (status ready).',
+        description:
+            'KPI-отчёт по сотрудникам (status ready; при partial — ' +
+            'предварительный, колонки из pending в нём не посчитаны).',
         type: [ReportData],
     })
     @IsOptional()
@@ -60,7 +66,8 @@ export class KpiReportGetResponseDto {
         description:
             'Когда результат рассчитан (дата и время в формате ISO 8601). ' +
             'Приходит со статусом ready — фронт показывает её рядом с ' +
-            'кнопкой «Пересчитать».',
+            'кнопкой «Пересчитать»; у partial — когда записаны ' +
+            'предварительные цифры.',
         type: String,
         example: '2026-11-12T07:40:12.000Z',
     })
@@ -72,7 +79,7 @@ export class KpiReportGetResponseDto {
         description:
             'Период целиком лежит в прошлых месяцах: результат хранится ' +
             '180 дней и сам не пересчитывается, пересчёт — запросом с ' +
-            'forceRefresh: true. Приходит со статусом ready.',
+            'forceRefresh: true. Приходит со статусом ready и partial.',
         type: Boolean,
         example: true,
     })
@@ -84,7 +91,8 @@ export class KpiReportGetResponseDto {
         description:
             'Готовые планы сотрудников за период отчёта — только когда на ' +
             'портале включены планы по дням (report_plans_by_day) и статус ' +
-            'ready; то же поле приходит в WS-событии kpi-report:done. Для ' +
+            'ready или partial; то же поле приходит в WS-событиях ' +
+            'kpi-report:done и kpi-report:partial. Для ' +
             'каждого сотрудника отчёта и каждого показателя каталога планов — ' +
             'план периода: сумма планов дней (норма на рабочие дни графика ' +
             'портала × доля дня, правки на дату), без округления — округлять ' +
@@ -98,6 +106,35 @@ export class KpiReportGetResponseDto {
     @ValidateNested()
     @Type(() => PlanPeriodDto)
     plans?: PlanPeriodDto;
+
+    @ApiPropertyOptional({
+        description:
+            'Только у status partial: цифры хранилища показателей по дням ' +
+            'на момент последней удачной дочитки (дата и время ISO 8601, ' +
+            'UTC) — фронт подписывает «Данные на ЧЧ:ММ — обновляем…». null — ' +
+            'цифры свежие, не хватает только колонок pending.',
+        type: String,
+        nullable: true,
+        example: '2026-12-23T06:31:00.000Z',
+    })
+    @IsOptional()
+    @IsISO8601()
+    dataAsOf?: string | null;
+
+    @ApiPropertyOptional({
+        description:
+            'Только у status partial: колонки (код показателя innerCode), ' +
+            'которые ещё считаются, — их число в data не показывать (на ' +
+            'экране «…», а не ноль); в итоге они будут посчитаны. Пустой ' +
+            'список — все колонки есть, предварительны только сами цифры.',
+        enum: KPI_REPORT_PENDING_COLUMNS,
+        isArray: true,
+        example: ['tasks_overdue'],
+    })
+    @IsOptional()
+    @IsArray()
+    @IsIn(KPI_REPORT_PENDING_COLUMNS, { each: true })
+    pending?: KpiReportPendingColumn[];
 
     @ApiPropertyOptional({
         description: 'Текст ошибки расчёта (status error).',

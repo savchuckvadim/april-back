@@ -13,6 +13,7 @@ import {
     digestFilters,
     mockVoxRows,
 } from './digest-use-case.fixture';
+import { notifierFor } from '../../report/__tests__/fixtures/report-waiters.fixture';
 
 /**
  * «Пересчитать» дайджеста — как у отчёта (ReportJobScheduler,
@@ -69,6 +70,7 @@ describe('KpiDigestController: «Пересчитать»', () => {
             new ReportJobScheduler(queue as never, recounts as never),
             resultCache as never,
             {} as never,
+            notifierFor({ sendToClient: jest.fn() }),
         );
         const request = (forceRefresh: boolean) =>
             controller.getDigest({
@@ -160,7 +162,7 @@ describe('KpiDigestQueueProcessor: обычная задача при «Пере
         };
         const ws = { sendToClient: jest.fn() };
         const processor = new KpiDigestQueueProcessor(
-            ws as never,
+            notifierFor(ws),
             mocks.pbx as never,
             new ReportResultCacheService(appCache as never),
             new DigestPartitionCacheService(appCache as never),

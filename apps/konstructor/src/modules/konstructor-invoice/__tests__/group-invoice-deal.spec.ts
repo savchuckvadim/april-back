@@ -38,6 +38,7 @@ const invoice = (
     paidAt: null,
     paidSum,
     userId: null,
+    managerUserId: null,
     fingerprint: null,
     version: 1,
     supersededAt: null,

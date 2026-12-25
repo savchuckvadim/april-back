@@ -16,10 +16,13 @@ import {
     buildReportUsersKey,
 } from '../cache/report-cache-key.util';
 import {
-    CachedReportResponse,
     toCachedReportResponse,
+    toPartialReportResponse,
 } from '../cache/report-cached-response.util';
-import { ReportResultCacheService } from '../cache/report-result-cache.service';
+import {
+    ReportResultCacheService,
+    type ReportResultEnvelope,
+} from '../cache/report-result-cache.service';
 import {
     CALLING_STAT_CACHE_APP,
     KPI_REPORT_CACHE_APP,
@@ -32,9 +35,11 @@ import type {
     CallingStatisticJob,
     ReportKpiJob,
 } from '../dto/report-kpi.job.dto';
+import type { KpiReportPartialResult } from '../types/kpi-report-partial.type';
 import { ReportJobScheduler } from './report-job.scheduler';
 import { ReportViewSettingsReader } from './report-view-settings.reader';
 import { ReportPlansAttacher } from './report-plans.attacher';
+import { ReportWaitersNotifier } from './report-waiters.notifier';
 
 /**
  * Режим queue KPI-отчёта и статистики звонков («кэш-синхронно + очередь
@@ -45,8 +50,15 @@ import { ReportPlansAttacher } from './report-plans.attacher';
  * Планы по дням (`report_plans_by_day`, прочитано тем же чтением настроек,
  * что вид отчёта): готовый ответ из кэша получает поле `plans`, задача
  * воркера — флаг `plansByDay` (воркер кладёт планы в WS-событие); в кэш
- * результата планы не попадают. Выключено — как раньше. Без
- * bitrix-состояния.
+ * результата планы не попадают. Выключено — как раньше.
+ *
+ * Отчёт по частям (`progressive`, та же схема, что у дайджеста): конверт
+ * `partial` — не итог; клиенту с флагом он отдаётся как status partial
+ * (с планами, как ready), без флага — queued (старый фронт ждёт итог), и
+ * задача ставится в обоих случаях (идущую Bull не удвоит, повисший после
+ * выкладки конверт досчитается). «Готово» всем вкладкам: запрос, не
+ * получивший итог, записывает свой сокет в набор ждущих ключа
+ * (`ReportWaitersNotifier`) до постановки задачи. Без bitrix-состояния.
  */
 @Injectable()
 export class KpiReportQueueService {
@@ -56,6 +68,7 @@ export class KpiReportQueueService {
         private readonly viewSettings: ReportViewSettingsReader,
         private readonly dayStore: DayStoreReportSource,
         private readonly plans: ReportPlansAttacher,
+        private readonly waiters: ReportWaitersNotifier,
     ) {}
 
     async report(dto: ReportGetRequestDto): Promise<KpiReportGetResponseDto> {
@@ -84,26 +97,24 @@ export class KpiReportQueueService {
             toIsoInclusive,
             usersKey,
         );
-        const cached = await this.cachedOrDrop<ReportData[]>(
-            KPI_REPORT_CACHE_APP,
-            dto,
-            resultKey,
+        const envelope = await this.envelopeOrDrop<
+            ReportData[],
+            KpiReportPartialResult
+        >(KPI_REPORT_CACHE_APP, dto, resultKey);
+        const now = new Date();
+        const planned = <R extends KpiReportGetResponseDto>(response: R) =>
+            plansByDay ? this.withPlans(response, dto, period) : response;
+        const cached = toCachedReportResponse(
+            envelope,
             requestKey,
-            period,
+            toIsoInclusive,
+            now,
         );
         if (cached) {
-            if (!plansByDay || cached.status !== 'ready') return cached;
-            return {
-                ...cached,
-                ...(await this.plans.attach(
-                    dto.domain,
-                    dto.filters.departament.map(user => user.ID),
-                    fromIso,
-                    toIsoInclusive,
-                )),
-            };
+            return cached.status === 'ready' ? planned(cached) : cached;
         }
         const forceRefresh = dto.forceRefresh === true;
+        const progressive = dto.progressive === true;
         const jobData: ReportKpiJob = {
             domain: dto.domain,
             // Нормализованные даты: воркер детерминирован между ретраями,
@@ -119,8 +130,13 @@ export class KpiReportQueueService {
             forceRefresh,
             dayStore,
             ...(plansByDay ? { plansByDay: true } : {}),
+            ...(progressive ? { progressive: true } : {}),
             ...variant,
         };
+        await this.waiters.register(
+            { app: KPI_REPORT_CACHE_APP, domain: dto.domain, resultKey },
+            dto.socketId,
+        );
         await this.jobs.schedule({
             name: JobNames.SALES_KPI_REPORT_GENERATE,
             app: KPI_REPORT_CACHE_APP,
@@ -138,7 +154,12 @@ export class KpiReportQueueService {
             forceRefresh,
             recountGuard: dayStore,
         });
-        return { status: 'queued', requestKey };
+        // Промежуточный — не итог: без `progressive` (старый фронт) — «ещё
+        // считается».
+        const partial = progressive
+            ? toPartialReportResponse(envelope, requestKey, toIsoInclusive, now)
+            : null;
+        return partial ? planned(partial) : { status: 'queued', requestKey };
     }
 
     async calling(
@@ -164,9 +185,16 @@ export class KpiReportQueueService {
             toIsoInclusive,
             usersKey,
         );
-        const cached = await this.cachedOrDrop<
-            CallingStatisticResponseDto['data']
-        >(CALLING_STAT_CACHE_APP, dto, resultKey, requestKey, period);
+        const cached = toCachedReportResponse(
+            await this.envelopeOrDrop<CallingStatisticResponseDto['data']>(
+                CALLING_STAT_CACHE_APP,
+                dto,
+                resultKey,
+            ),
+            requestKey,
+            toIsoInclusive,
+            new Date(),
+        );
         if (cached) return cached;
         const forceRefresh = dto.forceRefresh === true;
         const jobData: CallingStatisticJob = {
@@ -182,6 +210,10 @@ export class KpiReportQueueService {
             forceRefresh,
             dayStore,
         };
+        await this.waiters.register(
+            { app: CALLING_STAT_CACHE_APP, domain: dto.domain, resultKey },
+            dto.socketId,
+        );
         await this.jobs.schedule({
             name: JobNames.SALES_CALLING_STATISTIC,
             app: CALLING_STAT_CACHE_APP,
@@ -202,28 +234,38 @@ export class KpiReportQueueService {
     }
 
     /**
-     * Готовый ответ из кэша либо null — тогда ставим задачу. forceRefresh
+     * Конверт из кэша (готовый ответ — без задачи) либо null. forceRefresh
      * («Пересчитать») кэш не читает и сразу удаляет прежний конверт: повторный
      * POST поллинга идёт уже без флага и иначе выдал бы старый результат
      * из долгого кэша за свежий.
      */
-    private async cachedOrDrop<T>(
+    private async envelopeOrDrop<T, P = T>(
         app: string,
         dto: { domain: string; forceRefresh?: boolean },
         resultKey: string,
-        requestKey: string,
-        period: NormalizedReportPeriod,
-    ): Promise<CachedReportResponse<T> | null> {
+    ): Promise<ReportResultEnvelope<T, P> | null> {
         if (dto.forceRefresh === true) {
             await this.resultCache.drop(app, dto.domain, resultKey);
             return null;
         }
-        return toCachedReportResponse(
-            await this.resultCache.getEnvelope<T>(app, dto.domain, resultKey),
-            requestKey,
-            period.toIsoInclusive,
-            new Date(),
-        );
+        return this.resultCache.getEnvelope<T, P>(app, dto.domain, resultKey);
+    }
+
+    /** Готовые планы периода в ответ (ready и partial при планах по дням). */
+    private async withPlans<R extends KpiReportGetResponseDto>(
+        response: R,
+        dto: ReportGetRequestDto,
+        period: NormalizedReportPeriod,
+    ): Promise<R> {
+        return {
+            ...response,
+            ...(await this.plans.attach(
+                dto.domain,
+                dto.filters.departament.map(user => user.ID),
+                period.fromIso,
+                period.toIsoInclusive,
+            )),
+        };
     }
 
     /** Период запроса или 400 с русским сообщением. */

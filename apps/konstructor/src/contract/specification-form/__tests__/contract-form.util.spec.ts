@@ -113,6 +113,24 @@ describe('buildContractGeneralForm', () => {
         expect(byCode['contract_start'].isRequired).toBe(true);
         expect(form).toHaveLength(11);
     });
+
+    it('суммы до копеек: хвост сложения строк в форму не попадает', () => {
+        // три строки по 21604.8 дают в сумме 64814.399999999994
+        const form = buildContractGeneralForm(
+            [
+                { month: 72016, sum: 21604.8, quantity: 1 },
+                { month: 72016, sum: 21604.8, quantity: 1 },
+                { month: 72016, sum: 21604.8, quantity: 1 },
+            ],
+            12,
+        );
+        const valueOf = (code: string) =>
+            form.find(item => item['code' as keyof typeof item] === code)
+                ?.value;
+        expect(valueOf('prepayment_sum')).toBe('64814.4');
+        expect(valueOf('month_sum')).toBe('216048');
+        expect(valueOf('period_sum')).toBe('2592576');
+    });
 });
 
 describe('supplyTextsForContract', () => {

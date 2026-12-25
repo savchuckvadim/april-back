@@ -1,21 +1,23 @@
 import { Injectable } from '@nestjs/common';
 import {
-    fetchCompanyLiveFields,
-    LiveCompanyFields,
+    fetchPortalLiveFields,
+    ImportModelFieldName,
+    LivePortalFields,
     portalModelFieldName,
 } from '@lib/data-import';
 import { PBXService } from '@lib/pbx';
 
-/** Поля компании портала: живые из Битрикса и наши из модели портала. */
+/** Поля компании и контакта: живые из Битрикса и наши из модели портала. */
 export interface DataImportPortalFields {
-    live: LiveCompanyFields;
-    /** UF-имя нашего поля по коду из модели портала; нет — null. */
-    modelFieldName: (code: string) => string | null;
+    live: LivePortalFields;
+    /** UF-имя нашего поля сущности по коду из модели портала; нет — null. */
+    modelFieldName: ImportModelFieldName;
 }
 
 /**
- * Читает поля компании портала (crm.company.fields, один запрос) и модель
- * портала. В Битрикс только читает. fresh — модель портала мимо кэшей
+ * Читает поля компании и контакта портала (crm.company.fields и
+ * crm.contact.fields, по запросу на сущность) и модель портала. В Битрикс
+ * только читает. fresh — модель портала мимо кэшей
  * (после установки поля и по кнопке «Обновить»): иначе до минуты виден
  * прежний слепок без нового поля. Поля Битрикса читаются всегда заново.
  * bitrix берётся из pbx.init внутри вызова и в this не хранится —
@@ -31,7 +33,7 @@ export class DataImportPortalFieldsReader {
             ? await this.pbx.initFresh(domain)
             : await this.pbx.init(domain);
         return {
-            live: await fetchCompanyLiveFields(bitrix),
+            live: await fetchPortalLiveFields(bitrix),
             modelFieldName: portalModelFieldName(PortalModel),
         };
     }

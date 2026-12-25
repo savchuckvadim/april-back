@@ -12,6 +12,7 @@ import {
     SupplyTypeEnum,
 } from '@app/konstructor/document-generate/type/bx-rq.type';
 import { CONTRACT_LTYPE } from '@app/konstructor/document-generate/type/contract.type';
+import { roundMoney } from '@app/konstructor/document-generate/lib/money.util';
 import type { SupplyTexts } from '@lib/garant';
 import { ContractIBlocks } from './contract-iblocks.util';
 import {
@@ -137,7 +138,11 @@ export interface ContractMoney {
     generalQuantity: number;
 }
 
-/** Суммы по строкам — одинаково для общей формы и спецификации. */
+/**
+ * Суммы по строкам — одинаково для общей формы и спецификации. Сложение
+ * копеечных сумм строк оставляет хвост плавающей точки (21604.8 + 43209.6 =
+ * 64814.399999999994), поэтому итоги округляются до копеек.
+ */
 export const sumContractMoney = (rows: RowMoney[]): ContractMoney => {
     let monthSum = 0;
     let prepaymentSum = 0;
@@ -148,9 +153,9 @@ export const sumContractMoney = (rows: RowMoney[]): ContractMoney => {
         generalQuantity = Math.trunc(Number(row.quantity)) || generalQuantity;
     }
     return {
-        monthSum,
-        prepaymentSum,
-        contractSum: monthSum * 12,
+        monthSum: roundMoney(monthSum),
+        prepaymentSum: roundMoney(prepaymentSum),
+        contractSum: roundMoney(monthSum * 12),
         generalQuantity,
     };
 };

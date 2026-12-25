@@ -62,6 +62,7 @@ const plan = (
 const MAP: ImportWriteFieldMap = {
     fields: {},
     competitorItemIds: {},
+    contactCompetitorItemIds: {},
     listNameItemIds: {},
 };
 
@@ -72,6 +73,7 @@ const setup = (
         batchSize?: number;
         handler?: FakeHandler;
         cancelled?: boolean;
+        map?: ImportWriteFieldMap;
     } = {},
 ) => {
     const memory = crmMemory();
@@ -85,7 +87,7 @@ const setup = (
             importId: 'imp1',
             companies,
             plans,
-            map: MAP,
+            map: options.map ?? MAP,
             presets: { org: 1, ip: 3 },
             written: new Map(),
             recovered: new Map(),
@@ -240,5 +242,57 @@ describe('ImportWriteSession', () => {
             ok: true,
             companyId: 500,
         });
+    });
+
+    const contactMap: ImportWriteFieldMap = {
+        ...MAP,
+        fields: {
+            amount: {
+                target: 'amount',
+                fieldName: 'UF_AMOUNT',
+                kind: 'money',
+            },
+            contactAmount: {
+                target: 'contactAmount',
+                fieldName: 'UF_C_AMOUNT',
+                kind: 'money',
+            },
+        },
+    };
+
+    it('отложенные контакты тоже получают свои поля', async () => {
+        const item = company(0, [2, 3, 4]);
+        item.contacts = item.contacts.map(c => ({ ...c, amount: 5 }));
+        const { session, bitrix } = setup([item], [plan(0)], {
+            batchSize: 2,
+            map: contactMap,
+        });
+        await session.run();
+        expect(
+            bitrix
+                .executed('crm.contact.add')
+                .map(
+                    c =>
+                        (c.params.fields as Record<string, unknown>)
+                            .UF_C_AMOUNT,
+                ),
+        ).toEqual(['5|RUB', '5|RUB', '5|RUB']);
+    });
+
+    it('чтение компаний для дописывания — без полей контакта', async () => {
+        const memory = crmMemory();
+        const handler: FakeHandler = (method, params, cmd) =>
+            method === 'crm.company.list'
+                ? { result: [{ ID: '500', ASSIGNED_BY_ID: '42' }] }
+                : memory.handler(method, params, cmd);
+        const { session, bitrix } = setup(
+            [company(0, [2])],
+            [plan(0, { action: 'merge', targetCompanyId: 500 })],
+            { handler, map: contactMap },
+        );
+        await session.run();
+        const select = bitrix.executed('crm.company.list')[0].params.select;
+        expect(select).toContain('UF_AMOUNT');
+        expect(select).not.toContain('UF_C_AMOUNT');
     });
 });

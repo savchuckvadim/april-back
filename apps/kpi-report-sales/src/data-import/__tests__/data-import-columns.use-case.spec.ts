@@ -60,6 +60,7 @@ const setup = (options: { pbxFails?: boolean } = {}) => {
                   PortalModel: {
                       getCompanyFieldByCode: (code: string) =>
                           code === REGION_CODE ? field : undefined,
+                      getContactField: () => undefined,
                       getFieldBitrixId: () => REGION_FIELD,
                   },
               }),
@@ -109,7 +110,7 @@ describe('колонки файла и куда они запишутся', () =
         });
         expect(result.columns[3].filledRows).toBe(1);
         expect(api.call.mock.calls.map(([method]: [string]) => method)).toEqual(
-            ['crm.company.fields'],
+            ['crm.company.fields', 'crm.contact.fields'],
         );
         expect(api.addCmdBatch).not.toHaveBeenCalled();
     });

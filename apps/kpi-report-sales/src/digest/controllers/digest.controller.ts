@@ -6,6 +6,7 @@ import {
     buildReportUsersKey,
     ReportJobScheduler,
     ReportResultCacheService,
+    ReportWaitersNotifier,
 } from '../../report';
 import { DigestPartitionCacheService } from '../cache/digest-partition-cache.service';
 import {
@@ -47,6 +48,9 @@ import type { DigestPresentationsPartition } from '../types/digest-presentations
  * Дневной дайджест ОП — только режим очереди («кэш-синхронно + очередь при
  * промахе», ai/rules/heavy-endpoint-queue.md): контроллер читает конверт из
  * кэша и ставит Bull-job; compute только в KpiDigestQueueProcessor.
+ * Запрос, не получивший итог, записывает свой сокет в набор ждущих ключа
+ * (`ReportWaitersNotifier`, как у отчёта): промежуточные ответы и итог
+ * задачи получают все вкладки, а не только первая.
  */
 @ApiTags('Sales Report')
 @Controller('kpi-report/digest')
@@ -55,6 +59,7 @@ export class KpiDigestController {
         private readonly jobs: ReportJobScheduler,
         private readonly resultCache: ReportResultCacheService,
         private readonly partitionCache: DigestPartitionCacheService,
+        private readonly waiters: ReportWaitersNotifier,
     ) {}
 
     @Post('get')
@@ -69,7 +74,8 @@ export class KpiDigestController {
             'отказы, документы, фактические звонки и эфир по часам, записи с ' +
             'комментариями, сводка по всему порталу. Мгновенный ответ ' +
             '{status: ready|partial|queued|error}; готовый дайджест приходит ' +
-            `WS-событием ${KPI_DIGEST_WS_EVENTS.DONE} на socketId либо ` +
+            `WS-событием ${KPI_DIGEST_WS_EVENTS.DONE} на socketId (всем ` +
+            'сокетам, ждущим тот же дайджест) либо ' +
             'поллингом (повторный POST до status ready). С progressive: ' +
             'после основы (записи и план дня, звонки) и после задач — ' +
             `промежуточный ответ (status partial, WS ${KPI_DIGEST_WS_EVENTS.PARTIAL}; ` +
@@ -163,6 +169,10 @@ export class KpiDigestController {
             progressive,
             presentations,
         };
+        await this.waiters.register(
+            { app: KPI_DIGEST_CACHE_APP, domain: dto.domain, resultKey },
+            dto.socketId,
+        );
         // «Пересчитать» — как у отчёта (ReportJobScheduler): ждущая обычная
         // задача удаляется, идущая обычная — отметка «идёт пересчёт» и своя
         // задача `:force`; обычная, пока идёт пересчёт, не ставится.

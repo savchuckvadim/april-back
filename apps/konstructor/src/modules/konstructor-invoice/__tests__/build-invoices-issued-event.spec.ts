@@ -154,6 +154,60 @@ describe('buildInvoiceMeta', () => {
             )?.sum,
         ).toBe(45000);
     });
+
+    it('суммы в журнал — до копеек: хвост сложения строк не записывается', () => {
+        // три строки по 21604.8 в сумме дают 64814.399999999994
+        const noTotal = {
+            ...set(
+                [
+                    row('ГАРАНТ-Офис', 1, 21604.8, 'office'),
+                    row('LT', 1, 21604.8),
+                    row('Консалтинг', 1, 21604.8),
+                ],
+                0,
+            ),
+            total: [],
+        } as unknown as ProductRowSetDto;
+
+        const meta = buildInvoiceMeta(
+            request({ sets: { general: [noTotal] } }),
+            '1',
+            'general',
+            0,
+        );
+
+        expect(meta?.sum).toBe(64814.4);
+    });
+
+    it('строка «итого» и строки с хвостом округляются, половина копейки — вверх', () => {
+        const meta = buildInvoiceMeta(
+            request({
+                sets: {
+                    general: [
+                        set(
+                            [
+                                row(
+                                    'ГАРАНТ-Офис',
+                                    1,
+                                    64814.399999999994,
+                                    'office',
+                                ),
+                            ],
+                            1.005,
+                        ),
+                    ],
+                },
+            }),
+            '1',
+            'general',
+            0,
+        );
+
+        expect(meta?.sum).toBe(1.01);
+        expect(meta?.rows).toEqual([
+            { name: 'ГАРАНТ-Офис', quantity: 1, sum: 64814.4 },
+        ]);
+    });
 });
 
 const source = (
@@ -260,6 +314,28 @@ describe('buildInvoicesIssuedEvent', () => {
             9001,
             null,
         ]);
+    });
+
+    it('менеджер из подписи счёта идёт в событие отдельно от того, кто выставил', () => {
+        expect(
+            buildInvoicesIssuedEvent(source({ managerUserId: 501 }), [
+                file('1'),
+            ]),
+        ).toMatchObject({ userId: 7, managerUserId: 501 });
+        expect(
+            buildInvoicesIssuedEvent(source({ managerUserId: '501' }), [
+                file('1'),
+            ])?.managerUserId,
+        ).toBe(501);
+    });
+
+    it('менеджера нет или он не id — null: менеджером останется выставивший', () => {
+        for (const managerUserId of [undefined, null, 0, 'abc', '']) {
+            expect(
+                buildInvoicesIssuedEvent(source({ managerUserId }), [file('1')])
+                    ?.managerUserId,
+            ).toBeNull();
+        }
     });
 
     it('вариант известен, только когда участник КП один', () => {

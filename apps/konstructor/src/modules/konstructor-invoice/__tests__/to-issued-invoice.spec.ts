@@ -18,6 +18,7 @@ const row = (patch: Partial<KonstructorInvoice> = {}): KonstructorInvoice =>
         dealId: 220625,
         variantSmartId: null,
         userId: 1,
+        managerUserId: null,
         providerRqId: BigInt(15),
         providerName: 'ООО фирма «Апрель»',
         providerInn: '2626006843',
@@ -62,6 +63,14 @@ describe('toIssuedInvoice', () => {
         expect(invoice.cancelledByUserId).toBe(447);
     });
 
+    it('менеджер счёта читается отдельно от того, кто выставил', () => {
+        expect(toIssuedInvoice(row({ managerUserId: 501 }))).toMatchObject({
+            userId: 1,
+            managerUserId: 501,
+        });
+        expect(toIssuedInvoice(row()).managerUserId).toBeNull();
+    });
+
     it('bigint и Decimal приводятся к обычным числам', () => {
         const invoice = toIssuedInvoice(row());
 
@@ -99,6 +108,23 @@ describe('toIssuedInvoice', () => {
         expect(invoice.rows).toEqual([
             { name: 'ГАРАНТ-Офис', quantity: 1, sum: 45000 },
         ]);
+    });
+
+    it('старая строка с хвостом в сумме читается до копеек', () => {
+        const invoice = toIssuedInvoice(
+            row({
+                rows: [
+                    {
+                        name: 'ГАРАНТ-Офис',
+                        quantity: 1,
+                        sum: 64814.399999999994,
+                    },
+                    { name: 'LT', quantity: 1, sum: '1.005' },
+                ],
+            } as unknown as Partial<KonstructorInvoice>),
+        );
+
+        expect(invoice.rows.map(entry => entry.sum)).toEqual([64814.4, 1.01]);
     });
 
     it('неизвестные значения статуса и набора берут безопасное умолчание', () => {

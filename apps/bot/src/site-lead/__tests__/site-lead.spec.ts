@@ -317,6 +317,24 @@ describe('SiteLeadKeyGuard', () => {
             }).canActivate(contextWith({ [SITE_LEAD_KEY_HEADER]: KEY })),
         ).toThrow(ServiceUnavailableException);
     });
+
+    it('репетиция заявки не принимает даже с верным ключом', () => {
+        expect(() =>
+            guardWith({
+                SITE_LEAD_API_KEY: KEY,
+                APP_ROLE: 'rehearsal',
+            }).canActivate(contextWith({ [SITE_LEAD_KEY_HEADER]: KEY })),
+        ).toThrow(ServiceUnavailableException);
+    });
+
+    it('рабочий прод (APP_ROLE=active) заявку с верным ключом принимает', () => {
+        expect(
+            guardWith({
+                SITE_LEAD_API_KEY: KEY,
+                APP_ROLE: 'active',
+            }).canActivate(contextWith({ [SITE_LEAD_KEY_HEADER]: KEY })),
+        ).toBe(true);
+    });
 });
 
 describe('SiteLeadModule', () => {

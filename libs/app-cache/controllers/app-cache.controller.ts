@@ -13,6 +13,10 @@ import {
     AppCacheSetRequestDto,
     AppCacheSetResponseDto,
 } from '../dto/app-cache.dto';
+import {
+    AppCacheFrameAccess,
+    AppCacheProtected,
+} from '../access/app-cache-access.decorator';
 
 /**
  * Инспекция и управление центральным кэшем (Redis + app_cache в MySQL).
@@ -20,8 +24,13 @@ import {
  * Смотрим, какой кэш где лежит (в т.ч. жива ли горячая Redis-копия),
  * читаем/пишем записи, сбрасываем пакетно. Подключается в приложение
  * импортом AppCacheModule; сервис без контроллера — AppCacheServiceModule.
+ *
+ * Доступ (access/app-cache-access.const): все ручки — служебному доступу
+ * (суперпользователь или служебный ключ); entry, set и delete ещё и
+ * сессии портала, но только к личным настройкам её владельца.
  */
 @ApiTags('App Cache')
+@AppCacheProtected()
 @Controller('app-cache')
 export class AppCacheController {
     constructor(private readonly service: AppCacheService) {}
@@ -48,6 +57,7 @@ export class AppCacheController {
     })
     @ApiOkResponse({ type: AppCacheEntryDto })
     @Post('entry')
+    @AppCacheFrameAccess()
     @HttpCode(200)
     async entry(
         @Body() dto: AppCacheEntryRequestDto,
@@ -62,6 +72,7 @@ export class AppCacheController {
     })
     @ApiOkResponse({ type: AppCacheSetResponseDto })
     @Post('set')
+    @AppCacheFrameAccess()
     @HttpCode(200)
     async set(
         @Body() dto: AppCacheSetRequestDto,
@@ -72,6 +83,7 @@ export class AppCacheController {
     @ApiOperation({ summary: 'Удалить запись кэша (по id или адресу)' })
     @ApiOkResponse({ type: AppCacheDeleteResponseDto })
     @Post('delete')
+    @AppCacheFrameAccess()
     @HttpCode(200)
     async delete(
         @Body() dto: AppCacheEntryRequestDto,

@@ -105,6 +105,16 @@ export class KpiTasksOverdueReads {
         });
     }
 
+    /**
+     * Колонка возьмётся из базы задач, без Битрикса, — решение счёта
+     * хранилища задач (`KpiTaskStoreRun`: режим `on`, база готова), то же,
+     * что у самого чтения. Нет колонки или хранилища задач — false.
+     */
+    async fromStore(): Promise<boolean> {
+        const run = this.storeRun();
+        return run !== null && (await run.servesFromStore());
+    }
+
     private async read(
         bitrixOf: () => Promise<KpiReportExtrasBitrix>,
     ): Promise<KpiTasksOverdueCounts> {

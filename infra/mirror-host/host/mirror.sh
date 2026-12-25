@@ -2,16 +2,21 @@
 # Управление зеркалом прода (бэк + фронт). Настройки — /etc/april-mirror/mirror.env.
 #
 #   mirror.sh fetch      забрать копию с прода в архив restic (база, файлы, настройки)
+#   mirror.sh offsite    отправить архив во второй архив вне серверов — бакет Яндекса (offsite.env)
 #   mirror.sh restore    развернуть последнюю копию: настройки, keys/storage, база
 #   mirror.sh up         поднять бэк и фронт (APP_ROLE из mirror.env, обычно standby)
 #   mirror.sh check      health всех приложений и фронтов
 #   mirror.sh down       остановить приложения (MySQL остаётся)
-#   mirror.sh nightly    fetch → restore → up → check → down, итог в Telegram
+#   mirror.sh nightly    fetch → offsite → restore → up → check → down, итог в Telegram
 #   mirror.sh activate --yes [--force]   АВАРИЯ: зеркало становится продом
 #   mirror.sh certs      после переключения DNS: сертификаты Let's Encrypt
 #   mirror.sh standby    вернуть режим ожидания
 #   mirror.sh status
 #   mirror.sh notify [текст]   проверить, что итог доходит до Telegram
+#
+# MIRROR_MODE=backup-only в mirror.env — зеркало с сервера снято (он стал узлом кластера):
+# ночной цикл только забирает копию с прода в архив и отправляет её в бакет, без восстановления
+# и запуска приложений; restore, up, down, check, activate, certs и standby в этом режиме отказывают.
 set -Eeuo pipefail
 
 CONF=/etc/april-mirror/mirror.env
@@ -25,6 +30,7 @@ FRONT_DIR="${FRONT_DIR:-/opt/april-mirror/front}"
 NGINX_PROD_DIR=/opt/april-mirror/nginx-prod
 STATE_DIR=/var/lib/april-mirror
 export RESTIC_REPOSITORY="${RESTIC_REPOSITORY:-$STATE_DIR/restic}" RESTIC_PASSWORD_FILE
+MIRROR_MODE="${MIRROR_MODE:-full}"
 
 log() { echo "$(date '+%F %T') mirror: $*"; }
 die() { log "ОШИБКА: $*"; exit 1; }
@@ -63,9 +69,30 @@ cmd_fetch() {
     BACKUP_PULL_ENV="$CONF" BACKUP_HOST_TAG=mirror "$KIT/backup/backup-pull.sh"
 }
 
+# Второй архив вне наших серверов (бакет Яндекса, backup-offsite.sh). Нет offsite.env — шаг пропускается.
+# Сбой отправки ночной цикл не роняет: копия с прода уже в местном архиве, а итог в Telegram
+# скажет, что до бакета она не дошла.
+OFFSITE_ENV=/etc/april-mirror/offsite.env
+OFFSITE_SUMMARY="$STATE_DIR/offsite-last"
+OFFSITE_RESULT="" OFFSITE_OK=1
+cmd_offsite() {
+    if [ ! -f "$OFFSITE_ENV" ]; then OFFSITE_RESULT="в бакет не отправляется (нет $OFFSITE_ENV)"; log "$OFFSITE_RESULT"; return 0; fi
+    if BACKUP_OFFSITE_ENV="$OFFSITE_ENV" OFFSITE_SUMMARY_FILE="$OFFSITE_SUMMARY" "$KIT/backup/backup-offsite.sh"; then
+        OFFSITE_RESULT="Яндекс: $(cat "$OFFSITE_SUMMARY" 2>/dev/null || echo итога нет)"
+    else
+        OFFSITE_OK=0
+        OFFSITE_RESULT="⚠️ в бакет Яндекса не ушла: $(cat "$OFFSITE_SUMMARY" 2>/dev/null || echo смотри журнал)"
+    fi
+    log "$OFFSITE_RESULT"
+    [ "$OFFSITE_OK" = 1 ]
+}
+
 # Значение переменной из .env-файла (без кавычек).
 # .env с прода может быть с CRLF (правился в Windows): без tr -d '\r' порт приходит как «5037\r» и curl не соединяется.
 env_value() { tr -d '\r' < "$1" | grep -E "^$2=" | tail -n1 | cut -d= -f2- | sed -e 's/^["'\'']//' -e 's/["'\'']$//'; }
+
+# Время последней копии базы в архиве (как его пишет restic)
+latest_db_time() { restic snapshots latest --tag db --json | grep -o '"time":"[^"]*"' | head -n1 | cut -d'"' -f4; }
 
 cmd_restore() {
     local tmp="$STATE_DIR/restore/$(date +%Y%m%d-%H%M%S)"
@@ -107,7 +134,7 @@ cmd_restore() {
     tables=$(docker exec -e MYSQL_PWD="$MIRROR_MYSQL_ROOT_PASSWORD" mirror-mysql mysql -uroot -N -e \
         "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='$db'")
     [ "${tables:-0}" -gt 0 ] || die "после восстановления в базе $db нет таблиц"
-    restic snapshots latest --tag db --json | grep -o '"time":"[^"]*"' | head -n1 | cut -d'"' -f4 > "$STATE_DIR/last-restore"
+    latest_db_time > "$STATE_DIR/last-restore"
     rm -rf "$tmp"
     log "восстановлено: база $db, таблиц $tables, копия от $(cat "$STATE_DIR/last-restore")"
 }
@@ -175,6 +202,14 @@ cmd_nightly() {
     started=$(date +%s)
     trap 'notify "❌ Зеркало: ночная проверка упала на шаге «${step:-?}». Журнал: /var/log/april-mirror.log"' ERR
     step="копия с прода"; cmd_fetch
+    step="копия в бакет"; cmd_offsite || true
+    if [ "$MIRROR_MODE" = backup-only ]; then
+        trap - ERR
+        local icon=✅; [ "$OFFSITE_OK" = 1 ] || icon=⚠️
+        notify "$icon Копия прода в архиве: база от $(latest_db_time | cut -c1-16 | tr T ' '), $(( $(date +%s) - started )) с; ${OFFSITE_RESULT}. Зеркало с сервера снято: восстановление и проверка приложений не идут"
+        [ "$OFFSITE_OK" = 1 ] && return 0
+        return 1
+    fi
     step="восстановление"; cmd_restore
     step="запуск в ожидании"; APP_ROLE=standby cmd_up
     # Упавшая проверка не должна оставить приложения запущенными: сначала остановка, потом итог.
@@ -182,9 +217,9 @@ cmd_nightly() {
     step="проверка"; cmd_check || check_ok=0
     step="остановка"; [ "${KEEP_RUNNING:-0}" = 1 ] || cmd_down
     trap - ERR
-    local icon=✅; [ "$check_ok" = 1 ] || icon=⚠️
-    notify "$icon Зеркало: копия от $(cat "$STATE_DIR/last-restore") восстановлена, приложения: ${CHECK_RESULT}, $(( $(date +%s) - started )) с"
-    [ "$check_ok" = 1 ]
+    local icon=✅; [ "$check_ok" = 1 ] && [ "$OFFSITE_OK" = 1 ] || icon=⚠️
+    notify "$icon Зеркало: копия от $(cat "$STATE_DIR/last-restore") восстановлена, приложения: ${CHECK_RESULT}; ${OFFSITE_RESULT}, $(( $(date +%s) - started )) с"
+    [ "$check_ok" = 1 ] && [ "$OFFSITE_OK" = 1 ]
 }
 
 # ---------- авария ----------
@@ -238,14 +273,25 @@ cmd_standby() {
 }
 
 cmd_status() {
+    if [ "$MIRROR_MODE" = backup-only ]; then
+        echo "зеркало снято (MIRROR_MODE=backup-only): ночью только копия с прода в архив и в бакет; последняя копия базы: $(latest_db_time 2>/dev/null || echo нет)"
+        echo "бакет: $(cat "$OFFSITE_SUMMARY" 2>/dev/null || echo "отправок не было")"
+        return 0
+    fi
     echo "роль: ${APP_ROLE:-standby}; выход контейнеров: $("$KIT/host/egress-guard.sh" status); последняя копия: $(cat "$STATE_DIR/last-restore" 2>/dev/null || echo нет)"
     docker ps --format '{{.Names}}\t{{.Status}}' | sort
 }
 
 case "${1:-status}" in
-    fetch|restore|down|check|nightly|certs|standby|status) "cmd_$1" ;;
+    restore|up|down|check|activate|certs|standby)
+        [ "$MIRROR_MODE" != backup-only ] ||
+            die "зеркало с этого сервера снято (MIRROR_MODE=backup-only), он узел кластера. Работают только fetch, offsite, nightly, status и notify" ;;
+esac
+
+case "${1:-status}" in
+    fetch|offsite|restore|down|check|nightly|certs|standby|status) "cmd_$1" ;;
     up) shift; cmd_up "$@" ;;
     notify) shift; notify "${*:-🧪 Зеркало: проверка уведомлений}" ;;
     activate) shift; cmd_activate "$@" ;;
-    *) sed -n '2,15p' "$0"; exit 2 ;;
+    *) sed -n '2,16p' "$0"; exit 2 ;;
 esac

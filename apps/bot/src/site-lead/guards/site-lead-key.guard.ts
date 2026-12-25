@@ -10,7 +10,7 @@ import { ConfigService } from '@nestjs/config';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import {
     APP_ROLE_ENV,
-    AppRole,
+    isActiveRole,
     resolveAppRole,
 } from '@lib/core/bootstrap/app-role';
 
@@ -32,8 +32,9 @@ const sameKey = (provided: string, expected: string): boolean =>
  * случайного скрипта — нет. Отбитый запрос не тратит общий потолок заявок
  * в минуту, поэтому прямые вызовы ручки не могут заблокировать настоящие.
  *
- * Зеркало (APP_ROLE=standby) заявки не принимает: у него те же токены бота,
- * и он писал бы в боевой чат вторым, неучтённым потоком.
+ * Заявки принимает только рабочий прод (APP_ROLE=active). У резерва и
+ * репетиции те же токены бота — они писали бы в боевой чат вторым,
+ * неучтённым потоком.
  */
 @Injectable()
 export class SiteLeadKeyGuard implements CanActivate {
@@ -42,10 +43,8 @@ export class SiteLeadKeyGuard implements CanActivate {
     constructor(private readonly config: ConfigService) {}
 
     canActivate(context: ExecutionContext): boolean {
-        if (
-            resolveAppRole(this.config.get<string>(APP_ROLE_ENV)) ===
-            AppRole.STANDBY
-        ) {
+        const role = resolveAppRole(this.config.get<string>(APP_ROLE_ENV));
+        if (!isActiveRole(role)) {
             throw new ServiceUnavailableException(
                 'Заявки с сайта принимает только основной сервер',
             );

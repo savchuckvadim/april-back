@@ -4,6 +4,8 @@ import { EventSilenceModule } from '@/core';
 import { PBXModule } from '@/modules/pbx/pbx.module';
 import { QueueModule } from '@/modules/queue/queue.module';
 import { RedisModule } from '@lib/core/redis/redis.module';
+import { PbxPresentationSmartModule } from '@lib/portal-lib/pbx/pbx-presentation-smart';
+import { PbxZprSmartModule } from '@lib/portal-lib/pbx/pbx-zpr-smart';
 import { PortalAppSettingsModule } from '@lib/portal-lib/store/app-settings';
 import { PortalWorkingHoursModule } from '@lib/portal-working-hours';
 import { PozvonEntityController } from './controllers/pozvon-entity.controller';
@@ -47,6 +49,10 @@ import { PozvonSettingsReader } from './services/pozvon-settings.reader';
             { name: POZVON_QUEUES.restartAll },
         ),
         PBXModule,
+        // Смарты «Презентации» и «Звонки по решению»: их открытые элементы
+        // прозвон закрывает вместе с работой клиента.
+        PbxPresentationSmartModule,
+        PbxZprSmartModule,
         PortalAppSettingsModule,
         PortalWorkingHoursModule,
         // Список «принято», защита пачки, отметки подстраховки. RedisModule

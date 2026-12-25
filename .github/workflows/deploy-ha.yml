@@ -23,7 +23,7 @@ on:
                 description: 'Версия образов: полный sha коммита, для которого уже прошла обычная выкладка'
                 required: true
             apps:
-                description: '"all" или приложения через пробел (напр. "admin event-sales")'
+                description: '"all" — все, что собраны для этого коммита (остальные остаются на своей версии), или приложения через пробел (напр. "admin event-sales")'
                 required: false
                 default: 'all'
             nodes:
@@ -105,7 +105,7 @@ jobs:
                       rm -rf infra.new && mkdir infra.new
                       tar -x -C infra.new --strip-components=1
                       rm -rf infra.old && { [ ! -d infra ] || mv infra infra.old; } && mv infra.new infra
-                      chmod +x infra/ha/node/*.sh'
+                      find infra -name "*.sh" -exec chmod +x {} +'
 
             - name: Обновить приложения на узле
               env:

@@ -20,7 +20,7 @@ export const IMPORT_DESTINATION_ENTITY = Object.freeze({
 
 /**
  * Куда пишет колонка: стандартное поле сущности (есть на любом портале) или
- * цель карты полей — поле компании, которое ставится нашим или сопоставляется
+ * цель карты полей — поле компании или контакта, которое ставится нашим или сопоставляется
  * с полем портала (его наличие проверяется по живым полям).
  */
 export type ImportColumnDestinationSpec =
@@ -46,8 +46,8 @@ const field = (target: ImportFieldTarget): ImportColumnDestinationSpec => ({
 
 /**
  * Колонка импорта → куда её значения попадут в Битриксе. Совпадает с тем,
- * что делает запись (import-company-commands.builder и
- * import-company-fields.builder): при правке записи правится и эта карта.
+ * что делает запись (import-company-commands.builder,
+ * import-company-fields.builder и import-contact-fields.builder): при правке записи правится и эта карта.
  */
 export const IMPORT_COLUMN_DESTINATIONS: Readonly<
     Record<ImportColumnKey, readonly ImportColumnDestinationSpec[]>
@@ -67,8 +67,14 @@ export const IMPORT_COLUMN_DESTINATIONS: Readonly<
     companyEmail: [standard(company, 'E-mail')],
     source: [field(IMPORT_FIELD_TARGET.source)],
     comment: [standard(company, 'Комментарий')],
-    currency: [field(IMPORT_FIELD_TARGET.amount)],
-    amount: [field(IMPORT_FIELD_TARGET.amount)],
+    currency: [
+        field(IMPORT_FIELD_TARGET.amount),
+        field(IMPORT_FIELD_TARGET.contactAmount),
+    ],
+    amount: [
+        field(IMPORT_FIELD_TARGET.amount),
+        field(IMPORT_FIELD_TARGET.contactAmount),
+    ],
     segment: [field(IMPORT_FIELD_TARGET.segment)],
     listName: [
         field(IMPORT_FIELD_TARGET.listName),
@@ -78,6 +84,9 @@ export const IMPORT_COLUMN_DESTINATIONS: Readonly<
         field(IMPORT_FIELD_TARGET.competitors),
         field(IMPORT_FIELD_TARGET.competitorKit),
         field(IMPORT_FIELD_TARGET.competitorRaw),
+        field(IMPORT_FIELD_TARGET.contactCompetitors),
+        field(IMPORT_FIELD_TARGET.contactCompetitorKit),
+        field(IMPORT_FIELD_TARGET.contactCompetitorRaw),
     ],
     position: [standard(contact, 'Должность')],
     fullName: [standard(contact, 'Фамилия, имя, отчество')],

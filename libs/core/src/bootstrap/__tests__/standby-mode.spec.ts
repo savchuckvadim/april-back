@@ -1,45 +1,22 @@
-import { INestApplication, LoggerService } from '@nestjs/common';
+import { INestApplication } from '@nestjs/common';
 import { ModulesContainer } from '@nestjs/core';
 import { SchedulerRegistry } from '@nestjs/schedule';
 import {
     applyStandbyMode,
     collectBullQueues,
     formatStandbyReport,
-    PausableQueue,
     pauseQueues,
+    stopAppSchedule,
     stopSchedule,
 } from '../standby-mode';
-
-const makeQueue = (name: string): PausableQueue & { pause: jest.Mock } => ({
-    name,
-    pause: jest.fn().mockResolvedValue(undefined),
-});
-
-/** Контейнер модулей: имя модуля → провайдеры (токен → { instance }). */
-const makeContainer = (
-    modules: Record<string, Map<unknown, { instance: unknown }>>,
-): ModulesContainer =>
-    new Map(
-        Object.entries(modules).map(([name, providers]) => [
-            name,
-            { providers },
-        ]),
-    ) as unknown as ModulesContainer;
-
-const makeRegistry = (opts: {
-    cronJobs?: Map<string, { stop: jest.Mock }>;
-    intervals?: string[];
-    timeouts?: string[];
-}) => {
-    const registry = {
-        getCronJobs: jest.fn(() => opts.cronJobs ?? new Map()),
-        getIntervals: jest.fn(() => [...(opts.intervals ?? [])]),
-        deleteInterval: jest.fn(),
-        getTimeouts: jest.fn(() => [...(opts.timeouts ?? [])]),
-        deleteTimeout: jest.fn(),
-    };
-    return registry as unknown as SchedulerRegistry & typeof registry;
-};
+import {
+    makeApp,
+    makeAppWithCronAndQueue,
+    makeContainer,
+    makeLogger,
+    makeQueue,
+    makeRegistry,
+} from './fake-app';
 
 describe('stopSchedule', () => {
     it('без реестра ничего не останавливает и отдаёт пустой отчёт', async () => {
@@ -72,6 +49,28 @@ describe('stopSchedule', () => {
             cronJobs: ['deal-audit', 'weekly-digest'],
             intervals: ['poll-im'],
             timeouts: ['warmup'],
+        });
+    });
+});
+
+describe('stopAppSchedule', () => {
+    it('останавливает расписание приложения, очереди не трогает', async () => {
+        const { app, job, queue } = makeAppWithCronAndQueue();
+
+        await expect(stopAppSchedule(app)).resolves.toEqual({
+            cronJobs: ['sync'],
+            intervals: ['poll-im'],
+            timeouts: ['warmup'],
+        });
+        expect(job.stop).toHaveBeenCalledTimes(1);
+        expect(queue.pause).not.toHaveBeenCalled();
+    });
+
+    it('приложение без расписания — пустой отчёт, без ошибок', async () => {
+        await expect(stopAppSchedule(makeApp(new Map()))).resolves.toEqual({
+            cronJobs: [],
+            intervals: [],
+            timeouts: [],
         });
     });
 });
@@ -132,23 +131,6 @@ describe('formatStandbyReport', () => {
 });
 
 describe('applyStandbyMode', () => {
-    const makeApp = (providers: Map<unknown, unknown>): INestApplication =>
-        ({
-            get: jest.fn((token: unknown) => {
-                if (!providers.has(token)) {
-                    throw new Error('provider not found');
-                }
-                return providers.get(token);
-            }),
-        }) as unknown as INestApplication;
-
-    const makeLogger = (): LoggerService & { warn: jest.Mock } =>
-        ({
-            warn: jest.fn(),
-            log: jest.fn(),
-            error: jest.fn(),
-        }) as unknown as LoggerService & { warn: jest.Mock };
-
     it('останавливает кроны и очереди и предупреждает в лог с пометкой для Telegram', async () => {
         const job = { stop: jest.fn().mockResolvedValue(undefined) };
         const registry = makeRegistry({ cronJobs: new Map([['sync', job]]) });

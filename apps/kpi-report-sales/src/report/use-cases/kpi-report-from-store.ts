@@ -6,14 +6,17 @@ import type {
 } from '../../day-store/report-source/day-store-report.source';
 import {
     dueActionCodes,
-    storedReportCounts,
     type StoredReportFacts,
 } from '../../day-store/lib/stored-report.util';
 import type { ReportData } from '../../shared/dto/kpi.dto';
 import type { NormalizedReportPeriod } from '../../shared/lib/date-util';
 import type { BXUserDto } from '../dto/kpi-report-request.dto';
 import type { ReportColumnsPlan } from '../lib/report-columns-plan.util';
-import { buildReportRow } from '../lib/report-row.util';
+import type { KpiReportPartials } from './kpi-report-partials';
+import {
+    KpiReportStorePartials,
+    storedReportRows,
+} from './kpi-report-store-partials';
 
 /** Источник чисел из хранилища показателей по дням (DayStoreReportSource). */
 export interface KpiReportStorePort {
@@ -44,6 +47,17 @@ export interface KpiReportFromStoreInput {
      * параллельно с воротами и строками хранилища (`KpiTasksOverdueFlight`).
      */
     tasksOverdue: () => Promise<ReadonlyMap<string, number>>;
+    /**
+     * «Просрочено (задачи)» берётся из базы задач, без Битрикса (решение
+     * счёта хранилища задач): первые цифры её ждут. Нет — уходят без неё.
+     */
+    tasksOverdueFromStore: () => Promise<boolean>;
+    /**
+     * Промежуточные ответы расчёта (контракт partial): предварительные
+     * цифры — только через них, конвертом `partial`, никогда как итог.
+     * Выключены (`enabled` false) у клиента без `progressive`.
+     */
+    partials?: KpiReportPartials;
 }
 
 /**
@@ -54,7 +68,14 @@ export interface KpiReportFromStoreInput {
  * Хранилищу нельзя верить — null сразу, не дожидаясь задач: их идущее
  * чтение берёт путь Битрикса. Любой сбой пути хранилища (и чтения задач)
  * — null с причиной в журнал: отчёт считается из Битрикса, как раньше.
- * Не @Injectable.
+ *
+ * Отчёт по частям (`partials` включены, `KpiReportStorePartials`): дочитка
+ * идёт дольше ~3 с — сначала строки на момент последней удачной дочитки
+ * (1б); строки свежие, а задачи ещё из Битрикса — первые цифры без них.
+ * Итог — после дочитки (строки заново из базы) и задач; промежуточные
+ * публикуются раньше, чем вернётся итог (вызывающий пишет его поверх).
+ * Досылка итога живёт в памяти процесса — при выкладке теряется (подпись
+ * на экране остаётся, следующее открытие догонит). Не @Injectable.
  */
 export class KpiReportFromStore {
     private readonly logger = new Logger(KpiReportFromStore.name);
@@ -92,6 +113,7 @@ export class KpiReportFromStore {
         const overdueRead = input.tasksOverdue();
         // Сбой задач до конца ворот — не «необработанный»: его бросит await ниже.
         void overdueRead.catch(() => undefined);
+        const partials = new KpiReportStorePartials(input, overdueRead);
         const facts = await this.store.eventFacts({
             domain: input.domain,
             from: period.fromIso,
@@ -102,15 +124,16 @@ export class KpiReportFromStore {
                 : null,
             now: input.now,
             topUpWait: input.topUpWait,
+            ...(partials.enabled
+                ? {
+                      onProvisional: (stale: StoredReportFacts, asOf: Date) =>
+                          partials.provisional(stale, asOf),
+                  }
+                : {}),
         });
         if (!facts) return null;
+        await partials.beforeFinal(facts);
         const overdue = await overdueRead;
-        const countsOf = storedReportCounts(plan, facts);
-        return input.departament.map(user =>
-            buildReportRow(user, plan.columns, {
-                ...countsOf(user.ID),
-                tasksOverdueCount: () => overdue.get(String(user.ID)) ?? 0,
-            }),
-        );
+        return storedReportRows(input.departament, plan, facts, overdue);
     }
 }

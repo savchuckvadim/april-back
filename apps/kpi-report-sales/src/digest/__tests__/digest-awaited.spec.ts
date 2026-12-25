@@ -14,6 +14,7 @@ import { KpiDigestRequestDto } from '../dto/digest-request.dto';
 import type { KpiDigestJob } from '../dto/digest.job.dto';
 import type { DigestGenerateOptions } from '../types/digest-generate-options.type';
 import { KpiDigestQueueProcessor } from '../queue/digest.processor';
+import { notifierFor } from '../../report/__tests__/fixtures/report-waiters.fixture';
 
 const mockInit = jest.fn();
 const mockGenerate = jest.fn<
@@ -38,7 +39,7 @@ const createProcessor = () => {
     };
     const ws = { sendToClient: jest.fn() };
     return new KpiDigestQueueProcessor(
-        ws as never,
+        notifierFor(ws),
         { init: jest.fn() } as never,
         { guarded: jest.fn(() => ({})) } as never,
         { guarded: jest.fn(() => ({})) } as never,
@@ -133,7 +134,7 @@ describe('KpiDigestQueueProcessor: свежесть копии и «Пересч
             supersedes: jest.fn(() => Promise.resolve(false)),
         };
         const processor = new KpiDigestQueueProcessor(
-            { sendToClient: jest.fn() } as never,
+            notifierFor({ sendToClient: jest.fn() }),
             { init: jest.fn() } as never,
             { guarded: jest.fn(() => ({})) } as never,
             partitionCache as never,

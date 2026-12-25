@@ -3,7 +3,6 @@ import { Logger } from '@nestjs/common';
 import { Job } from 'bull';
 import { QueueNames } from 'src/modules/queue/constants/queue-names.enum';
 import { JobNames } from 'src/modules/queue/constants/job-names.enum';
-import { WsService } from '@/core/ws';
 import {
     annotateCallContext,
     runAsAwaitedCallSource,
@@ -33,13 +32,29 @@ import {
 import { DAY_STORE_GATE_WAIT } from '../../day-store/constants/day-store-gate.const';
 import { DayStoreReportSource } from '../../day-store/report-source/day-store-report.source';
 import { ReportPlansAttacher } from '../services/report-plans.attacher';
+import { ReportWaitersNotifier } from '../services/report-waiters.notifier';
+import type { ReportWaitKey } from '../services/report-waiters.store';
+import type { KpiReportPartialListener } from '../types/kpi-report-partial.type';
+import { KpiReportJobEvents } from './kpi-report-job.events';
+import { KpiReportJobTimings } from './kpi-report-job.timings';
 import { KpiTaskStoreSource } from '../../task-store/source';
+
+/** Чей результат ждут сокеты: пространство кэша, портал, ключ результата. */
+const waitKeyOf = (
+    job: Job<ReportKpiJob | CallingStatisticJob>,
+    app: string,
+): ReportWaitKey => ({
+    app,
+    domain: job.data.domain,
+    resultKey: job.data.resultKey,
+});
 
 /**
  * Воркер KPI-отчёта и статистики звонков (очередь SALES_KPI_REPORT,
  * паттерн — SalesFinanceQueueProcessor). Весь compute здесь: bitrix
  * per-job через pbx.init(domain), результат пишется в кэш use-case'ом
- * (write-through) и уходит клиенту по WS на socketId.
+ * (write-through) и уходит по WS всем сокетам, ждущим ключ результата
+ * (`ReportWaitersNotifier`: одинаковые запросы схлопнуты в одну задачу).
  *
  * Ошибка: Bull ретраит (attempts/backoff из диспетчера); на ФИНАЛЬНОЙ
  * попытке — error-конверт в кэш (короткий TTL: поллинг получает status
@@ -58,13 +73,19 @@ import { KpiTaskStoreSource } from '../../task-store/source';
  *
  * Планы по дням (флаг задачи `plansByDay`): в событие «готово» — готовые
  * планы периода (поле `plans`), в кэш результата они не пишутся.
+ *
+ * Отчёт по частям (`progressive` в задаче): промежуточные ответы пишутся
+ * конвертом `partial` (use-case, под той же защитой «Пересчитать») и уходят
+ * WS `kpi-report:partial` (тело как у done, с планами); `done` — только итог.
+ * На итоге — строка журнала «первые цифры за N мс (…), итог за M мс»
+ * (`KpiReportJobTimings`).
  */
 @Processor(QueueNames.SALES_KPI_REPORT)
 export class SalesKpiReportQueueProcessor {
     private readonly logger = new Logger(SalesKpiReportQueueProcessor.name);
 
     constructor(
-        private readonly ws: WsService,
+        private readonly waiters: ReportWaitersNotifier,
         private readonly pbx: PBXService,
         private readonly resultCache: ReportResultCacheService,
         private readonly dayStoreChecks: DayStoreCheckDispatcher,
@@ -88,10 +109,18 @@ export class SalesKpiReportQueueProcessor {
     }
 
     private async generateReport(job: Job<ReportKpiJob>): Promise<void> {
-        const { domain, filters, socketId, requestKey } = job.data;
+        const { domain, filters, socketId } = job.data;
         this.logger.log(`SALES_KPI_REPORT_GENERATE: ${domain}`);
         const recount = this.recountOf(job, KPI_REPORT_CACHE_APP);
+        const at = waitKeyOf(job, KPI_REPORT_CACHE_APP);
         try {
+            // filters уже нормализованы контроллером (dateTo — ISO
+            // включительно); повторная нормализация идемпотентна.
+            const period = normalizeReportPeriod(
+                filters.dateFrom,
+                filters.dateTo,
+            );
+            const timings = new KpiReportJobTimings(domain, period);
             await recount.start();
             const useCase = new ReportKpiUseCase();
             // Флаги вида отчёта — из задачи: контроллер прочитал настройки
@@ -105,37 +134,32 @@ export class SalesKpiReportQueueProcessor {
                 this.dayStore,
                 this.taskStore,
             );
+            const events = new KpiReportJobEvents(job.data, period, this.plans);
+            const onPartial: KpiReportPartialListener = async (
+                partial,
+                generatedAt,
+            ) => {
+                // Конверт `partial` уже записан (у обычной задачи — под
+                // защитой «Пересчитать»); промежуточный ответ устаревшей
+                // задачи никому не уходит.
+                if (await recount.supersedes()) return;
+                timings.partial(partial);
+                await this.waiters.progress(
+                    at,
+                    socketId,
+                    await events.partial(partial, generatedAt),
+                );
+            };
             const data = await useCase.generateKpiReport(filters, new Date(), {
                 forceRefresh: job.data.forceRefresh === true,
                 dayStore: job.data.dayStore === true,
                 topUpWait: DAY_STORE_GATE_WAIT.long,
+                ...(job.data.progressive === true ? { onPartial } : {}),
             });
             if (await recount.superseded()) return;
             await recount.finish();
-            // filters уже нормализованы контроллером (dateTo — ISO
-            // включительно); повторная нормализация идемпотентна.
-            const period = normalizeReportPeriod(
-                filters.dateFrom,
-                filters.dateTo,
-            );
-            const planFields =
-                job.data.plansByDay === true
-                    ? await this.plans.attach(
-                          domain,
-                          filters.departament.map(user => user.ID),
-                          period.fromIso,
-                          period.toIsoInclusive,
-                      )
-                    : {};
-            this.notify(socketId, KPI_REPORT_WS_EVENTS.REPORT_DONE, {
-                ...buildReportDonePayload(
-                    requestKey,
-                    data,
-                    period.toIsoInclusive,
-                    new Date(),
-                ),
-                ...planFields,
-            });
+            await this.waiters.finish(at, socketId, await events.done(data));
+            this.logger.log(timings.line());
             // Результат уже записан и отправлен — сверка отдельной джобой
             // (отчёт из хранилища сверять не с чем).
             if (useCase.computedFromStore()) return;
@@ -193,16 +217,19 @@ export class SalesKpiReportQueueProcessor {
             );
             if (await recount.superseded()) return;
             await recount.finish();
-            this.notify(
+            await this.waiters.finish(
+                waitKeyOf(job, CALLING_STAT_CACHE_APP),
                 socketId,
-                KPI_REPORT_WS_EVENTS.CALLING_DONE,
-                buildReportDonePayload(
-                    requestKey,
-                    data,
-                    normalizeReportPeriod(filters.dateFrom, filters.dateTo)
-                        .toIsoInclusive,
-                    new Date(),
-                ),
+                {
+                    event: KPI_REPORT_WS_EVENTS.CALLING_DONE,
+                    data: buildReportDonePayload(
+                        requestKey,
+                        data,
+                        normalizeReportPeriod(filters.dateFrom, filters.dateTo)
+                            .toIsoInclusive,
+                        new Date(),
+                    ),
+                },
             );
         } catch (error) {
             await this.handleFailure(
@@ -237,15 +264,6 @@ export class SalesKpiReportQueueProcessor {
         return new ReportRecountGuard(this.recounts, this.logger, job, app);
     }
 
-    private notify(
-        socketId: string | undefined,
-        event: string,
-        data: unknown,
-    ): void {
-        if (!socketId) return;
-        this.ws.sendToClient(socketId, { event, data });
-    }
-
     /** На финальной попытке — error-конверт в кэш + WS-событие; лог всегда. */
     private async handleFailure(
         job: Job<ReportKpiJob | CallingStatisticJob>,
@@ -273,6 +291,9 @@ export class SalesKpiReportQueueProcessor {
             message,
             KPI_RESULT_ERROR_TTL_SECONDS,
         );
-        this.notify(socketId, errorEvent, { requestKey, message });
+        await this.waiters.finish(waitKeyOf(job, cacheApp), socketId, {
+            event: errorEvent,
+            data: { requestKey, message },
+        });
     }
 }

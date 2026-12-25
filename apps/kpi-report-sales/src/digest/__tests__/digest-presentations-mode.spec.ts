@@ -20,6 +20,7 @@ import {
 import { KpiDigestQueueProcessor } from '../queue/digest.processor';
 import { DigestUseCase } from '../use-cases/digest.use-case';
 import { DIGEST_DAY, digestFilters } from './digest-use-case.fixture';
+import { notifierFor } from '../../report/__tests__/fixtures/report-waiters.fixture';
 
 /**
  * Презентации по требованию на входе: флаг запроса (по умолчанию now),
@@ -77,6 +78,7 @@ function controllerOf(
         jobs as never,
         resultCache as never,
         partitionCache as never,
+        notifierFor({ sendToClient: jest.fn() }),
     );
     const request = (extra: Partial<KpiDigestRequestDto> = {}) =>
         controller.getDigest({
@@ -327,7 +329,7 @@ describe('KpiDigestQueueProcessor: флаг презентаций — в ген
                 supersedes: jest.fn(() => Promise.resolve(false)),
             };
             const processor = new KpiDigestQueueProcessor(
-                { sendToClient: jest.fn() } as never,
+                notifierFor({ sendToClient: jest.fn() }),
                 {} as never,
                 new ReportResultCacheService(appCache as never),
                 new DigestPartitionCacheService(appCache as never),

@@ -43,9 +43,13 @@ export class KpiReportController {
         description:
             'Показатели KPI по сотрудникам за период (счётчики действий из ' +
             'списка sales_kpi портала). Режим queue: мгновенный ответ ' +
-            '{status: ready|queued|error}; готовый отчёт приходит ' +
+            '{status: ready|partial|queued|error}; готовый отчёт приходит ' +
             `WS-событием ${KPI_REPORT_WS_EVENTS.REPORT_DONE} на socketId ` +
-            'либо поллингом (повторный POST до status ready). Даты: ' +
+            '(всем сокетам, ждущим тот же отчёт) либо поллингом (повторный ' +
+            'POST до status ready). С progressive: пока итог считается — ' +
+            `промежуточный ответ (status partial, WS ${KPI_REPORT_WS_EVENTS.REPORT_PARTIAL}; ` +
+            'предварительность — dataAsOf и pending), итог — как без флага; ' +
+            'без флага промежуточный конверт отдаётся как queued. Даты: ' +
             'YYYY-MM-DD (обе границы включительно) или легаси DD.MM.YYYY ' +
             '(dateTo эксклюзивна). Без mode — легаси-синхронный расчёт, ' +
             'ответ сырым массивом ReportData[]. Период целиком в прошлых ' +
@@ -57,7 +61,8 @@ export class KpiReportController {
         type: KpiReportGetResponseDto,
         description:
             'Конверт {status, data?, requestKey, generatedAt?, closedPeriod?, ' +
-            'message?}; в легаси-режиме (без mode) — сырой массив ReportData[].',
+            'dataAsOf?, pending?, plans?, message?}; в легаси-режиме (без ' +
+            'mode) — сырой массив ReportData[].',
     })
     async getReport(
         @Body() dto: ReportGetRequestDto,
@@ -93,7 +98,8 @@ export class KpiReportController {
             '(result_total voximplant.statistic.get, строки не выгружаются). ' +
             'Режим queue: мгновенный ответ {status: ready|queued|error}; ' +
             `готовый результат — WS ${KPI_REPORT_WS_EVENTS.CALLING_DONE} ` +
-            'либо поллинг. Даты: YYYY-MM-DD (включительно) или легаси ' +
+            '(всем сокетам, ждущим тот же результат) либо поллинг. Даты: ' +
+            'YYYY-MM-DD (включительно) или легаси ' +
             'DD.MM.YYYY (dateTo эксклюзивна). Дроп команд лимитером — ' +
             'громкая ошибка расчёта, а не тихо неполные счётчики ' +
             '(инцидент 2026-07-28). Без mode — легаси-синхронный расчёт, ' +

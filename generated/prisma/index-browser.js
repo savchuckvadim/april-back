@@ -623,6 +623,7 @@ exports.Prisma.KonstructorInvoiceScalarFieldEnum = {
   dealId: 'dealId',
   variantSmartId: 'variantSmartId',
   userId: 'userId',
+  managerUserId: 'managerUserId',
   providerRqId: 'providerRqId',
   providerName: 'providerName',
   providerInn: 'providerInn',

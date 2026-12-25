@@ -1,5 +1,7 @@
 import {
     createdId,
+    IMPORT_FIELD_ENTITY,
+    IMPORT_FIELD_TARGET_ENTITY,
     ImportExistingCompany,
     ImportWriteFieldMap,
 } from '@lib/data-import';
@@ -13,8 +15,9 @@ const BASE_SELECT = ['ID', 'ASSIGNED_BY_ID', 'PHONE', 'EMAIL', 'COMMENTS'];
 
 /**
  * Чтение компаний портала, в которые дописываем (merge): текущие значения
- * полей карты — чтобы писать ТОЛЬКО в пустые, и ответственный — новые
- * контакты идут ему. Читается перед пачкой, а не на старте: за время
+ * полей карты — дописывание заполняет пустые (сумма перезаписывается), и
+ * ответственный — новые контакты идут ему. Поля контакта из карты в чтение
+ * компаний не входят. Читается перед пачкой, а не на старте: за время
  * загрузки компанию могли поправить руками. Не @Injectable.
  */
 export class ImportMergeReader {
@@ -32,7 +35,13 @@ export class ImportMergeReader {
         if (!unique.length) return result;
         const select = [
             ...BASE_SELECT,
-            ...Object.values(map.fields).map(field => field.fieldName),
+            ...Object.values(map.fields)
+                .filter(
+                    field =>
+                        IMPORT_FIELD_TARGET_ENTITY[field.target] ===
+                        IMPORT_FIELD_ENTITY.company,
+                )
+                .map(field => field.fieldName),
         ];
         const commands: ImportBatchCommand[] = [];
         for (let i = 0; i < unique.length; i += MERGE_READ_CHUNK) {

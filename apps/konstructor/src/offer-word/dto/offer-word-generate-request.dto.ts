@@ -1,12 +1,18 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+    ApiProperty,
+    ApiPropertyOptional,
+    type ApiPropertyOptions,
+} from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
     IsArray,
     IsBoolean,
     IsEnum,
+    IsInt,
     IsNumber,
     IsOptional,
     IsString,
+    Min,
     ValidateNested,
 } from 'class-validator';
 import {
@@ -68,6 +74,23 @@ export class IOfferWordGenerateRecipientDto {
     @IsOptional()
     nameCase?: string;
 }
+/**
+ * Swagger поля `managerUserId`: одно описание у запросов КП (Word и PDF) и
+ * у ручки «только счёт».
+ */
+export const MANAGER_USER_ID_PROPERTY: ApiPropertyOptions = {
+    description:
+        'Id сотрудника Битрикса, чьё имя стоит в подписи счёта (блок ' +
+        '`manager`): ответственный сделки, без сделки — тот, кто открыл ' +
+        'конструктор. Журнал счетов пишет его менеджером счёта, по нему 1С ' +
+        'сопоставляет менеджера. Целое больше нуля, строка цифр тоже ' +
+        'принимается. Без поля менеджером счёта считается тот, кто его ' +
+        'выставил, как раньше.',
+    type: Number,
+    nullable: true,
+    example: 447,
+};
+
 export class IOfferWordGenerateManagerDto {
     @ApiProperty({ description: 'Name of the manager' })
     @IsString()
@@ -244,6 +267,14 @@ export class OfferWordByTemplateGenerateDto {
     @ValidateNested()
     @Type(() => IOfferWordGenerateManagerDto)
     manager: IOfferWordGenerateManagerDto;
+
+    @ApiPropertyOptional(MANAGER_USER_ID_PROPERTY)
+    // строка цифр тоже число: у `number | null` неявного приведения нет
+    @Type(() => Number)
+    @IsOptional()
+    @IsInt()
+    @Min(1)
+    managerUserId?: number | null;
 
     @ApiProperty({ description: 'Invoice data', type: InvoiceDataDto })
     @ValidateNested()

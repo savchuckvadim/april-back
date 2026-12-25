@@ -30,6 +30,11 @@ export interface ReportKpiJob extends ReportViewOptions {
      * воркер кладёт готовые планы периода в WS-событие. Нет — выключены.
      */
     plansByDay?: boolean;
+    /**
+     * Клиент задачи показывает промежуточные ответы: задача пишет конверт
+     * `partial` и шлёт `kpi-report:partial` (нет — только итог).
+     */
+    progressive?: boolean;
 }
 
 export interface CallingStatisticJob {

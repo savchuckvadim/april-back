@@ -9,6 +9,7 @@ import {
     InvoiceStatus,
     IssuedInvoice,
 } from '../type/konstructor-invoice.type';
+import { roundMoney } from './invoice-paid-status';
 
 /**
  * Число из json строки счёта. Пишем его сами числом, но json читается как
@@ -25,7 +26,11 @@ const jsonNumber = (value: unknown): number => {
     return 0;
 };
 
-/** Строка счёта из json: читаем то, что сами записали, мусор отбрасываем. */
+/**
+ * Строка счёта из json: читаем то, что сами записали, мусор отбрасываем.
+ * Сумма — до копеек: строки до 23.12.2026 хранят её с хвостом плавающей
+ * точки (64814.399999999994), переписывать их не нужно.
+ */
 const toRow = (value: unknown): InvoiceRow | null => {
     if (typeof value !== 'object' || value === null) {
         return null;
@@ -38,7 +43,7 @@ const toRow = (value: unknown): InvoiceRow | null => {
     return {
         name,
         quantity: jsonNumber(raw.quantity),
-        sum: jsonNumber(raw.sum),
+        sum: roundMoney(jsonNumber(raw.sum)),
     };
 };
 
@@ -79,6 +84,7 @@ export const toIssuedInvoice = (row: KonstructorInvoice): IssuedInvoice => ({
     dealId: row.dealId,
     variantSmartId: row.variantSmartId,
     userId: row.userId,
+    managerUserId: row.managerUserId,
     providerRqId: bigintConvertToNumber(row.providerRqId),
     providerName: row.providerName,
     providerInn: row.providerInn,

@@ -96,7 +96,7 @@ function bestPrefixCandidate(
             const isKitOnly = kitOnlyPrefixes.includes(head);
             if (!isBrand && !isKitOnly) continue;
 
-            const kit = findKit(entry, compactText(tail.join('')));
+            const kit = findLeadingKit(entry, tail);
             const freeKit = isBrand && entry.freeKit ? tail.join(' ') : null;
             if (!kit && !freeKit) continue;
             if (!best || i > best.consumed) {
@@ -105,6 +105,23 @@ function bestPrefixCandidate(
         }
     }
     return best;
+}
+
+/**
+ * Комплект по началу хвоста: «Главбух Плюс», «Главбух, версия ПРО»,
+ * «Главбух". Вип-версия. Простая неисключительная лицензия…» — всё
+ * «Главбух». Сначала весь хвост (прежнее точное совпадение), потом всё
+ * короче — по границам слов, а не символов.
+ */
+function findLeadingKit(
+    entry: PbxConcurentDictionaryEntry,
+    tail: readonly string[],
+): string | null {
+    for (let size = tail.length; size >= 1; size--) {
+        const kit = findKit(entry, compactText(tail.slice(0, size).join('')));
+        if (kit) return kit;
+    }
+    return null;
 }
 
 function findKit(

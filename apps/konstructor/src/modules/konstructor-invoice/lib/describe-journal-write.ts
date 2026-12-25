@@ -64,6 +64,27 @@ export const describeJournalWrite = (result: JournalWriteResult): string => {
     if (outcome === JOURNAL_WRITE_OUTCOME.restored) {
         return `тот же состав, аннулированный счёт возвращён в работу: ${head} (v${invoice.version}, ${invoice.id})`;
     }
+    if (outcome === JOURNAL_WRITE_OUTCOME.taken) {
+        return (
+            `⚠ конфликт номера: № ${invoice.number} с тем же составом уже выдан по сделке ${invoice.dealId} (${invoice.id}), строка не перенесена, новый счёт в журнал не записан — разберите номер` +
+            (previous.length
+                ? `\nдругие версии номера: ${describePrevious(previous)}`
+                : '')
+        );
+    }
+    if (outcome === JOURNAL_WRITE_OUTCOME.conflict) {
+        const deals = [
+            ...new Set(
+                previous
+                    .filter(version => version.dealId !== invoice.dealId)
+                    .map(version => version.dealId),
+            ),
+        ];
+        return (
+            `⚠ конфликт номера: № ${invoice.number} уже выдан по сделке ${deals.join(', ')}, записан отдельной строкой v${invoice.version}: ${head} (${invoice.id})` +
+            `\nсчета другой сделки заменёнными не помечены, при оплате обе версии — кандидаты: ${describePrevious(previous)}`
+        );
+    }
     const [latest] = previous;
     const changes = latest ? changesBetween(latest, invoice) : [];
     const paidBefore = previous.filter(

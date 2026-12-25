@@ -3,8 +3,9 @@ import { PBX_SALES_IMPORT_FIELD_CODES } from '@lib/portal-lib/pbx-domain/field/t
 import { PBX_SALES_KONSTRUCTOR_FIELD_CODES } from '@lib/portal-lib/pbx-domain/field/type/sales/konstructor/pbx-sales-konstructor-field.type';
 
 /**
- * Куда пишутся данные компании импорта: цель карты полей. Одна колонка
- * может уходить в несколько целей («Название списка» — строкой и в список).
+ * Куда пишутся данные импорта: цель карты полей. Одна колонка может уходить
+ * в несколько целей («Название списка» — строкой и в список, «Сумма» — в
+ * компанию и в контакт). Сущность цели — {@link IMPORT_FIELD_TARGET_ENTITY}.
  */
 export const IMPORT_FIELD_TARGETS = [
     'region',
@@ -18,6 +19,10 @@ export const IMPORT_FIELD_TARGETS = [
     'competitorRaw',
     'inn',
     'innPool',
+    'contactAmount',
+    'contactCompetitors',
+    'contactCompetitorKit',
+    'contactCompetitorRaw',
 ] as const;
 export type ImportFieldTarget = (typeof IMPORT_FIELD_TARGETS)[number];
 
@@ -26,6 +31,39 @@ export const IMPORT_FIELD_TARGET = Object.freeze(
         [Target in ImportFieldTarget]: Target;
     },
 );
+
+/** Сущности, чьи поля администрируются картой полей. */
+export const IMPORT_FIELD_ENTITIES = ['company', 'contact'] as const;
+export type ImportFieldEntity = (typeof IMPORT_FIELD_ENTITIES)[number];
+export const IMPORT_FIELD_ENTITY = Object.freeze({
+    company: 'company',
+    contact: 'contact',
+} as const satisfies { [Entity in ImportFieldEntity]: Entity });
+
+/**
+ * Чьё поле у цели. Контакту — конкурент и сумма ЕГО строки файла (решение
+ * владельца 24.12.2026: строка выгрузки — лицензия и человек, который ею
+ * пользуется), компании — всё остальное и общий итог.
+ */
+export const IMPORT_FIELD_TARGET_ENTITY: Readonly<
+    Record<ImportFieldTarget, ImportFieldEntity>
+> = {
+    region: 'company',
+    segment: 'company',
+    listName: 'company',
+    listNameList: 'company',
+    amount: 'company',
+    source: 'company',
+    competitors: 'company',
+    competitorKit: 'company',
+    competitorRaw: 'company',
+    inn: 'company',
+    innPool: 'company',
+    contactAmount: 'contact',
+    contactCompetitors: 'contact',
+    contactCompetitorKit: 'contact',
+    contactCompetitorRaw: 'contact',
+};
 
 /** Как значение кладётся в поле Битрикса. */
 export const IMPORT_FIELD_KINDS = [
@@ -52,6 +90,10 @@ export const IMPORT_FIELD_TARGET_KIND: Readonly<
     competitorRaw: 'string',
     inn: 'string',
     innPool: 'stringMultiple',
+    contactAmount: 'money',
+    contactCompetitors: 'enumerationMultiple',
+    contactCompetitorKit: 'string',
+    contactCompetitorRaw: 'string',
 };
 
 /**
@@ -73,6 +115,11 @@ export const IMPORT_FIELD_TARGET_DEFAULT_CODE: Readonly<
     competitorRaw: PBX_SALES_IMPORT_FIELD_CODES.op_import_concurent_raw,
     inn: PBX_SALES_KONSTRUCTOR_FIELD_CODES.op_inn,
     innPool: PBX_SALES_KONSTRUCTOR_FIELD_CODES.op_inn_pool,
+    // Те же коды, что у компании: поле одно и то же, сущность другая.
+    contactAmount: PBX_SALES_IMPORT_FIELD_CODES.op_import_amount,
+    contactCompetitors: PBX_SALES_EVENT_FIELD_CODES.concurents_multiple,
+    contactCompetitorKit: PBX_SALES_IMPORT_FIELD_CODES.op_import_concurent_kit,
+    contactCompetitorRaw: PBX_SALES_IMPORT_FIELD_CODES.op_import_concurent_raw,
 };
 
 /** Подпись цели для предупреждений человеку. */
@@ -90,9 +137,22 @@ export const IMPORT_FIELD_TARGET_LABEL: Readonly<
     competitorRaw: 'Конкурент (исходный текст)',
     inn: 'ИНН',
     innPool: 'ИНН все связанные',
+    contactAmount: 'Сумма',
+    contactCompetitors: 'Конкуренты',
+    contactCompetitorKit: 'Комплект конкурента',
+    contactCompetitorRaw: 'Конкурент (исходный текст)',
 };
 
-/** Имя пользовательского поля компании. */
+/**
+ * Подпись цели для замечаний: у контакта — с сущностью, иначе «Сумма» не
+ * отличить от суммы компании.
+ */
+export const importTargetTitle = (target: ImportFieldTarget): string =>
+    IMPORT_FIELD_TARGET_ENTITY[target] === IMPORT_FIELD_ENTITY.contact
+        ? `Контакт: ${IMPORT_FIELD_TARGET_LABEL[target]}`
+        : IMPORT_FIELD_TARGET_LABEL[target];
+
+/** Имя пользовательского поля компании или контакта (форма одна). */
 export const UF_COMPANY_FIELD_NAME = /^UF_CRM_[A-Z0-9_]+$/;
 
 /** Переопределение портала: цель → UF-имя (настройка data_import_field_map). */
@@ -142,7 +202,7 @@ export function parseImportFieldMapSetting(raw: string | null | undefined): {
         }
         if (!UF_COMPANY_FIELD_NAME.test(name)) {
             warnings.push(
-                `Карта полей: «${key}» — «${String(value)}» не похоже на поле компании (UF_CRM_…), пропущено.`,
+                `Карта полей: «${key}» — «${String(value)}» не похоже на поле портала (UF_CRM_…), пропущено.`,
             );
             continue;
         }

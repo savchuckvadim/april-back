@@ -7,10 +7,12 @@ import { AppCacheService } from '@lib/app-cache';
  * error с причиной. error-конверт (короткий TTL) нужен поллингу — иначе
  * упавший job оставил бы клиента в вечном 'queued'. partial — НЕ итог:
  * читатель без поддержки промежуточных ответов считает его «ещё считается».
+ * Данные промежуточного — `P` (по умолчанию той же формы, что итог; у
+ * KPI-отчёта — строки и признаки предварительности).
  */
-export type ReportResultEnvelope<T> =
+export type ReportResultEnvelope<T, P = T> =
     | { status: 'ready'; data: T; generatedAt: string }
-    | { status: 'partial'; data: T; generatedAt: string }
+    | { status: 'partial'; data: P; generatedAt: string }
     | { status: 'error'; message: string; generatedAt: string };
 
 /**
@@ -28,12 +30,12 @@ export type ReportResultEnvelope<T> =
 export class ReportResultCacheService {
     constructor(private readonly appCache: AppCacheService) {}
 
-    async getEnvelope<T>(
+    async getEnvelope<T, P = T>(
         app: string,
         domain: string,
         key: string,
-    ): Promise<ReportResultEnvelope<T> | null> {
-        return this.appCache.get<ReportResultEnvelope<T>>({
+    ): Promise<ReportResultEnvelope<T, P> | null> {
+        return this.appCache.get<ReportResultEnvelope<T, P>>({
             app,
             domain,
             key,
@@ -65,7 +67,9 @@ export class ReportResultCacheService {
 
     /**
      * Промежуточный конверт: данные есть, часть разделов ещё считается.
-     * Итог (`setReady`) перезапишет его по тому же ключу.
+     * Итог (`setReady`) перезапишет его по тому же ключу. `generatedAt`
+     * задаёт вызывающий, когда то же время уходит ещё и событием WS (у
+     * KPI-отчёта): фронт узнаёт одну и ту же запись по равенству времени.
      */
     async setPartial<T>(
         app: string,
@@ -73,10 +77,11 @@ export class ReportResultCacheService {
         key: string,
         data: T,
         ttlSeconds: number,
+        generatedAt: Date = new Date(),
     ): Promise<void> {
         await this.write(
             { app, domain, key },
-            { status: 'partial', data, generatedAt: new Date().toISOString() },
+            { status: 'partial', data, generatedAt: generatedAt.toISOString() },
             ttlSeconds,
         );
     }
@@ -105,9 +110,9 @@ export class ReportResultCacheService {
         );
     }
 
-    private async write<T>(
+    private async write<T, P>(
         at: { app: string; domain: string; key: string },
-        envelope: ReportResultEnvelope<T>,
+        envelope: ReportResultEnvelope<T, P>,
         ttlSeconds: number,
     ): Promise<void> {
         await this.appCache.set({
@@ -148,8 +153,9 @@ class GuardedReportResultCache extends ReportResultCacheService {
         key: string,
         data: T,
         ttlSeconds: number,
+        generatedAt: Date = new Date(),
     ): Promise<void> {
         if (await this.superseded()) return;
-        await super.setPartial(app, domain, key, data, ttlSeconds);
+        await super.setPartial(app, domain, key, data, ttlSeconds, generatedAt);
     }
 }

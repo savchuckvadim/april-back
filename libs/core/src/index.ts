@@ -10,6 +10,8 @@ export * from './health/health.controller';
 export * from './bootstrap/bootstrap-app';
 export * from './bootstrap/app-role';
 export * from './bootstrap/standby-mode';
+export * from './bootstrap/rehearsal-mode';
+export * from './bootstrap/app-role-mode';
 export * from './health/dto/health-response.dto';
 export * from './event-silence';
 export { SuccessResponseDto, ErrorResponseDto } from './dto/app.dto';

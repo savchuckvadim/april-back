@@ -4,11 +4,19 @@ import Redis from 'ioredis';
 import { ConfigService } from '@nestjs/config';
 import { createRedisOptions } from './redis.config';
 import { registerCronClaimRedis } from '../schedule/cron-run-claim';
+import {
+    type CatalogVersionRedisSource,
+    registerCatalogVersionRedis,
+    unregisterCatalogVersionRedis,
+} from '../catalog-version/catalog-version';
 
 @Injectable()
 export class RedisService implements OnModuleDestroy {
     private readonly logger = new Logger(RedisService.name);
     private client: Redis;
+    /** Клиент для версии каталога: снимается при закрытии, чтобы повторы не стучались */
+    private readonly catalogVersionSource: CatalogVersionRedisSource = () =>
+        this.client;
 
     constructor(private readonly configService: ConfigService) {
         this.logger.log('Создание Redis клиента...');
@@ -44,6 +52,8 @@ export class RedisService implements OnModuleDestroy {
 
         // Кроны под @CronOncePerCluster берут запуск через этот клиент (DI им недоступен)
         registerCronClaimRedis(() => this.client);
+        // Prisma-расширение версии каталога поднимает её через этот клиент (DI ему недоступен)
+        registerCatalogVersionRedis(this.catalogVersionSource);
     }
 
     getClient(): Redis {
@@ -53,6 +63,8 @@ export class RedisService implements OnModuleDestroy {
 
     async onModuleDestroy() {
         this.logger.warn('Redis клиент закрывается через onModuleDestroy...');
+        // Отложенные подъёмы версии каталога после закрытия в Redis не стучатся
+        unregisterCatalogVersionRedis(this.catalogVersionSource);
         await this.client.quit();
     }
 }

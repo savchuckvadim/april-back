@@ -34,6 +34,11 @@ import {
 import { DayStoreLockService } from '../services/day-store-lock.service';
 import { DayStoreTopUpRegistry } from '../services/day-store-top-up-registry.service';
 import {
+    earlyGateAnswer,
+    type DayStoreGateResult,
+    type DayStoreGateSettled,
+} from './day-store-gate-early';
+import {
     DAY_STORE_TOP_UP_PLAN,
     topUpPlan,
     type DayStoreTopUpAttempts,
@@ -56,15 +61,23 @@ export interface DayStoreGateInput {
     now: Date;
     /** Сколько ждать дочитку: долго — только очередь отчёта, иначе коротко. */
     wait: DayStoreGateWait;
+    /**
+     * Отчёт по частям (только с `long`): дочитка идёт дольше ~3 с — ранний
+     * ответ числами последней удачной дочитки (`earlyGateAnswer`). Не задано
+     * — как раньше.
+     */
+    early?: boolean;
 }
 
-export type DayStoreGateResult =
-    | { ready: true; portalId: bigint }
-    | { ready: false; reason: string };
+export type {
+    DayStoreGateProvisional,
+    DayStoreGateResult,
+    DayStoreGateSettled,
+} from './day-store-gate-early';
 
 const LAST_FAILED_REASON = 'последняя дочитка за сегодня неудачна' as const;
 
-const notReady = (reason: string): DayStoreGateResult => ({
+const notReady = (reason: string): DayStoreGateSettled => ({
     ready: false,
     reason,
 });
@@ -122,10 +135,7 @@ export class DayStoreReadinessGate {
             kind === DAY_STORE_REPORT_KIND.events ||
             to >= today ||
             (historyDays > 0 && shiftIsoDay(from, -1) >= today);
-        if (needsTopUp) {
-            const failure = await this.topUp(input, portalId, today);
-            if (failure) return notReady(failure);
-        }
+        if (needsTopUp) return this.topUp(input, portalId, today);
         return { ready: true, portalId };
     }
 
@@ -137,28 +147,55 @@ export class DayStoreReadinessGate {
      * полный счёт месяца из Битрикса тяжелее ожидания; только очередь
      * отчёта), остальные до 20 с (закрытый день — 90 с); не успела — из Битрикса, она доходит в фоне. Неудача последней попытки меньше 5
      * минут назад без удачной за 15 минут — не верим. Замок занят долгой
-     * работой — «идёт загрузка» (в причине — кто держит).
+     * работой — «идёт загрузка» (в причине — кто держит). Отчёт по частям
+     * (`early`) ждёт дочитку не дольше ~3 с и берёт числа последней удачной
+     * (`earlyGateAnswer`, границы — там).
      */
     private async topUp(
         input: DayStoreGateInput,
         portalId: bigint,
         today: string,
-    ): Promise<string | null> {
+    ): Promise<DayStoreGateResult> {
+        const verdict = (failure: string | null): DayStoreGateSettled =>
+            failure ? notReady(failure) : { ready: true, portalId };
         const flights = this.registry.of(input.kind);
         const attempts = await this.attempts(input.kind, portalId, today);
         switch (topUpPlan(attempts, input.now)) {
             case DAY_STORE_TOP_UP_PLAN.trust:
-                return this.rereadRunning(input);
+                return verdict(await this.rereadRunning(input));
             case DAY_STORE_TOP_UP_PLAN.trustAndRefresh: {
                 const rereading = await this.rereadRunning(input);
                 if (!rereading) void flights.start(input.domain);
-                return rereading;
+                return verdict(rereading);
             }
             case DAY_STORE_TOP_UP_PLAN.failed:
-                return LAST_FAILED_REASON;
+                return notReady(LAST_FAILED_REASON);
             case DAY_STORE_TOP_UP_PLAN.wait:
                 break;
         }
+        const settled = this.settle(input, portalId, today).then(verdict);
+        if (!input.early || input.wait !== DAY_STORE_GATE_WAIT.long) {
+            return settled;
+        }
+        return earlyGateAnswer(
+            {
+                domain: input.domain,
+                kind: input.kind,
+                portalId,
+                today,
+                now: input.now,
+            },
+            settled,
+            { syncs: this.syncs, rereading: () => this.rereadRunning(input) },
+        );
+    }
+
+    /** Ждёт дочитку и решает, верить ли ей: null — верим, иначе причина. */
+    private async settle(
+        input: DayStoreGateInput,
+        portalId: bigint,
+        today: string,
+    ): Promise<string | null> {
         const waitMs = reportWaitMs(input, today);
         const result = await this.awaitTopUp(input, waitMs);
         if (result === null) return gateWaitExpiredReason(waitMs);

@@ -13,8 +13,8 @@ import { cors } from '../config/cors/cors.config';
 import { swaggerBasicAuth } from './swagger-basic-auth.middleware';
 import { interactiveCallContextMiddleware } from '../call-context/call-context.middleware';
 import { setProcessAppName } from '../call-context/process-app-name';
-import { APP_ROLE_ENV, AppRole, resolveAppRole } from './app-role';
-import { applyStandbyMode } from './standby-mode';
+import { APP_ROLE_ENV, resolveAppRole } from './app-role';
+import { applyAppRole } from './app-role-mode';
 import { createGlobalValidationPipe } from './global-validation-pipe';
 import {
     APRIL_INTERNAL_KEY_HEADER,
@@ -165,13 +165,12 @@ export async function bootstrapApp(
     }
 
     // Инициализация до listen: кроны и воркеры очередей регистрируются в
-    // хуках жизненного цикла, и режим ожидания может остановить их только
-    // после того, как они появились. Для listen повторный init — no-op.
+    // хуках жизненного цикла, и роль (резерв, репетиция) может остановить
+    // их только после того, как они появились. Для listen повторный init —
+    // no-op.
     await app.init();
     const role = resolveAppRole(process.env[APP_ROLE_ENV]);
-    if (role === AppRole.STANDBY) {
-        await applyStandbyMode(app);
-    }
+    await applyAppRole(app, role);
 
     const port = Number(process.env.PORT) || options.defaultPort;
     await app.listen(port);

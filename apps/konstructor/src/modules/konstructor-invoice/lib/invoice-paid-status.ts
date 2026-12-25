@@ -6,9 +6,11 @@ import {
 /** Допуск сравнения сумм: копейка. */
 export const MONEY_TOLERANCE = 0.01;
 
-/** Округление до копеек: суммы долей складываются без хвостов плавающей точки. */
-export const roundMoney = (value: number): number =>
-    Math.round((Number.isFinite(value) ? value : 0) * 100) / 100;
+/**
+ * Округление до копеек, половина копейки вверх: суммы долей складываются без
+ * хвостов плавающей точки. Одно правило с документами конструктора.
+ */
+export { roundMoney } from '@app/konstructor/document-generate/lib/money.util';
 
 /** Суммы равны с допуском в копейку. */
 export const sameMoney = (left: number, right: number): boolean =>

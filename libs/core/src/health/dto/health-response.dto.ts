@@ -13,7 +13,7 @@ export class HealthResponseDto {
 
     @ApiProperty({
         description:
-            'Роль процесса: «active» — рабочий прод; «standby» — тёплый резерв на зеркале, кроны и воркеры очередей остановлены.',
+            'Роль процесса: «active» — рабочий прод; «standby» — тёплый резерв, кроны и воркеры очередей остановлены; «rehearsal» — репетиция, кроны остановлены, очереди работают.',
         type: String,
         enum: [...APP_ROLE_VALUES],
         example: 'active',

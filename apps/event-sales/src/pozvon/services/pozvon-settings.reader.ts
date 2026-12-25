@@ -62,30 +62,35 @@ export class PozvonSettingsReader {
      * 0 — не задан: ответственный не меняется, и робот может не позвонить.
      */
     async botUserId(domain: string): Promise<number> {
+        const [first] = await this.botUserIds(domain);
+        if (!first) {
+            this.logger.warn(
+                `[pozvon] ${domain}: «Сотрудники-боты обзвона» не заданы — ` +
+                    'ответственный сделок не меняется, робот автодозвона может не запуститься',
+                { domain },
+            );
+        }
+        return first ?? 0;
+    }
+
+    /** Все сотрудники-боты: им не шлём «у вас забрали клиента». */
+    async botUserIds(domain: string): Promise<number[]> {
         try {
             const settings = await this.appSettings.resolve(
                 domain,
                 EnumPortalAppCode.eventSales,
             );
-            const first = String(settings.xoStartBotUserIds ?? '')
+            return String(settings.xoStartBotUserIds ?? '')
                 .split(',')
                 .map(item => Number(item.trim()))
-                .find(id => Number.isInteger(id) && id > 0);
-            if (!first) {
-                this.logger.warn(
-                    `[pozvon] ${domain}: «Сотрудники-боты обзвона» не заданы — ` +
-                        'ответственный сделок не меняется, робот автодозвона может не запуститься',
-                    { domain },
-                );
-            }
-            return first ?? 0;
+                .filter(id => Number.isInteger(id) && id > 0);
         } catch (error) {
             this.logger.warn(
                 `[pozvon] ${domain}: настройка ботов не прочитана ` +
                     `(${getErrorDetails(error).message}) — ответственный не меняется`,
                 { domain },
             );
-            return 0;
+            return [];
         }
     }
 
