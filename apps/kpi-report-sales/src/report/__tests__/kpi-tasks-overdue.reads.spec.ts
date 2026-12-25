@@ -2,6 +2,7 @@ import { REPORT_TASK_STORE_MODE } from '@lib/portal-lib/store/app-settings';
 import { ETimeZone } from '@lib/shared/lib/date';
 import {
     factRow,
+    readySync,
     taskStoreFixture,
     type TaskStoreFixtureOptions,
 } from '../../task-store/source/__tests__/task-store-source.fixture';
@@ -152,6 +153,26 @@ describe('KpiTasksOverdueReads: «Просрочено (задачи)» отчё
                 ),
             ),
         );
+    });
+
+    it('число до дочитки — тем же правилом по строкам базы, без Битрикса и дочитки; хранилища нет — null', async () => {
+        const asOf = new Date('2026-12-22T15:05:00Z');
+        const { reads, tasksOverdue, entry } = setup({
+            mode: REPORT_TASK_STORE_MODE.on,
+            sync: readySync({ deltaAt: asOf }),
+        });
+        expect(await reads.beforeRefresh()).toEqual({
+            counts: new Map([
+                ['7', 2],
+                ['8', 1],
+            ]),
+            asOf,
+        });
+        expect(entry.refresh).not.toHaveBeenCalled();
+        expect(tasksOverdue).not.toHaveBeenCalled();
+
+        const bare = setup({ withStore: false });
+        expect(await bare.reads.beforeRefresh()).toBeNull();
     });
 
     it('режим on, закрытый месяц — кэш тоже не читается и не пишется', async () => {

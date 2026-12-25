@@ -83,6 +83,12 @@ export interface KpiTaskStoreSourced<T> {
     source: KpiTaskStoreValueSource;
 }
 
+/** Число базы до дочитки на входе и момент, на который база была свежей. */
+export interface KpiTaskStoreBeforeRefresh<T> {
+    value: T;
+    asOf: Date;
+}
+
 /** Счёт одного потребителя (один на расчёт: решение о базе — одно). */
 export interface KpiTaskStoreRunPort {
     compute<T>(
@@ -94,6 +100,16 @@ export interface KpiTaskStoreRunPort {
      * то же решение, что у `compute` (одно на счёт). Не бросает.
      */
     servesFromStore(): Promise<boolean>;
+    /**
+     * Число базы как есть, НЕ дожидаясь дочитки на входе, — для первых цифр
+     * (решение владельца 25.12: показать сразу, свежее придёт следом).
+     * Итогом его отдавать нельзя — итог считает `compute`. null — показывать
+     * нечего: режим не `on`, база не готова или не прочиталась, либо она и
+     * так свежая (дочитки не будет, `compute` ответит сразу). Не бросает.
+     */
+    beforeRefresh<T>(
+        store: KpiTaskStoreCompute<T>['store'],
+    ): Promise<KpiTaskStoreBeforeRefresh<T> | null>;
 }
 
 /** Источник для потребителей: начать счёт портала. */
