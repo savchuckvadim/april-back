@@ -57,7 +57,7 @@ describe('PortalBackgroundLaneService (фоновая полоса портал�
         jest.restoreAllMocks();
     });
 
-    it('свободна: SET NX PX на 30 минут по ключу домена, работа выполняется, полоса снимается своим токеном', async () => {
+    it('свободна: SET NX PX на 2 минуты по ключу домена, работа выполняется, полоса снимается своим токеном', async () => {
         const { service, set, evalScript } = setup();
         const work = jest.fn(() => Promise.resolve('готово'));
 
@@ -69,7 +69,7 @@ describe('PortalBackgroundLaneService (фоновая полоса портал�
             KEY,
             expect.any(String),
             'PX',
-            30 * 60_000,
+            2 * 60_000,
             'NX',
         );
         const token = set.mock.calls[0][1];
@@ -129,7 +129,7 @@ describe('PortalBackgroundLaneService (фоновая полоса портал�
         expect(warn).toHaveBeenCalledWith(expect.stringContaining('не снята'));
     });
 
-    it('пока работа идёт, полоса продлевается каждые 10 минут своим токеном; после — нет', async () => {
+    it('пока работа идёт, полоса продлевается каждые 30 секунд своим токеном; после — нет', async () => {
         jest.useFakeTimers();
         const { service, set, evalScript } = setup();
         let finish: () => void = () => undefined;
@@ -138,14 +138,14 @@ describe('PortalBackgroundLaneService (фоновая полоса портал�
         });
 
         const running = service.tryRun(DOMAIN, () => work);
-        await jest.advanceTimersByTimeAsync(10 * 60_000);
+        await jest.advanceTimersByTimeAsync(30_000);
 
         expect(evalScript).toHaveBeenCalledWith(
             PORTAL_LANE_RENEW_SCRIPT,
             1,
             KEY,
             set.mock.calls[0][1],
-            String(30 * 60_000),
+            String(2 * 60_000),
         );
 
         finish();
@@ -248,10 +248,10 @@ describe('PortalBackgroundLaneService (фоновая полоса портал�
         const { service, evalScript } = setup();
         void service.tryRun(DOMAIN, () => new Promise(() => undefined));
 
-        await jest.advanceTimersByTimeAsync(50 * 60_000);
-        const renewals = evalScript.mock.calls.length;
-        expect(renewals).toBe(5);
-        await jest.advanceTimersByTimeAsync(10 * 60_000);
+        await jest.advanceTimersByTimeAsync(59 * 60_000);
+        expect(evalScript).toHaveBeenCalledTimes(118);
+        expect(warn).not.toHaveBeenCalled();
+        await jest.advanceTimersByTimeAsync(60_000);
 
         expect(warn).toHaveBeenCalledWith(
             expect.stringContaining('предельного срока'),
@@ -259,6 +259,43 @@ describe('PortalBackgroundLaneService (фоновая полоса портал�
         evalScript.mockClear();
         await jest.advanceTimersByTimeAsync(60 * 60_000);
         expect(evalScript).not.toHaveBeenCalled();
+    });
+
+    it('процесс убит посреди прохода: полоса освобождается сама не позже чем через 2 минуты', async () => {
+        jest.useFakeTimers();
+        // Redis со сроком ключа: первый процесс «умер» — его таймеры не идут.
+        let expiresAt = 0;
+        const redis = {
+            getClient: () => ({
+                set: (
+                    _key: string,
+                    _token: string,
+                    _px: string,
+                    ttlMs: number,
+                ) => {
+                    if (Date.now() < expiresAt) return Promise.resolve(null);
+                    expiresAt = Date.now() + ttlMs;
+                    return Promise.resolve('OK');
+                },
+                eval: () => Promise.resolve(1),
+                exists: () => Promise.resolve(0),
+                del: () => Promise.resolve(1),
+            }),
+        };
+        const killed = new PortalBackgroundLaneService(redis as never);
+        void killed.tryRun(DOMAIN, () => new Promise(() => undefined));
+        await jest.advanceTimersByTimeAsync(0);
+        jest.clearAllTimers();
+
+        const next = new PortalBackgroundLaneService(redis as never);
+        const work = jest.fn(() => Promise.resolve('дочитка'));
+        await jest.advanceTimersByTimeAsync(60_000);
+        expect(await next.tryRun(DOMAIN, work)).toEqual({ ran: false });
+        await jest.advanceTimersByTimeAsync(60_000);
+        expect(await next.tryRun(DOMAIN, work)).toEqual({
+            ran: true,
+            value: 'дочитка',
+        });
     });
 
     it('остановка процесса снимает живую полосу', async () => {
