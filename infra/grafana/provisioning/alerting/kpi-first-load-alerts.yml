@@ -1,0 +1,188 @@
+# Тревоги по замерам отчёта KPI: первые загрузки, ворота нашей базы, очередь.
+# Контакт и корневая политика уведомлений заданы в bitrix-alerts.yml — здесь
+# только правила (второй блок policies перетёр бы первый).
+# В Telegram уходит только название и summary, поэтому «что посмотреть» и
+# ссылка на экран — в нём.
+# События редкие: у каждого правила порог по числу событий. «cur unless offset»
+# считает и новый ряд целиком: обычный increase() теряет первое событие после
+# перезапуска приложения.
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: KPI — первые загрузки и очередь
+    folder: April
+    interval: 1m
+    rules:
+      - uid: april-kpi-first-load-slow
+        title: KPI — отчёт открывается дольше минуты
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 21600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: >-
+                histogram_quantile(0.95, sum by (le, domain) (((front_first_load_seconds_bucket{front="kpi-sales"} unless front_first_load_seconds_bucket{front="kpi-sales"} offset 6h) * 1 or increase(front_first_load_seconds_bucket{front="kpi-sales"}[6h]))))
+                and sum by (domain) (((front_first_load_seconds_count{front="kpi-sales"} unless front_first_load_seconds_count{front="kpi-sales"} offset 6h) * 1 or increase(front_first_load_seconds_count{front="kpi-sales"}[6h]))) > 2.5
+              instant: true
+              range: false
+          - refId: B
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [60]
+        noDataState: OK
+        execErrState: KeepLast
+        for: 0s
+        labels:
+          severity: warning
+        annotations:
+          summary: >-
+            {{ $labels.domain }}: отчёт KPI открывается дольше минуты (за 6 часов).
+            Посмотрите разделы 1 и 2 — на каком шаге уходит время:
+            https://log.back.april-app.ru/d/april-kpi-first-load
+          description: >-
+            За 6 часов было не меньше трёх открытий, и медленные из них (p95)
+            ждали первые цифры больше 60 секунд.
+
+      - uid: april-kpi-gate-to-bitrix
+        title: KPI — отчёты идут мимо нашей базы
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 7200
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: >-
+                (sum by (domain) (((kpi_day_store_gate_total{kind="events", decision="bitrix"} unless kpi_day_store_gate_total{kind="events", decision="bitrix"} offset 2h) * 1 or increase(kpi_day_store_gate_total{kind="events", decision="bitrix"}[2h])))
+                / sum by (domain) (((kpi_day_store_gate_total{kind="events"} unless kpi_day_store_gate_total{kind="events"} offset 2h) * 1 or increase(kpi_day_store_gate_total{kind="events"}[2h]))))
+                and sum by (domain) (((kpi_day_store_gate_total{kind="events"} unless kpi_day_store_gate_total{kind="events"} offset 2h) * 1 or increase(kpi_day_store_gate_total{kind="events"}[2h]))) > 3.5
+              instant: true
+              range: false
+          - refId: B
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0.5]
+        noDataState: OK
+        execErrState: KeepLast
+        for: 0s
+        labels:
+          severity: warning
+        annotations:
+          summary: >-
+            {{ $labels.domain }}: больше половины отчётов по событиям за 2 часа посчитаны из Битрикса, а не из нашей базы.
+            Посмотрите в разделе 5 «Почему пошли в Битрикс»:
+            https://log.back.april-app.ru/d/april-kpi-first-load
+          description: >-
+            Отчётов за 2 часа было не меньше четырёх. Из Битрикса отчёт считается
+            заметно дольше и тратит лимит запросов портала.
+
+      - uid: april-kpi-queue-wait
+        title: KPI — отчёты долго ждут своей очереди
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: >-
+                histogram_quantile(0.95, sum by (le, queue) (((queue_job_wait_seconds_bucket{queue="sales-kpi-report"} unless queue_job_wait_seconds_bucket{queue="sales-kpi-report"} offset 10m) * 1 or increase(queue_job_wait_seconds_bucket{queue="sales-kpi-report"}[10m]))))
+                and sum by (queue) (((queue_job_wait_seconds_count{queue="sales-kpi-report"} unless queue_job_wait_seconds_count{queue="sales-kpi-report"} offset 10m) * 1 or increase(queue_job_wait_seconds_count{queue="sales-kpi-report"}[10m]))) > 2.5
+              instant: true
+              range: false
+          - refId: B
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [30]
+        noDataState: OK
+        execErrState: KeepLast
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: >-
+            Отчёты и дайджесты KPI больше 30 секунд ждут начала расчёта уже 10 минут.
+            Посмотрите в разделе 7, чем занята очередь:
+            https://log.back.april-app.ru/d/april-kpi-first-load
+          description: >-
+            Все воркеры заняты долгими расчётами или не работают. Считается по
+            очереди отчётов (sales-kpi-report): фоновые очереди базы и таблиц
+            людей не задерживают.
+
+      - uid: april-kpi-queue-stalled
+        title: KPI — зависшие задачи очереди
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 900
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: >-
+                sum by (queue) (((queue_jobs_stalled_total{} unless queue_jobs_stalled_total{} offset 15m) * 1 or increase(queue_jobs_stalled_total{}[15m])))
+              instant: true
+              range: false
+          - refId: B
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+        noDataState: OK
+        execErrState: KeepLast
+        for: 0s
+        labels:
+          severity: warning
+        annotations:
+          summary: >-
+            В очереди «{{ $labels.queue }}» за 15 минут брошены задачи.
+            Проверьте, не перезапускался ли kpi-report-sales (выкладка, падение), раздел 7:
+            https://log.back.april-app.ru/d/april-kpi-first-load
+          description: >-
+            Воркер перестал отвечать по задаче: перезапуск приложения или зависание.
+            Во время выкладки это ожидаемо.
