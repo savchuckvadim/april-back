@@ -13,10 +13,15 @@ import {
     DAY_STORE_SYNC_OUTCOME,
     type DayStoreDayResult,
 } from '../lib/day-store-sync.types';
+import {
+    DAY_STORE_TOP_UP_TRIGGER,
+    type DayStoreTopUpTrigger,
+} from '../metrics';
 
-/** Запуск дочитки портала (замок — как у пути отчёта). */
+/** Запуск дочитки портала (замок — как у пути отчёта); кто — для метрики. */
 export type DayStoreTopUpLaunch = (
     domain: string,
+    trigger: DayStoreTopUpTrigger,
 ) => Promise<DayStoreDayResult>;
 
 /** Идущая дочитка: итог и контекст вызова всей её работы. */
@@ -42,6 +47,9 @@ interface DayStoreTopUpFlight {
  * контекст — один объект на всю её работу. Запуск без ожидания (`start`)
  * пометки не ставит.
  *
+ * Кто просит (`trigger`; не задан — отчёт) — только для метрики дочитки:
+ * считается запустивший, присоединившийся её не меняет.
+ *
  * Не @Injectable: полёты живут в `DayStoreTopUpRegistry` (общем для ворот
  * отчёта, расписания, открытия приложения и Google-таблицы); состояние —
  * только промисы по ключу, без Битрикса.
@@ -61,8 +69,11 @@ export class DayStoreTopUpFlights {
     }
 
     /** Запустить (или взять идущую) дочитку, не дожидаясь её. */
-    start(domain: string): Promise<DayStoreDayResult> {
-        return this.flight(domain).result;
+    start(
+        domain: string,
+        trigger: DayStoreTopUpTrigger = DAY_STORE_TOP_UP_TRIGGER.report,
+    ): Promise<DayStoreDayResult> {
+        return this.flight(domain, trigger).result;
     }
 
     /** Дочитка (своя или идущая) с ожиданием не дольше `waitMs`; не успела — null. */
@@ -70,7 +81,7 @@ export class DayStoreTopUpFlights {
         domain: string,
         waitMs: number,
     ): Promise<DayStoreDayResult | null> {
-        const flight = this.flight(domain);
+        const flight = this.flight(domain, DAY_STORE_TOP_UP_TRIGGER.report);
         if (isAwaitedByPerson()) flight.context.awaitedByPerson = true;
         let timer: ReturnType<typeof setTimeout> | undefined;
         const timeout = new Promise<null>(resolve => {
@@ -83,14 +94,19 @@ export class DayStoreTopUpFlights {
         }
     }
 
-    private flight(domain: string): DayStoreTopUpFlight {
+    private flight(
+        domain: string,
+        trigger: DayStoreTopUpTrigger,
+    ): DayStoreTopUpFlight {
         const running = this.flights.get(domain);
         if (running) return running;
         const context: CallContext = {
             callClass: CALL_CLASS.background,
             source: DAY_STORE_TOP_UP_CALL_SOURCE,
         };
-        const result = runWithCallContext(context, () => this.launch(domain))
+        const result = runWithCallContext(context, () =>
+            this.launch(domain, trigger),
+        )
             .catch((error: unknown): DayStoreDayResult => {
                 const message =
                     error instanceof Error ? error.message : String(error);

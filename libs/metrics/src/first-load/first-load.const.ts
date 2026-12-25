@@ -104,9 +104,9 @@ export const FIRST_LOAD_BUCKETS = [2, 5, 10, 20, 30, 60, 120];
 
 /**
  * Сочетаний «портал × экран» в гистограмме первых цифр на одно приложение:
- * 15 порталов со всеми семью вкладками отчёта. Не влезло — портал `other`.
+ * 13 порталов со всеми семью вкладками отчёта. Не влезло — портал `other`.
  */
-export const FIRST_LOAD_COMBINATIONS_MAX = 110;
+export const FIRST_LOAD_COMBINATIONS_MAX = 95;
 
 /** Замеров в минуту с одного портала: утром приложение открывают все разом. */
 export const FIRST_LOAD_PORTAL_PER_MINUTE = 120;

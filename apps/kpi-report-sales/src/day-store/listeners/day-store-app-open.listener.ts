@@ -7,6 +7,7 @@ import {
 import { REPORT_DAY_STORE_MODE } from '@lib/portal-lib/store/app-settings';
 import { DAY_STORE_LOG_TAG } from '../constants/day-store.const';
 import { DAY_STORE_TOP_UP_KIND } from '../lib/day-store-top-up-trust.util';
+import { DAY_STORE_TOP_UP_TRIGGER } from '../metrics';
 import { DayStoreModeReader } from '../services/day-store-mode.reader';
 import { DayStoreTopUpRegistry } from '../services/day-store-top-up-registry.service';
 
@@ -41,7 +42,7 @@ export class DayStoreAppOpenListener {
             }
             void this.registry
                 .of(DAY_STORE_TOP_UP_KIND.events)
-                .start(event.domain);
+                .start(event.domain, DAY_STORE_TOP_UP_TRIGGER.entry);
         } catch (error) {
             this.logger.warn(
                 `${DAY_STORE_LOG_TAG} ${event.domain}: дочитка при открытии не запущена — ${(error as Error).message}`,

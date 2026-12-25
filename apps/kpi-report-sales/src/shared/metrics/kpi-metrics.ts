@@ -3,10 +3,7 @@ import {
     type JobOutcome,
 } from '@lib/metrics/jobs/job-metrics.const';
 import { BoundedLabel } from '@lib/metrics/labels/bounded-label';
-import {
-    capPortalCombination,
-    PortalLabel,
-} from '@lib/metrics/labels/portal-label';
+import { capPortalCombination } from '@lib/metrics/labels/portal-label';
 import {
     getOrCreateCounter,
     getOrCreateHistogram,
@@ -24,6 +21,7 @@ import {
     type KpiReportPhase,
     type KpiSource,
 } from './kpi-metrics.const';
+import { kpiPortals } from './kpi-portals';
 
 /**
  * Метрики отчёта и дайджеста: что видел человек (время, первые цифры,
@@ -66,7 +64,6 @@ const digestBitrixReads = getOrCreateCounter({
     labelNames: ['kind'],
 });
 
-const portals = new PortalLabel();
 const combinations = new BoundedLabel(KPI_JOB_COMBINATIONS_MAX);
 
 /** Расчёт закончен: число по исходу; время — только у показанного человеку. */
@@ -80,8 +77,8 @@ export const observeKpiJob = (
         // Упавшая или брошенная работа портал не подтверждает: места не занимает.
         const portal =
             outcome === JOB_OUTCOME.ok
-                ? portals.admit(domain)
-                : portals.peek(domain);
+                ? kpiPortals.admit(domain)
+                : kpiPortals.peek(domain);
         jobsTotal.inc({ job, outcome, domain: portal });
         if (!done || job === KPI_JOB.digestAuto) return;
         const { source, seconds } = done;
@@ -103,7 +100,7 @@ export const observeKpiFirstNumbers = (
 ): void =>
     quietly(() =>
         firstNumbersSeconds.observe(
-            { job, domain: portals.admit(domain) },
+            { job, domain: kpiPortals.admit(domain) },
             seconds,
         ),
     );

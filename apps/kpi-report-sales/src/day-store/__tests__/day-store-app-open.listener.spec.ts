@@ -25,7 +25,7 @@ describe('DayStoreAppOpenListener (дочитка при открытии при
         const { listener, start, registry } = setup('on');
         await listener.onStructureRequested({ domain: DOMAIN });
         expect(registry.of).toHaveBeenCalledWith('events');
-        expect(start).toHaveBeenCalledWith(DOMAIN);
+        expect(start).toHaveBeenCalledWith(DOMAIN, 'entry');
     });
 
     it.each(['off', 'shadow'])(

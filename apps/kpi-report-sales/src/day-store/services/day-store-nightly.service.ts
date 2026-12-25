@@ -23,6 +23,7 @@ import {
     DAY_STORE_SYNC_OUTCOME,
     type DayStoreDayResult,
 } from '../lib/day-store-sync.types';
+import { DAY_STORE_TOP_UP_TRIGGER, timedTopUp } from '../metrics';
 import { DayStoreSelfCheckService } from './day-store-self-check.service';
 import { DayStoreSyncService } from './day-store-sync.service';
 import { DayStoreTopUpService } from './day-store-top-up.service';
@@ -119,7 +120,11 @@ export class DayStoreNightlyService {
             }
         };
         await step('дочитка', async () => {
-            const topUp = await this.topUps.topUp(domain);
+            const topUp = await timedTopUp(
+                domain,
+                DAY_STORE_TOP_UP_TRIGGER.nightly,
+                () => this.topUps.topUp(domain),
+            );
             result.topUp = topUp;
             result.failures.push(
                 ...failuresOf([topUp]).map(line => `дочитка ${line}`),

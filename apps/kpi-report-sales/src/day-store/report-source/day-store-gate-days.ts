@@ -5,7 +5,11 @@
  * неготовность не отправляет в Битрикс весь отчёт (25.12, Воронеж: из-за 28
  * непройденных дней июня отчёт с сентября считался 168 с).
  */
-import { shiftIsoDay, type KpiDaySyncRepository } from '@lib/kpi-day-store';
+import {
+    KPI_DAY_SYNC_STATUS,
+    shiftIsoDay,
+    type KpiDaySyncRepository,
+} from '@lib/kpi-day-store';
 import { unreadyDays } from '../lib/day-store-readiness.util';
 import {
     DAY_STORE_TOP_UP_SOURCES,
@@ -27,6 +31,8 @@ export interface DayStoreGateUnreadyDays {
     period: readonly string[];
     /** Прошедшие дни до начала периода; историю не просили — пусто. */
     history: readonly string[];
+    /** Среди неготовых дней периода есть упавшая загрузка (для метрики). */
+    periodFailed: boolean;
 }
 
 /** Неготовые прошедшие дни периода и истории — одним чтением состояний. */
@@ -39,10 +45,13 @@ export async function gateUnreadyDays(
     const { domain, kind, from, to } = input;
     const checkFrom = shiftIsoDay(from, -input.historyDays);
     const closedTo = to < today ? to : shiftIsoDay(today, -1);
-    if (checkFrom > closedTo) return { period: [], history: [] };
+    if (checkFrom > closedTo) {
+        return { period: [], history: [], periodFailed: false };
+    }
+    const states = await syncs.listRange(portalId, checkFrom, closedTo, kind);
     const unready = unreadyDays(
         domain,
-        await syncs.listRange(portalId, checkFrom, closedTo, kind),
+        states,
         checkFrom,
         closedTo,
         DAY_STORE_TOP_UP_SOURCES[kind].graceMs,
@@ -50,5 +59,9 @@ export async function gateUnreadyDays(
     return {
         period: unready.filter(day => day >= from),
         history: unready.filter(day => day < from),
+        periodFailed: states.some(
+            state =>
+                state.day >= from && state.status === KPI_DAY_SYNC_STATUS.error,
+        ),
     };
 }

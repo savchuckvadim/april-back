@@ -5,6 +5,7 @@ import {
     DAY_STORE_TOP_UP_KIND,
     type DayStoreTopUpKind,
 } from '../lib/day-store-top-up-trust.util';
+import { timedTopUp } from '../metrics';
 import { DayStoreTopUpService } from './day-store-top-up.service';
 
 /**
@@ -28,7 +29,10 @@ export class DayStoreTopUpRegistry {
         this.flights = {
             [DAY_STORE_TOP_UP_KIND.events]: new DayStoreTopUpFlights(
                 'дочитка',
-                domain => eventsTopUp.topUp(domain, options),
+                (domain, trigger) =>
+                    timedTopUp(domain, trigger, () =>
+                        eventsTopUp.topUp(domain, options),
+                    ),
                 this.logger,
             ),
             [DAY_STORE_TOP_UP_KIND.calls]: new DayStoreTopUpFlights(

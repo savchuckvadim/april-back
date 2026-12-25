@@ -17,6 +17,7 @@ import {
     DAY_STORE_TOP_UP_KIND,
     readTopUpAttempts,
 } from '../lib/day-store-top-up-trust.util';
+import { DAY_STORE_TOP_UP_TRIGGER } from '../metrics';
 import { DayStoreModeReader } from './day-store-mode.reader';
 import { DayStoreTopUpRegistry } from './day-store-top-up-registry.service';
 
@@ -84,7 +85,10 @@ export class DayStoreScheduledTopUpService {
     private async topUpInLane(domain: string): Promise<boolean> {
         const result = await this.lane.tryRun(
             domain,
-            () => this.registry.of(DAY_STORE_TOP_UP_KIND.events).start(domain),
+            () =>
+                this.registry
+                    .of(DAY_STORE_TOP_UP_KIND.events)
+                    .start(domain, DAY_STORE_TOP_UP_TRIGGER.schedule),
             { queueIfBusy: true },
         );
         if (!result.ran) {

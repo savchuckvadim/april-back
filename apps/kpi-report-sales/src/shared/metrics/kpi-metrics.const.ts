@@ -74,7 +74,7 @@ export const KPI_SECONDS_BUCKETS = [2, 5, 10, 20, 30, 60, 180];
 export const KPI_PHASE_BUCKETS = [0.3, 1, 3, 10, 20, 60, 120, 300];
 
 /**
- * Сочетаний «портал × работа × источник» в гистограмме времени: 20 порталов
+ * Сочетаний «портал × работа × источник» в гистограмме времени: 15 порталов
  * по шесть разных. Не влезло — портал `other`.
  */
-export const KPI_JOB_COMBINATIONS_MAX = 120;
+export const KPI_JOB_COMBINATIONS_MAX = 90;

@@ -29,6 +29,7 @@ import {
     DAY_STORE_SYNC_OUTCOME,
     type DayStoreDayResult,
 } from '../lib/day-store-sync.types';
+import { DAY_STORE_TOP_UP_TRIGGER, timedTopUp } from '../metrics';
 import { DayStoreCallsSyncService } from '../calls/services/day-store-calls-sync.service';
 import { DayStoreCheckService } from '../services/day-store-check.service';
 import { DayStoreNightlyService } from '../services/day-store-nightly.service';
@@ -121,7 +122,9 @@ export class DayStoreQueueProcessor {
      */
     async runCheck(data: DayStoreCheckJob): Promise<void> {
         try {
-            await this.topUps.topUp(data.domain);
+            await timedTopUp(data.domain, DAY_STORE_TOP_UP_TRIGGER.check, () =>
+                this.topUps.topUp(data.domain),
+            );
         } catch (error) {
             this.logger.warn(
                 `${DAY_STORE_LOG_TAG} ${data.domain}: дочитка перед сверкой упала — ${(error as Error).message}`,

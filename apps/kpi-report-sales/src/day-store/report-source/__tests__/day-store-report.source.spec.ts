@@ -79,6 +79,7 @@ describe('DayStoreReportSource', () => {
             now: NOW,
             // Без явного выбора очереди ждём коротко (HTTP).
             wait: 'short',
+            onReason: expect.any(Function) as unknown,
         });
         const query = {
             portalId: 1n,
