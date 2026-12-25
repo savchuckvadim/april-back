@@ -189,7 +189,11 @@ const VIEW_AS_OPEN_HANDLERS = [
     'DealMovementVitrinaController.getDeals',
     'DealMovementVitrinaController.getOverview',
     'KpiDigestTasksController.tasks',
+    'PlanDaysController.calendar',
+    'PlanDaysController.period',
+    'PlanNormsController.list',
     'PlansController.getConfig',
+    'PlansController.getTargets',
     'PortalViewController.getView',
 ];
 
