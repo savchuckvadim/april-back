@@ -202,7 +202,9 @@ groups:
           - refId: A
             relativeTimeRange: {from: 600, to: 0}
             datasourceUid: prometheus
-            model: {refId: A, expr: probe_success, instant: true, range: false}
+            # Три неудачи подряд (проверка раз в 5 с). Одна ничего не значит: на входе в сеть сервера
+            # мониторинга отдельные ответы задерживаются на секунды (25.12.2026, README «Сервер мониторинга»)
+            model: {refId: A, expr: 'max_over_time(probe_success[17s])', instant: true, range: false}
           - refId: B
             relativeTimeRange: {from: 0, to: 0}
             datasourceUid: __expr__

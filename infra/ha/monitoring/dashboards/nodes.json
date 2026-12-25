@@ -517,7 +517,7 @@
       "gridPos": {
         "x": 0,
         "y": 22,
-        "w": 12,
+        "w": 24,
         "h": 8
       },
       "fieldConfig": {
@@ -563,71 +563,6 @@
     },
     {
       "id": 10,
-      "type": "timeseries",
-      "title": "Сеть: принято и отдано",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "x": 12,
-        "y": 22,
-        "w": 12,
-        "h": 8
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "Bps",
-          "min": 0,
-          "custom": {
-            "lineWidth": 2,
-            "fillOpacity": 0,
-            "spanNulls": false
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "right",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "sum by (node) (rate(node_network_receive_bytes_total{job=\"node\",node!=\"monitor\",device!~\"lo|veth.*|br-.*|docker.*|wg.*\"}[$__rate_interval]))",
-          "legendFormat": "{{node}} принято",
-          "instant": false,
-          "range": true
-        },
-        {
-          "refId": "B",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "sum by (node) (rate(node_network_transmit_bytes_total{job=\"node\",node!=\"monitor\",device!~\"lo|veth.*|br-.*|docker.*|wg.*\"}[$__rate_interval]))",
-          "legendFormat": "{{node}} отдано",
-          "instant": false,
-          "range": true
-        }
-      ]
-    },
-    {
-      "id": 11,
       "type": "row",
       "title": "Контейнеры узла $node",
       "collapsed": false,
@@ -640,7 +575,7 @@
       "panels": []
     },
     {
-      "id": 12,
+      "id": 11,
       "type": "timeseries",
       "title": "Память контейнеров",
       "datasource": {
@@ -694,7 +629,7 @@
       ]
     },
     {
-      "id": 13,
+      "id": 12,
       "type": "timeseries",
       "title": "Процессор контейнеров, ядер",
       "datasource": {
