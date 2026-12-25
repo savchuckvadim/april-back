@@ -101,8 +101,8 @@ export const CABINET_ACCOUNT_SUB_PREFIX = 'user:';
 
 /**
  * Имена строк `personal_access_tokens` кабинета. Свои, а не легаси
- * (`refresh_token`/`password_reset` из apps/cabinet): таблица
- * общая, смешивать токены двух систем нельзя.
+ * (`refresh_token`/`password_reset`): таблица общая, смешивать токены
+ * двух систем нельзя.
  */
 export const CABINET_TOKEN_NAMES = {
     refresh: 'cabinet_refresh',

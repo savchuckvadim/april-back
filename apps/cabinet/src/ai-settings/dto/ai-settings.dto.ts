@@ -1,20 +1,8 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { IsNotEmpty, IsString, Matches } from 'class-validator';
 
-/** Запрос по домену портала клиента. */
-export class AiSettingsDomainQueryDto {
-    @ApiProperty({
-        description: 'Домен портала клиента (из списка своих порталов).',
-        example: 'april-garant.bitrix24.ru',
-        type: String,
-    })
-    @IsString()
-    @IsNotEmpty()
-    domain: string;
-}
-
-/** Запрос списка документов клиента по разделу. */
-export class AiSettingsListQueryDto extends AiSettingsDomainQueryDto {
+/** Запрос списка документов портала по разделу. */
+export class AiSettingsListQueryDto {
     @ApiProperty({
         description: 'Раздел базы знаний (kind).',
         example: 'call-classify',
@@ -25,7 +13,7 @@ export class AiSettingsListQueryDto extends AiSettingsDomainQueryDto {
     kind: string;
 }
 
-/** Запрос одного документа клиента. */
+/** Запрос одного документа портала. */
 export class AiSettingsDocumentQueryDto extends AiSettingsListQueryDto {
     @ApiProperty({
         description: 'Имя файла документа.',
@@ -39,15 +27,6 @@ export class AiSettingsDocumentQueryDto extends AiSettingsListQueryDto {
 
 /** Сохранение текстового документа клиента (upsert). */
 export class AiSettingsUpsertDto {
-    @ApiProperty({
-        description: 'Домен портала клиента.',
-        example: 'april-garant.bitrix24.ru',
-        type: String,
-    })
-    @IsString()
-    @IsNotEmpty()
-    domain: string;
-
     @ApiProperty({
         description: 'Раздел базы знаний (kind).',
         example: 'call-classify',
@@ -79,9 +58,13 @@ export class AiSettingsUpsertDto {
     content: string;
 }
 
-/** Портал клиента (для выбора домена в интерфейсе). */
+/** Портал, материалами которого управляет владелец (выбор в интерфейсе). */
 export class AiSettingsPortalDto {
-    @ApiProperty({ description: 'ID портала.', example: 5, type: Number })
+    @ApiProperty({
+        description: 'ID портала — подставляется в адрес остальных ручек.',
+        example: 5,
+        type: Number,
+    })
     id: number;
 
     @ApiProperty({
@@ -137,7 +120,7 @@ export class AiSettingsDocumentContentDto extends AiSettingsDocumentDto {
     text: string;
 }
 
-/** Тип звонка из резолвленного реестра домена (клиентский вид). */
+/** Тип звонка из итогового реестра портала (клиентский вид). */
 export class AiSettingsCallTypeDto {
     @ApiProperty({
         description: 'Код типа звонка (слаг).',
@@ -169,7 +152,7 @@ export class AiSettingsCallTypeDto {
     knowledgeKind: string;
 }
 
-/** Итоговый реестр типов звонков домена. */
+/** Итоговый реестр типов звонков портала. */
 export class AiSettingsCallTypesResponseDto {
     @ApiProperty({
         description:

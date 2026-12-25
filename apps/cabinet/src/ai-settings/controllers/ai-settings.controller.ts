@@ -6,56 +6,66 @@ import {
     HttpCode,
     Post,
     Query,
-    Req,
-    UseGuards,
 } from '@nestjs/common';
 import {
-    ApiBearerAuth,
     ApiBody,
     ApiOkResponse,
     ApiOperation,
+    ApiParam,
     ApiTags,
 } from '@nestjs/swagger';
 import { KnowledgeKindInfo, KnowledgeKindInfoDto } from '@lib/ai-rag';
-import { AuthGuard } from '../../auth/guard/jwt-auth.guard';
-import { AuthRequest } from '../../auth/interfaces/auth-request.interface';
+import { CabinetAccess, CabinetCtx, type CabinetContext } from '@lib/cabinet';
 import { AiSettingsService } from '../services/ai-settings.service';
 import {
     AiSettingsCallTypesResponseDto,
     AiSettingsDocumentContentDto,
     AiSettingsDocumentDto,
     AiSettingsDocumentQueryDto,
-    AiSettingsDomainQueryDto,
     AiSettingsListQueryDto,
     AiSettingsMutationResponseDto,
     AiSettingsPortalDto,
     AiSettingsUpsertDto,
 } from '../dto/ai-settings.dto';
 
+const PORTAL_PARAM = {
+    name: 'portalId',
+    description: 'ID портала.',
+    example: 12,
+};
+
 /**
- * Кабинет клиента: управление СВОИМИ AI-материалами (клиентский слой
- * базы знаний по доменам порталов клиента). Общие материалы April —
- * только чтение. Авторизация — JWT приложения (client_id из токена),
- * доменная изоляция в сервисе (чужой домен = 403).
+ * Кабинет клиента: владелец портала управляет СВОИМИ AI-материалами
+ * (клиентский слой базы знаний портала). Общие материалы April — только
+ * чтение. Доступ — гард кабинета: владелец портала `:portalId` или
+ * администратор April; портал — из контекста кабинета.
  */
-@ApiTags('AI Settings Client')
-@ApiBearerAuth()
-@UseGuards(AuthGuard)
+@ApiTags('Кабинет клиента: материалы AI')
 @Controller('ai-settings')
 export class AiSettingsController {
     constructor(private readonly aiSettings: AiSettingsService) {}
 
+    // Портала в адресе нет — нет и уровня владельца: список сам оставляет
+    // только порталы, где пришедший владелец.
     @Get('portals')
+    @CabinetAccess('member')
     @ApiOperation({
         summary: 'Мои порталы',
-        description: 'Порталы аккаунта — выбор домена для настроек.',
+        description:
+            'Порталы, где учётка — действующий владелец: материалы каких порталов можно открыть. Администратор April открывает портал сразу по номеру, список у него пуст.',
     })
-    @ApiOkResponse({ type: [AiSettingsPortalDto] })
-    async portals(@Req() req: AuthRequest): Promise<AiSettingsPortalDto[]> {
-        return this.aiSettings.getPortals(req.user.client_id);
+    @ApiOkResponse({
+        type: [AiSettingsPortalDto],
+        description: 'Порталы владельца.',
+    })
+    async portals(
+        @CabinetCtx() ctx: CabinetContext,
+    ): Promise<AiSettingsPortalDto[]> {
+        return this.aiSettings.getPortals(ctx);
     }
 
-    @Get('kinds')
+    @Get('portals/:portalId/kinds')
+    @CabinetAccess('owner')
     @ApiOperation({
         summary: 'Разделы материалов',
         description:
@@ -63,107 +73,115 @@ export class AiSettingsController {
             'можно настроить (инструкция классификатора, материалы по типам ' +
             'звонков, реестр типов и т.д.).',
     })
-    @ApiOkResponse({ type: [KnowledgeKindInfoDto] })
+    @ApiParam(PORTAL_PARAM)
+    @ApiOkResponse({
+        type: [KnowledgeKindInfoDto],
+        description: 'Разделы, которые владелец может править.',
+    })
     kinds(): readonly KnowledgeKindInfo[] {
         return this.aiSettings.kinds();
     }
 
-    @Get('documents')
+    @Get('portals/:portalId/documents')
+    @CabinetAccess('owner')
     @ApiOperation({
         summary: 'Документы раздела',
         description:
-            'Клиентские документы домена (editable=true) + общие материалы ' +
+            'Клиентские документы портала (editable=true) + общие материалы ' +
             'April (только чтение) — полная картина того, что попадёт в анализ.',
     })
-    @ApiOkResponse({ type: [AiSettingsDocumentDto] })
+    @ApiParam(PORTAL_PARAM)
+    @ApiOkResponse({
+        type: [AiSettingsDocumentDto],
+        description: 'Документы портала и общие материалы раздела.',
+    })
     async documents(
-        @Req() req: AuthRequest,
+        @CabinetCtx() ctx: CabinetContext,
         @Query() query: AiSettingsListQueryDto,
     ): Promise<AiSettingsDocumentDto[]> {
-        return this.aiSettings.listDocuments(
-            req.user.client_id,
-            query.domain,
-            query.kind,
-        );
+        return this.aiSettings.listDocuments(ctx, query.kind);
     }
 
-    @Get('document')
+    @Get('portals/:portalId/document')
+    @CabinetAccess('owner')
     @ApiOperation({
         summary: 'Текст документа',
         description: 'Извлечённый текст документа (клиентского или общего).',
     })
-    @ApiOkResponse({ type: AiSettingsDocumentContentDto })
+    @ApiParam(PORTAL_PARAM)
+    @ApiOkResponse({
+        type: AiSettingsDocumentContentDto,
+        description: 'Документ с текстом.',
+    })
     async document(
-        @Req() req: AuthRequest,
+        @CabinetCtx() ctx: CabinetContext,
         @Query() query: AiSettingsDocumentQueryDto,
     ): Promise<AiSettingsDocumentContentDto> {
-        return this.aiSettings.readDocument(
-            req.user.client_id,
-            query.domain,
-            query.kind,
-            query.fileName,
-        );
+        return this.aiSettings.readDocument(ctx, query.kind, query.fileName);
     }
 
-    @Post('document')
+    @Post('portals/:portalId/document')
     @HttpCode(200)
+    @CabinetAccess('owner')
     @ApiOperation({
         summary: 'Сохранить документ',
         description:
             'Сохраняет/перезаписывает КЛИЕНТСКИЙ документ (текстом). ' +
-            'Клиентский слой перекрывает общие материалы для вашего домена.',
+            'Клиентский слой перекрывает общие материалы для этого портала.',
     })
-    @ApiBody({ type: AiSettingsUpsertDto })
-    @ApiOkResponse({ type: AiSettingsMutationResponseDto })
+    @ApiParam(PORTAL_PARAM)
+    @ApiBody({
+        type: AiSettingsUpsertDto,
+        description: 'Раздел, имя файла и текст документа.',
+    })
+    @ApiOkResponse({
+        type: AiSettingsMutationResponseDto,
+        description: 'Документ сохранён.',
+    })
     async upsert(
-        @Req() req: AuthRequest,
+        @CabinetCtx() ctx: CabinetContext,
         @Body() dto: AiSettingsUpsertDto,
     ): Promise<AiSettingsMutationResponseDto> {
-        await this.aiSettings.upsertDocument(
-            req.user.client_id,
-            dto.domain,
-            dto.kind,
-            dto.fileName,
-            dto.content,
-        );
+        await this.aiSettings.upsertDocument(ctx, dto);
         return { success: true, fileName: dto.fileName };
     }
 
-    @Delete('document')
+    @Delete('portals/:portalId/document')
+    @CabinetAccess('owner')
     @ApiOperation({
         summary: 'Удалить документ',
-        description: 'Удаляет СТРОГО клиентский документ вашего домена.',
+        description: 'Удаляет СТРОГО клиентский документ этого портала.',
     })
-    @ApiOkResponse({ type: AiSettingsMutationResponseDto })
+    @ApiParam(PORTAL_PARAM)
+    @ApiOkResponse({
+        type: AiSettingsMutationResponseDto,
+        description: 'Документ удалён.',
+    })
     async remove(
-        @Req() req: AuthRequest,
+        @CabinetCtx() ctx: CabinetContext,
         @Query() query: AiSettingsDocumentQueryDto,
     ): Promise<AiSettingsMutationResponseDto> {
-        await this.aiSettings.deleteDocument(
-            req.user.client_id,
-            query.domain,
-            query.kind,
-            query.fileName,
-        );
+        await this.aiSettings.deleteDocument(ctx, query.kind, query.fileName);
         return { success: true, fileName: query.fileName };
     }
 
-    @Get('call-types')
+    @Get('portals/:portalId/call-types')
+    @CabinetAccess('owner')
     @ApiOperation({
-        summary: 'Типы звонков домена',
+        summary: 'Типы звонков портала',
         description:
             'Итоговый реестр типов звонков (встроенные + общие + ваши ' +
             'клиентские из документа call-type-registry).',
     })
-    @ApiOkResponse({ type: AiSettingsCallTypesResponseDto })
+    @ApiParam(PORTAL_PARAM)
+    @ApiOkResponse({
+        type: AiSettingsCallTypesResponseDto,
+        description: 'Типы звонков и источник реестра.',
+    })
     async callTypes(
-        @Req() req: AuthRequest,
-        @Query() query: AiSettingsDomainQueryDto,
+        @CabinetCtx() ctx: CabinetContext,
     ): Promise<AiSettingsCallTypesResponseDto> {
-        const registry = await this.aiSettings.getCallTypes(
-            req.user.client_id,
-            query.domain,
-        );
+        const registry = await this.aiSettings.getCallTypes(ctx);
         // Клиенту — плоский вид без числовых приоров (управление ими — в админке).
         return {
             source: registry.source,

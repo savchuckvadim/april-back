@@ -1,5 +1,10 @@
 import { ForbiddenException, Injectable, Logger } from '@nestjs/common';
-import { PortalStoreService } from '@lib/portal-lib/store/portal-store.service';
+import { UserInputException } from '@lib/core/filters/user-input.exception';
+import {
+    cabinetActorLabel,
+    CabinetPortalService,
+    type CabinetContext,
+} from '@lib/cabinet';
 import {
     KnowledgeContentService,
     KnowledgeStorageService,
@@ -11,38 +16,36 @@ import {
     AiSettingsDocumentContentDto,
     AiSettingsDocumentDto,
     AiSettingsPortalDto,
+    AiSettingsUpsertDto,
 } from '../dto/ai-settings.dto';
 
 /**
- * Клиентское управление СВОИМИ AI-материалами (кабинет в приложении
- * Bitrix): документы клиентского слоя базы знаний по доменам порталов
- * клиента. Общие материалы April видны только на чтение — редактирует
- * их админка.
+ * Клиентское управление СВОИМИ AI-материалами (кабинет клиента): документы
+ * клиентского слоя базы знаний по домену портала. Общие материалы April
+ * видны только на чтение — редактирует их админка.
  *
- * Изоляция: каждый метод проверяет, что домен принадлежит порталам
- * авторизованного клиента (client_id из JWT) — чужой домен = 403.
- * После правок сбрасываются связанные in-memory кэши (реестр типов).
+ * Изоляция: портал берётся только из контекста кабинета — его проверил гард
+ * (`@CabinetAccess('owner')` на ручках с `:portalId`), домен в запросе не
+ * передаётся. После правок сбрасываются связанные in-memory кэши (реестр
+ * типов).
  */
 @Injectable()
 export class AiSettingsService {
     private readonly logger = new Logger(AiSettingsService.name);
 
     constructor(
-        private readonly portalStore: PortalStoreService,
+        private readonly portals: CabinetPortalService,
         private readonly knowledgeStorage: KnowledgeStorageService,
         private readonly knowledgeContent: KnowledgeContentService,
         private readonly callTypeRegistry: CallTypeRegistryService,
     ) {}
 
-    /** Порталы клиента (для выбора домена в UI). */
-    async getPortals(clientId: number): Promise<AiSettingsPortalDto[]> {
-        const portals = await this.portalStore.getPortalsByClientId(clientId);
-        return (portals ?? [])
-            .filter(portal => portal.domain)
-            .map(portal => ({
-                id: Number(portal.id),
-                domain: portal.domain as string,
-            }));
+    /** Порталы, где пришедший — действующий владелец (для выбора в UI). */
+    async getPortals(ctx: CabinetContext): Promise<AiSettingsPortalDto[]> {
+        const portals = await this.portals.myPortals(ctx);
+        return portals.flatMap(({ portalId, domain, role }) =>
+            role === 'owner' && domain ? [{ id: portalId, domain }] : [],
+        );
     }
 
     /**
@@ -65,16 +68,15 @@ export class AiSettingsService {
     }
 
     /**
-     * Документы раздела для домена клиента: клиентские (editable) +
-     * общие материалы April (только чтение) — клиент видит полную
-     * картину того, что реально попадёт в анализ.
+     * Документы раздела для портала: клиентские (editable) + общие материалы
+     * April (только чтение) — клиент видит полную картину того, что реально
+     * попадёт в анализ.
      */
     async listDocuments(
-        clientId: number,
-        domain: string,
+        ctx: CabinetContext,
         kind: string,
     ): Promise<AiSettingsDocumentDto[]> {
-        await this.assertClientDomain(clientId, domain);
+        const domain = domainOf(ctx);
         // Оба слоя явно: клиентская база замещающая, а показать надо всё.
         const shared = await this.knowledgeStorage.listDocuments(
             undefined,
@@ -101,12 +103,11 @@ export class AiSettingsService {
 
     /** Текст документа (клиентского или общего — общий только читается). */
     async readDocument(
-        clientId: number,
-        domain: string,
+        ctx: CabinetContext,
         kind: string,
         fileName: string,
     ): Promise<AiSettingsDocumentContentDto> {
-        await this.assertClientDomain(clientId, domain);
+        const domain = domainOf(ctx);
         // Сначала ищем в клиентской базе, затем в общей.
         const clientDoc = await this.knowledgeStorage.findDocument(
             domain,
@@ -130,13 +131,10 @@ export class AiSettingsService {
 
     /** Сохранение клиентского документа (upsert текста). */
     async upsertDocument(
-        clientId: number,
-        domain: string,
-        kind: string,
-        fileName: string,
-        content: string,
+        ctx: CabinetContext,
+        { kind, fileName, content }: AiSettingsUpsertDto,
     ): Promise<void> {
-        await this.assertClientDomain(clientId, domain);
+        const domain = domainOf(ctx);
         this.assertKindEditable(kind);
         await this.knowledgeStorage.saveTextDocument(
             kind,
@@ -145,46 +143,24 @@ export class AiSettingsService {
             domain,
         );
         this.invalidateCaches(domain, kind);
-        this.logger.log(
-            `Клиент ${clientId} сохранил ${domain}/${kind}/${fileName}`,
-        );
+        this.logChange(ctx, `сохранил ${domain}/${kind}/${fileName}`);
     }
 
     /** Удаление СТРОГО клиентского документа (общие клиент не трогает). */
     async deleteDocument(
-        clientId: number,
-        domain: string,
+        ctx: CabinetContext,
         kind: string,
         fileName: string,
     ): Promise<void> {
-        await this.assertClientDomain(clientId, domain);
+        const domain = domainOf(ctx);
         await this.knowledgeStorage.deleteDocument(domain, kind, fileName);
         this.invalidateCaches(domain, kind);
-        this.logger.log(
-            `Клиент ${clientId} удалил ${domain}/${kind}/${fileName}`,
-        );
+        this.logChange(ctx, `удалил ${domain}/${kind}/${fileName}`);
     }
 
-    /** Итоговый реестр типов звонков домена (встроенные+общие+клиентские). */
-    async getCallTypes(
-        clientId: number,
-        domain: string,
-    ): Promise<CallTypeRegistry> {
-        await this.assertClientDomain(clientId, domain);
-        return this.callTypeRegistry.resolve(domain);
-    }
-
-    /** Домен обязан принадлежать порталам клиента; иначе 403. */
-    private async assertClientDomain(
-        clientId: number,
-        domain: string,
-    ): Promise<void> {
-        const portals = await this.getPortals(clientId);
-        if (!portals.some(portal => portal.domain === domain)) {
-            throw new ForbiddenException(
-                'Домен не принадлежит порталам вашего аккаунта',
-            );
-        }
+    /** Итоговый реестр типов звонков портала (встроенные+общие+клиентские). */
+    async getCallTypes(ctx: CabinetContext): Promise<CallTypeRegistry> {
+        return this.callTypeRegistry.resolve(domainOf(ctx));
     }
 
     /** Правка материалов инвалидирует связанные in-memory кэши. */
@@ -193,4 +169,22 @@ export class AiSettingsService {
             this.callTypeRegistry.invalidate(domain);
         }
     }
+
+    private logChange(ctx: CabinetContext, action: string): void {
+        this.logger.log(
+            `Материалы AI: ${cabinetActorLabel(ctx.subject)} ${action}`,
+        );
+    }
+}
+
+/** Домен портала из контекста: по нему лежат материалы клиента. */
+function domainOf(ctx: CabinetContext): string {
+    if (!ctx.portal) {
+        throw new ForbiddenException('Портал не определён');
+    }
+    if (!ctx.portal.domain) {
+        // Текст доходит до владельца как есть: обычный 400 фильтр обезличивает.
+        throw new UserInputException('У портала не указан домен Битрикс24');
+    }
+    return ctx.portal.domain;
 }

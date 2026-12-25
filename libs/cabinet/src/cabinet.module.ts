@@ -41,8 +41,9 @@ import { CabinetAppStatusService } from './admin/cabinet-app-status.service';
  * Кабинет клиента-портала — сервисы БЕЗ контроллеров (решение владельца
  * 07.11.2026): учётки и доступы к порталам, вход с сайта, пароли по
  * ссылкам, привязка Telegram. Роуты — в отдельных модулях-обёртках
- * (правило ai/rules/app-api-surface.md): {@link CabinetApiModule} — pbx,
- * {@link CabinetAdminModule} — admin, {@link CabinetTelegramWebhookModule} — bot.
+ * (правило ai/rules/app-api-surface.md): {@link CabinetApiModule} — cabinet
+ * (до переключения адреса и pbx), {@link CabinetAdminModule} — admin,
+ * {@link CabinetTelegramWebhookModule} — bot.
  *
  * Требует от приложения: глобальный ConfigModule; почтовый транспорт —
  * необязателен (без него письма «не уходят», ссылки отдаются админу).

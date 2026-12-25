@@ -4,19 +4,19 @@ import { LoggerModule } from '@lib/logger';
 import { MetricsModule } from '@lib/metrics';
 import { PrismaModule } from '@/core/prisma/prisma.module';
 import { GlobalExceptionFilter, HealthModule } from '@/core';
-import { BitrixAppClientModule } from './app/bitrix-app-client.module';
+import { CabinetApiModule, CabinetMailTransportModule } from '@lib/cabinet';
+import { VendorSettingsModule } from '@lib/portal-lib/store/vendor-settings/vendor-settings.module';
+import { TelegramSenderModule } from '@lib/telegram';
 import { AiSettingsModule } from './ai-settings/ai-settings.module';
 
 /**
- * Корневой модуль приложения cabinet (до 25.12.2026 — bitrix-app-client).
+ * Корневой модуль приложения cabinet — кабинет клиента (@lib/cabinet): вход с
+ * сайта, порталы и участники, доступ из фрейма Битрикс24, привязка Telegram,
+ * подключение портала и его ключи. До переключения адреса те же ручки
+ * `/api/cabinet/*` отдаёт и apps/pbx.
  *
- * Место кабинета клиента. Содержимое пока прежнее; замена на @lib/cabinet —
- * следующий шаг, вместе с ним появится имя api.cabinet.april-app.ru.
- *
- * Legacy-мир установки Bitrix24-приложения: install/reinstall токенов,
- * секреты и настройки приложений, аккаунты (Client → User → Portal →
- * bitrix_apps → bitrix_tokens), JWT-авторизация с подтверждением почты
- * (@lib/mail). Новый мир marketplace живёт отдельно в apps/pbx.
+ * Чужих ручек здесь нет: полный список адресов закреплён в
+ * __tests__/app-api-surface.spec.ts.
  */
 @Module({
     imports: [
@@ -28,8 +28,15 @@ import { AiSettingsModule } from './ai-settings/ai-settings.module';
         MetricsModule.forRoot({ appName: 'cabinet' }),
         PrismaModule,
         HealthModule,
-        BitrixAppClientModule,
-        // Кабинет клиента: управление своими AI-материалами (/ai-settings/*)
+        // Тревоги логгера в Telegram — только отправитель, без ручки /telegram
+        TelegramSenderModule,
+        // Настройки вендора из админки (клиентский Telegram-бот, прокси за
+        // рубеж) — глобальный читатель для библиотек приложения
+        VendorSettingsModule,
+        // Письма кабинета; без MAIL_HOST не уходят, приложение работает
+        CabinetMailTransportModule.forApp(),
+        CabinetApiModule,
+        // Материалы AI клиента по его порталам (/ai-settings/*)
         AiSettingsModule,
     ],
     providers: [GlobalExceptionFilter],

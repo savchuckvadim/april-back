@@ -1,5 +1,6 @@
 import { HttpModule } from '@nestjs/axios';
 import { Module } from '@nestjs/common';
+import { BitrixServiceFactoryModule } from '@lib/bitrix/bitrix-service-factory.module';
 import { MarketplaceCoreModule } from '@lib/marketplace-core';
 import { CabinetModule } from './cabinet.module';
 import { PortalEmployeesModule } from '@lib/bx-department/portal-employees.module';
@@ -49,15 +50,17 @@ import { ClientTelegramWebhookGuard } from './telegram/webhook/client-telegram-w
 import { ClientTelegramWebhookRegistrar } from './telegram/webhook/client-telegram-webhook.registrar';
 
 /**
- * Ручки кабинета для клиента (сайт и фрейм) — подключается в apps/pbx.
+ * Ручки кабинета для клиента (сайт и фрейм) — подключается в apps/cabinet, а
+ * до переключения адреса и в apps/pbx. Импорты — только сервисные модули, без
+ * чужих ручек (правило ai/rules/app-api-surface.md):
  * MarketplaceCoreModule — «Подключение Битрикс24» (ключи локального
- * приложения и их проверка).
+ * приложения и их проверка), BitrixServiceFactoryModule — проверка вебхука.
  */
 @Module({
     imports: [
         CabinetModule,
         MarketplaceCoreModule,
-        PBXModule,
+        BitrixServiceFactoryModule,
         PortalStoreModule,
     ],
     controllers: [
