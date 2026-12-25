@@ -50,11 +50,15 @@ services:
     command: ["--config", "/router/mysqlrouter.conf"]
     volumes:
       - router-state:/router
+      - ./router/health.sh:/usr/local/bin/router-health.sh:ro
     networks: [april]
+    # Здоров = порт записи открыт. Закрыт дольше минуты подряд — Router перезапускает сам себя:
+    # после обрыва связи с главным он может не открыть порт никогда (router/health.sh).
+    # timeout 15 с — проверка, решив перезапустить, ждёт завершения mysqlrouter до 10 с.
     healthcheck:
-      test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/6446'"]
+      test: ["CMD", "bash", "/usr/local/bin/router-health.sh"]
       interval: 10s
-      timeout: 3s
+      timeout: 15s
       retries: 3
 
   redis:
