@@ -1,7 +1,10 @@
 import { InfoblockEntity, InfoblockService } from '@lib/garant/infoblock';
 import { Injectable } from '@nestjs/common';
 import { ComplectDto } from '../dto';
-import { getRegionInfoblockData } from './utils/region-infoblock.util';
+import {
+    getRegionInfoblockData,
+    REGION_LEGISLATION_NAME,
+} from './utils/region-infoblock.util';
 import { getRegionsWithDescriptionData } from './utils/region-with-description-render-data.util';
 import { INFOBLOCK_GROUP_TYPE } from '../dto/complect/complect.type';
 
@@ -33,6 +36,22 @@ export interface IInfblockGroupsSeparatedRenderData {
     FreeBlocks: IInfblockRenderData[];
     LegalTech: IInfblockRenderData[];
 }
+
+/**
+ * Блок каталога с общим названием «Региональное законодательство»: в поле
+ * infoblock (одно название для шаблонов, которые печатают блок одной
+ * строкой) у него идёт краткое описание.
+ *
+ * Региональные блоки наполнения до этой проверки не доходят: корень reg,
+ * блоки isRegion и блок «все регионы» вырезаны из групп до обхода
+ * (totalPreparedGroupsWithoutRegions), и код reg из каталога не
+ * запрашивается. Их строку целиком собирает getRegionsWithDescriptionData.
+ * Проверка срабатывает только для блока каталога с таким же названием под
+ * другим кодом.
+ */
+const isRegionLegislationInfoblock = (
+    infoblock: InfoblockEntity | undefined,
+): boolean => infoblock?.name === REGION_LEGISLATION_NAME;
 
 @Injectable()
 export class InfoblocksRenderDataService {
@@ -187,13 +206,9 @@ export class InfoblocksRenderDataService {
                     infoblock => infoblock.code === value.code,
                 );
                 const resultInfoblock = {
-                    infoblock:
-                        infoblock?.name === 'Региональное законодательство'
-                            ? infoblock?.shortDescription || ''
-                            : infoblock?.name ||
-                              value.title ||
-                              value.name ||
-                              '',
+                    infoblock: isRegionLegislationInfoblock(infoblock)
+                        ? infoblock?.shortDescription || ''
+                        : infoblock?.name || value.title || value.name || '',
                     name: infoblock?.name || value.title || value.name || '',
                     smallDescription:
                         infoblock?.shortDescription || value.description || '',
@@ -259,10 +274,9 @@ export class InfoblocksRenderDataService {
                 );
                 infoblocksData.push({
                     name: infoblock?.name || '',
-                    infoblock:
-                        infoblock?.name === 'Региональное законодательство'
-                            ? infoblock?.shortDescription || ''
-                            : infoblock?.name || '',
+                    infoblock: isRegionLegislationInfoblock(infoblock)
+                        ? infoblock?.shortDescription || ''
+                        : infoblock?.name || '',
                     smallDescription: infoblock?.shortDescription || '',
                     mediumDescription: infoblock?.descriptionForSale || '',
                     bigDescription: infoblock?.description || '',
