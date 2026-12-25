@@ -20,7 +20,11 @@ export { CabinetAccess, CabinetCtx } from './access/cabinet-access.decorator';
 export type { CabinetContext } from './domain/cabinet-context';
 export {
     CABINET_ROLES,
+    CABINET_ASSIGNABLE_ROLES,
+    CABINET_ROLE_LABELS,
     CABINET_ACCESS_LEVELS,
+    isCabinetMemberRole,
     type CabinetRole,
+    type CabinetAssignableRole,
     type CabinetAccessLevel,
 } from './domain/cabinet.constants';

@@ -62,6 +62,7 @@ describe('CabinetPasswordService (ссылки и пароль)', () => {
         sendPasswordLink = jest.fn().mockResolvedValue(false);
         mailer = {
             sendPasswordLink,
+            sendEmailConfirm: jest.fn().mockResolvedValue(false),
             sendTest: jest.fn().mockResolvedValue({ ok: true, error: null }),
         };
         const config = {

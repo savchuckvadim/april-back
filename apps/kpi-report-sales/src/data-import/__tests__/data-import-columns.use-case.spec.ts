@@ -150,7 +150,14 @@ describe('сотрудники портала для выбора ответст
         const items = [
             { id: 1, name: 'Петрова Анна', position: null, departments: [] },
         ];
-        const service = { list: jest.fn().mockResolvedValue(items) };
+        // Общий сервис знает и email — в ответ приложения он не попадает.
+        const service = {
+            list: jest
+                .fn()
+                .mockResolvedValue(
+                    items.map(item => ({ ...item, email: 'anna@company.ru' })),
+                ),
+        };
         const useCase = new DataImportEmployeesUseCase(
             service as unknown as PortalEmployeesService,
         );

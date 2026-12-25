@@ -20,6 +20,7 @@ const users = [
         ID: '447',
         NAME: 'Вадим',
         LAST_NAME: 'Савчук',
+        EMAIL: ' vadim@company.ru ',
         WORK_POSITION: 'Руководитель',
         UF_DEPARTMENT: [7, 9],
         USER_TYPE: 'employee',
@@ -38,15 +39,23 @@ describe('toPortalEmployees — сотрудники портала для вы�
                 name: 'Абрамова Анна',
                 position: null,
                 departments: ['Отдел продаж'],
+                email: null,
             },
             {
                 id: 447,
                 name: 'Савчук Вадим',
                 position: 'Руководитель',
                 departments: ['Отдел продаж', 'Сервис'],
+                email: 'vadim@company.ru',
             },
             // Без имени — подпись по id; неизвестный отдел пропущен.
-            { id: 55, name: 'Сотрудник 55', position: null, departments: [] },
+            {
+                id: 55,
+                name: 'Сотрудник 55',
+                position: null,
+                departments: [],
+                email: null,
+            },
         ]);
     });
 });
@@ -85,6 +94,12 @@ describe('PortalEmployeesService', () => {
         const list = await service.listByPortalId(3);
         expect(pbx.init).toHaveBeenCalledWith(DOMAIN);
         expect(call).toHaveBeenCalledWith('department.get', {});
+        expect(call).toHaveBeenCalledWith(
+            'user.get',
+            expect.objectContaining({
+                SELECT: expect.arrayContaining(['EMAIL']) as unknown,
+            }),
+        );
         expect(list.map(item => item.id)).toEqual([12, 447, 55]);
         expect(redis.set).toHaveBeenCalledWith(
             portalEmployeesCacheKey(DOMAIN),
@@ -96,7 +111,13 @@ describe('PortalEmployeesService', () => {
 
     it('кэш отвечает — Битрикс не трогается; refresh — мимо кэша', async () => {
         const cached = [
-            { id: 1, name: 'Из кэша', position: null, departments: [] },
+            {
+                id: 1,
+                name: 'Из кэша',
+                position: null,
+                departments: [],
+                email: null,
+            },
         ];
         const { service, pbx } = makeService(JSON.stringify(cached));
         expect(await service.list(DOMAIN)).toEqual(cached);

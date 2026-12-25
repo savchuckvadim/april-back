@@ -131,6 +131,16 @@ describe('CabinetTelegramLinkService (привязка Telegram кодом)', ()
         await expect(service.consumeCode(code, chat)).resolves.toBeNull();
     });
 
+    it('короткий код: ключ прежний, та же строка другой длины — не он', async () => {
+        const { code } = await service.issueCode(FRAME_CTX);
+        expect([...redis.store.keys()]).toEqual([`cabinet:tg:code:${code}`]);
+        const chat = { chatId: BigInt(1), username: null, displayName: null };
+        await expect(
+            service.consumeCode(`${code}${code}${code}`, chat),
+        ).resolves.toBeNull();
+        await expect(service.consumeCode(code, chat)).resolves.not.toBeNull();
+    });
+
     it('мусорный и неизвестный код — null без обращения к БД', async () => {
         const chat = { chatId: BigInt(1), username: null, displayName: null };
         await expect(

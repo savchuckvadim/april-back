@@ -29,7 +29,7 @@ export interface CabinetOrganizationPortal {
 export interface CabinetOrganizationPersonPortal {
     portalId: number;
     domain: string | null;
-    /** owner | member. */
+    /** Роль из CABINET_ROLES (заявки сюда не попадают). */
     role: string;
 }
 

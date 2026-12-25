@@ -72,6 +72,21 @@ export class CabinetUserRepository {
     }
 
     /**
+     * Почта подтверждена. Условие на сам адрес: сменили его между проверкой
+     * ссылки и записью — новый адрес подтверждённым не станет.
+     *
+     * @returns false — учётки с такой почтой уже нет
+     */
+    async confirmEmail(userId: bigint, email: string): Promise<boolean> {
+        const now = new Date();
+        const { count } = await this.prisma.user.updateMany({
+            where: { id: userId, email },
+            data: { email_verified_at: now, updated_at: now },
+        });
+        return count > 0;
+    }
+
+    /**
      * Новый пароль. Ссылка пришла на почту и открыта — значит почта
      * подтверждена: `email_verified_at` ставится здесь же.
      */

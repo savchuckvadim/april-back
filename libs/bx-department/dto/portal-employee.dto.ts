@@ -34,4 +34,12 @@ export class PortalEmployeeDto implements PortalEmployee {
         example: ['Отдел продаж'],
     })
     departments: string[];
+
+    @ApiProperty({
+        description: 'Рабочий email из профиля Битрикса; null — не заполнен.',
+        type: String,
+        nullable: true,
+        example: 'petrova@company.ru',
+    })
+    email: string | null;
 }

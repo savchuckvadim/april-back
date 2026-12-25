@@ -95,6 +95,21 @@ describe('чек-лист кабинета', () => {
         }
     });
 
+    it('вкладка «Сотрудники» описана: завести, роль, рассылки, Telegram, письмо', () => {
+        const people = CABINET_GUIDE_SECTIONS.find(
+            section => section.key === 'people',
+        );
+        for (const word of [
+            'Завести из Битрикса',
+            'Роль',
+            'рассылки',
+            'Telegram',
+            'подтвердить почту',
+        ]) {
+            expect(people?.markdown).toContain(word);
+        }
+    });
+
     it('старых названий разделов админки в текстах нет', () => {
         const texts = [
             ...CABINET_GUIDE_SECTIONS.map(section => section.markdown),
@@ -195,6 +210,10 @@ describe('CabinetGuideService', () => {
             members: 3,
             pending: 3,
             telegramBindings: 5,
+        });
+        // Участники — все роли, кроме заявок: новая роль не выпадает из счёта.
+        expect(count).toHaveBeenCalledWith({
+            where: { revokedAt: null, role: { not: 'pending' } },
         });
         const statuses = Object.fromEntries(
             guide.checklist.map(item => [item.key, item.status]),

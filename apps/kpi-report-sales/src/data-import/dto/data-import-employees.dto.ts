@@ -2,7 +2,7 @@ import { ApiProperty } from '@nestjs/swagger';
 import type { PortalEmployee } from '@lib/bx-department/lib/portal-employees.util';
 
 /** Сотрудник портала — кандидат в ответственные за новые компании. */
-export class DataImportEmployeeDto implements PortalEmployee {
+export class DataImportEmployeeDto implements Omit<PortalEmployee, 'email'> {
     @ApiProperty({
         description:
             'Bitrix-id сотрудника — его передают в responsibleIds при запуске записи.',

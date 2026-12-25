@@ -50,7 +50,7 @@ describe('внутренняя документация категорий на�
      * отправила бы сотрудника искать несуществующую настройку.
      */
     const SETTING_ONLY_PREFIX =
-        /^(lead_intake_|lead_work_|lead_client_|xo_rescue_|tmc_approval_rescue_|init_deal_rescue_|invoice_pay_link_|reject_revive_|deal_audit_|deal_movement_|duplicate_report_|period_digest_|with_|checklist_|ai_analytics_|bitrix_|visibility_|report_view_|report_plans_|report_day_store_|report_sheet_|report_task_store_|digest_|call_view_|support_monitor_|call_transcription_|data_import_)[a-z0-9_]*[a-z0-9]$/;
+        /^(lead_intake_|lead_work_|lead_client_|xo_rescue_|tmc_approval_rescue_|init_deal_rescue_|invoice_pay_link_|reject_revive_|deal_audit_|deal_movement_|duplicate_report_|period_digest_|with_|checklist_|ai_analytics_|bitrix_|visibility_|report_view_|report_plans_|report_day_store_|report_sheet_|report_task_store_|digest_|call_view_|support_monitor_|call_transcription_|data_import_|people_part_)[a-z0-9_]*[a-z0-9]$/;
 
     it.each(Object.entries(APP_SETTING_GROUP_DOCS))(
         '%s: упомянутые коды настроек существуют, клиентских оборотов нет',
@@ -99,6 +99,34 @@ describe('категории настроек приложений', () => {
             expect(other).toEqual([]);
         },
     );
+
+    it('принадлежность сотрудников — своя группа со ссылкой на вкладку «Сотрудники»', () => {
+        const schema = PORTAL_APP_SETTINGS_SCHEMA[EnumPortalAppCode.portal];
+        for (const descriptor of [
+            schema.peoplePartOpUserIds,
+            schema.peoplePartOsUserIds,
+            schema.peoplePartTmcUserIds,
+        ]) {
+            expect(
+                resolveAppSettingGroup(
+                    EnumPortalAppCode.portal,
+                    descriptor.code,
+                ),
+            ).toBe('people_parts');
+            expect(descriptor.pick).toBe('bitrix-users');
+            expect(descriptor.default).toBe('');
+            expect(APP_SETTING_GROUP_DOCS.people_parts).toContain(
+                descriptor.code,
+            );
+        }
+        const group = PORTAL_APP_SETTING_GROUPS.people_parts;
+        expect(group.title).toBe('Сотрудники: принадлежность');
+        expect(group.links.map(item => item.href)).toEqual([
+            '/portal/{portalId}/people',
+        ]);
+        // Текст группы — для людей: без кодов настроек.
+        expect(group.description).not.toMatch(/[a-z]+_[a-z_]+/);
+    });
 
     it('дайджест kpi-sales — своя группа, а не «Прочее»', () => {
         expect(

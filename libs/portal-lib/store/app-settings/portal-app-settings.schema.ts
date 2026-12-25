@@ -23,6 +23,7 @@ import {
     DEAL_MOVEMENT_DEFAULT_DIGEST_WEEKDAY,
     DEAL_MOVEMENT_DIGEST_MODE_OPTIONS,
 } from './lib/deal-movement-digest-modes.const';
+import { PEOPLE_PART_SETTING_CODES } from './lib/people-part-settings.const';
 import {
     dealMovementStatusQuoted,
     dealMovementStatusWord,
@@ -331,6 +332,41 @@ export const PORTAL_APP_SETTINGS_SCHEMA = {
             default: '',
             isList: true,
             options: APP_PARTS,
+        }),
+        // Принадлежность сотрудников (этап 4 подключения, 25.12.2026): кто
+        // из них ОП, ОС и ТМЦ. Ведётся галочками на вкладке «Сотрудники».
+        peoplePartOpUserIds: setting({
+            code: PEOPLE_PART_SETTING_CODES.op,
+            name: 'Сотрудники: отдел продаж (ОП)',
+            description:
+                'Кто на портале работает в отделе продаж: ID сотрудников ' +
+                'Битрикс24 через запятую, «1, 42». Удобнее отмечать галочками ' +
+                'на вкладке портала «Сотрудники». Пусто — никто не отмечен.',
+            type: 'string',
+            default: '',
+            pick: 'bitrix-users',
+        }),
+        peoplePartOsUserIds: setting({
+            code: PEOPLE_PART_SETTING_CODES.os,
+            name: 'Сотрудники: отдел сервиса (ОС)',
+            description:
+                'Кто на портале работает в отделе сервиса: ID сотрудников ' +
+                'Битрикс24 через запятую, «1, 42». Удобнее отмечать галочками ' +
+                'на вкладке портала «Сотрудники». Пусто — никто не отмечен.',
+            type: 'string',
+            default: '',
+            pick: 'bitrix-users',
+        }),
+        peoplePartTmcUserIds: setting({
+            code: PEOPLE_PART_SETTING_CODES.tmc,
+            name: 'Сотрудники: телемаркетинг (ТМЦ)',
+            description:
+                'Кто на портале работает в телемаркетинге: ID сотрудников ' +
+                'Битрикс24 через запятую, «1, 42». Удобнее отмечать галочками ' +
+                'на вкладке портала «Сотрудники». Пусто — никто не отмечен.',
+            type: 'string',
+            default: '',
+            pick: 'bitrix-users',
         }),
         appWidgets: setting({
             code: 'app_widgets',

@@ -26,12 +26,9 @@ import {
     PasswordHasher,
 } from '../infrastructure/password-hasher';
 import { maskEmail } from '../members/cabinet-member.view';
+import type { IssuedLink } from './issued-link';
 
-export interface IssuedPasswordLink {
-    url: string;
-    expiresAt: Date;
-    emailSent: boolean;
-}
+export type IssuedPasswordLink = IssuedLink;
 
 export interface PasswordLinkState {
     valid: boolean;

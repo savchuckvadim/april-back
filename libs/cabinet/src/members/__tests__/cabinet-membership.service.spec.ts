@@ -109,7 +109,7 @@ describe('CabinetMembershipService (участники и владелец)', ()
         lastName: 'Смирнова',
     };
 
-    it('новая учётка заводится в организации портала, участник — member', async () => {
+    it('новая учётка заводится в организации портала, роль решает хранилище', async () => {
         const result = await service.add(ctxOf('owner'), INPUT);
 
         expect(users.create).toHaveBeenCalledWith(
@@ -118,9 +118,12 @@ describe('CabinetMembershipService (участники и владелец)', ()
                 clientId: BigInt(5),
             }),
         );
-        expect(repo.upsert).toHaveBeenCalledWith(
-            expect.objectContaining({ role: 'member', invitedBy: 'user:1' }),
-        );
+        expect(repo.upsert).toHaveBeenCalledWith({
+            portalId: BigInt(12),
+            userId: BigInt(17),
+            bitrixUserId: null,
+            invitedBy: 'user:1',
+        });
         expect(repo.transferOwnership).not.toHaveBeenCalled();
         expect(result.isNewUser).toBe(true);
     });

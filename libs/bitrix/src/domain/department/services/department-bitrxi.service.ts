@@ -69,7 +69,7 @@ export class DepartmentBitrixService {
 
     /**
      * Все активные пользователи портала — все страницы user.get, узкий
-     * select (имя, должность, отделы, тип). Для выбора сотрудников в
+     * select (имя, email, должность, отделы, тип). Для списков сотрудников в
      * админке; тип пользователя (сотрудник, экстранет, почтовый) фильтрует
      * вызывающий.
      */
@@ -80,6 +80,7 @@ export class DepartmentBitrixService {
                 'ID',
                 'NAME',
                 'LAST_NAME',
+                'EMAIL',
                 'WORK_POSITION',
                 'UF_DEPARTMENT',
                 'USER_TYPE',

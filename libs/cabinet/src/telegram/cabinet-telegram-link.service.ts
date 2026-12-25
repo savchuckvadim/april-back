@@ -5,14 +5,9 @@ import {
     Logger,
     NotFoundException,
 } from '@nestjs/common';
-import { randomInt } from 'node:crypto';
 import { TelegramBinding } from 'generated/prisma';
 import { RedisService } from '@lib/core/redis/redis.service';
-import {
-    CABINET_DEFAULTS,
-    CabinetTelegramSource,
-    hasCabinetLevel,
-} from '../domain/cabinet.constants';
+import { CABINET_DEFAULTS, hasCabinetLevel } from '../domain/cabinet.constants';
 import { CabinetContext } from '../domain/cabinet-context';
 import { requirePortal } from '../members/cabinet-membership.service';
 import {
@@ -21,28 +16,19 @@ import {
 } from '../persistence/cabinet-telegram-binding.repository';
 import { CabinetThrottle } from '../infrastructure/cabinet-throttle';
 import { ClientTelegramBotClient } from './client-telegram-bot.client';
+import {
+    IssuedTelegramCode,
+    newTelegramCode,
+    parseStoredCode,
+    StoredTelegramCode,
+    telegramCodeKey,
+    toIssuedCode,
+} from './telegram-link-code';
 
-/** Код без похожих символов (0/O, 1/I/L): его иногда вводят руками. */
-const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-const CODE_LENGTH = 8;
-const CODE_KEY_PREFIX = 'cabinet:tg:code:';
+export type { IssuedTelegramCode } from './telegram-link-code';
+
 const CODE_LIMIT = 10;
 const CODE_WINDOW_SECONDS = 3600;
-
-interface StoredCode {
-    portalId: string;
-    bitrixUserId: string | null;
-    userId: string | null;
-    source: CabinetTelegramSource;
-}
-
-export interface IssuedTelegramCode {
-    code: string;
-    /** https://t.me/<бот>?start=<код>; null — Telegram не сообщил имя бота. */
-    deepLink: string | null;
-    botUsername: string | null;
-    expiresAt: string;
-}
 
 export interface TelegramChatInfo {
     chatId: bigint;
@@ -64,7 +50,9 @@ export interface TelegramBindingView {
  * Привязка Telegram к человеку на портале одноразовым кодом (10 минут,
  * Redis — общий для всех реплик и зеркала): кнопка в кабинете → код →
  * человек пишет боту `/start <код>` → чат привязан. Никакого ввода домена:
- * портал и человек берутся из проверенной сессии кабинета.
+ * портал и человек берутся из проверенной сессии кабинета. Ссылку, которую
+ * передаёт администратор April, выпускает CabinetTelegramInviteService, а
+ * принимает тот же {@link consumeCode}.
  */
 @Injectable()
 export class CabinetTelegramLinkService {
@@ -91,8 +79,8 @@ export class CabinetTelegramLinkService {
             CODE_WINDOW_SECONDS,
             'Слишком много кодов — попробуйте через час',
         );
-        const code = generateCode();
-        const stored: StoredCode = {
+        const { code, key } = newTelegramCode('own');
+        const stored: StoredTelegramCode = {
             portalId: portal.id.toString(),
             bitrixUserId: person.bitrixUserId ?? null,
             userId: person.userId?.toString() ?? null,
@@ -101,38 +89,34 @@ export class CabinetTelegramLinkService {
         await this.redisService
             .getClient()
             .set(
-                `${CODE_KEY_PREFIX}${code}`,
+                key,
                 JSON.stringify(stored),
                 'EX',
                 CABINET_DEFAULTS.telegramCodeTtlSeconds,
             );
-        const botUsername = await this.bot.botUsername();
-        return {
+        return toIssuedCode(
             code,
-            deepLink: botUsername
-                ? `https://t.me/${botUsername}?start=${code}`
-                : null,
-            botUsername,
-            expiresAt: new Date(
-                Date.now() + CABINET_DEFAULTS.telegramCodeTtlSeconds * 1000,
-            ).toISOString(),
-        };
+            await this.bot.botUsername(),
+            CABINET_DEFAULTS.telegramCodeTtlSeconds,
+        );
     }
 
-    /** `/start <код>` от бота: код сгорает; null — нет такого или истёк. */
+    /**
+     * `/start <код>` от бота — код из кабинета или из ссылки администратора
+     * April: код сгорает; null — нет такого или истёк.
+     */
     async consumeCode(
         rawCode: string,
         chat: TelegramChatInfo,
     ): Promise<{ domain: string | null } | null> {
-        const code = rawCode.trim().toUpperCase();
-        if (!/^[A-Z0-9]{8}$/.test(code)) return null;
+        const key = telegramCodeKey(rawCode);
+        if (!key) return null;
         const redis = this.redisService.getClient();
-        const key = `${CODE_KEY_PREFIX}${code}`;
         const raw = await redis.get(key);
         if (!raw) return null;
         // Код одноразовый: удалил первый — второй (параллельный) не пройдёт.
         if ((await redis.del(key)) === 0) return null;
-        const stored = parseStored(raw);
+        const stored = parseStoredCode(raw);
         if (!stored) return null;
         const binding = await this.bindings.upsertActive({
             portalId: BigInt(stored.portalId),
@@ -199,31 +183,6 @@ function isOwn(row: TelegramBinding, person: TelegramPerson): boolean {
         (person.bitrixUserId && row.bitrixUserId === person.bitrixUserId) ||
             (person.userId && row.userId === person.userId),
     );
-}
-
-function generateCode(): string {
-    let code = '';
-    for (let i = 0; i < CODE_LENGTH; i += 1) {
-        code += CODE_ALPHABET[randomInt(CODE_ALPHABET.length)];
-    }
-    return code;
-}
-
-function parseStored(raw: string): StoredCode | null {
-    try {
-        const value = JSON.parse(raw) as Partial<StoredCode>;
-        return typeof value.portalId === 'string' &&
-            /^\d+$/.test(value.portalId)
-            ? {
-                  portalId: value.portalId,
-                  bitrixUserId: value.bitrixUserId ?? null,
-                  userId: value.userId ?? null,
-                  source: value.source ?? 'site',
-              }
-            : null;
-    } catch {
-        return null;
-    }
 }
 
 export function toBindingView(row: TelegramBinding): TelegramBindingView {

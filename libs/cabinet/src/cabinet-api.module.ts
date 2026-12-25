@@ -2,7 +2,9 @@ import { HttpModule } from '@nestjs/axios';
 import { Module } from '@nestjs/common';
 import { MarketplaceCoreModule } from '@lib/marketplace-core';
 import { CabinetModule } from './cabinet.module';
+import { PortalEmployeesModule } from '@lib/bx-department/portal-employees.module';
 import { CabinetAuthController } from './controllers/cabinet-auth.controller';
+import { CabinetEmailConfirmController } from './controllers/cabinet-email-confirm.controller';
 import { CabinetPortalsController } from './controllers/cabinet-portals.controller';
 import { CabinetMembersController } from './controllers/cabinet-members.controller';
 import { CabinetFrameController } from './controllers/cabinet-frame.controller';
@@ -33,6 +35,12 @@ import { ConnectionFlowFactsReader } from './admin/connection-flow/connection-fl
 import { CabinetConnectionBoardService } from './admin/connections/cabinet-connection-board.service';
 import { CabinetConnectionStartService } from './admin/connections/cabinet-connection-start.service';
 import { CabinetConnectionsAdminController } from './admin/connections/cabinet-connections.admin.controller';
+import { CabinetPeopleAddService } from './admin/people/cabinet-people-add.service';
+import { CabinetPeopleAdminController } from './admin/people/cabinet-people.admin.controller';
+import { CabinetPeopleLinksService } from './admin/people/cabinet-people-links.service';
+import { CabinetPeopleListsService } from './admin/people/cabinet-people-lists.service';
+import { CabinetPeopleReadService } from './admin/people/cabinet-people-read.service';
+import { CabinetPeopleUpdateService } from './admin/people/cabinet-people-update.service';
 import { PortalRegistrationModule } from '@lib/portal-lib/store/registration';
 import { ClientTelegramWebhookController } from './telegram/webhook/client-telegram-webhook.controller';
 import { ClientTelegramWebhookGuard } from './telegram/webhook/client-telegram-webhook.guard';
@@ -52,6 +60,7 @@ import { ClientTelegramWebhookRegistrar } from './telegram/webhook/client-telegr
     ],
     controllers: [
         CabinetAuthController,
+        CabinetEmailConfirmController,
         CabinetPortalsController,
         CabinetMembersController,
         CabinetFrameController,
@@ -65,8 +74,8 @@ export class CabinetApiModule {}
 
 /**
  * Ручки кабинета для администратора April (`admin/cabinet/*`,
- * @Roles(SUPER_USER)), подключение Битрикс24 и путеводитель — подключается
- * ТОЛЬКО в apps/admin.
+ * @Roles(SUPER_USER)), подключение Битрикс24, сотрудники портала и
+ * путеводитель — подключается ТОЛЬКО в apps/admin.
  */
 @Module({
     imports: [
@@ -77,6 +86,7 @@ export class CabinetApiModule {}
         PortalAppSettingsModule,
         PortalStoreModule,
         PortalRegistrationModule,
+        PortalEmployeesModule,
     ],
     controllers: [
         CabinetAdminController,
@@ -87,6 +97,7 @@ export class CabinetApiModule {}
         CabinetAuthModeAdminController,
         CabinetConnectionFlowAdminController,
         CabinetConnectionsAdminController,
+        CabinetPeopleAdminController,
         PortalWebhookCheckAdminController,
     ],
     providers: [
@@ -95,6 +106,11 @@ export class CabinetApiModule {}
         ConnectionFlowFactsReader,
         CabinetConnectionStartService,
         CabinetConnectionBoardService,
+        CabinetPeopleReadService,
+        CabinetPeopleListsService,
+        CabinetPeopleAddService,
+        CabinetPeopleUpdateService,
+        CabinetPeopleLinksService,
         PortalWebhookCheckService,
         BitrixWebhookProbe,
         CabinetGuideService,

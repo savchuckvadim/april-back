@@ -1,6 +1,7 @@
 import { EnumPortalAppCode } from '../portal-app-settings.schema';
 import { APP_SETTING_GROUP_DOCS } from './app-setting-group-docs';
 import { DEAL_MOVEMENT_STATUS_LABELS } from './deal-movement-status-titles.const';
+import { PEOPLE_PART_SETTING_CODES } from './people-part-settings.const';
 
 /**
  * Категории настроек для админки: у приложения сотня ключей, без групп
@@ -74,6 +75,7 @@ const LINK = {
     lists: link('Списки (KPI)', '/pbx/list'),
     questionnaires: link('Анкеты', '/questionnaires'),
     superUsers: link('Суперпользователи', '/vendor-super-users'),
+    people: link('Сотрудники', '/people'),
     // --- AI-аналитика ОП ---
     aiSettings: link('Настройки AI портала (конвейер разбора)', '/ai-settings'),
     aiKnowledge: link('База знаний портала', '/ai-settings?tab=knowledge'),
@@ -118,6 +120,15 @@ export const PORTAL_APP_SETTING_GROUPS = {
             'виджеты должны стоять и отмечены ли поля и смарт-процессы ' +
             'установленными вручную.',
         links: [],
+    },
+    people_parts: {
+        title: 'Сотрудники: принадлежность',
+        description:
+            'Кто из сотрудников портала работает в отделе продаж, в отделе ' +
+            'сервиса и в телемаркетинге. Нужно, чтобы на вкладке портала ' +
+            '«Сотрудники» было видно, кто есть кто. Галочки удобнее ставить ' +
+            'там же.',
+        links: [LINK.people],
     },
     portal_bitrix_limits: {
         title: 'Лимиты запросов к Битрикс24',
@@ -547,6 +558,10 @@ const GROUP_RULES: Record<EnumPortalAppCode, readonly GroupRule[]> = {
                 'app_widgets',
                 'entities_installed_manually',
             ],
+        },
+        {
+            group: 'people_parts',
+            codes: Object.values(PEOPLE_PART_SETTING_CODES),
         },
         { group: 'portal_bitrix_limits', prefixes: ['bitrix_'] },
         { group: 'support_monitor', prefixes: ['support_monitor_'] },

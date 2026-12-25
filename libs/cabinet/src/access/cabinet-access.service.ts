@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { Portal } from 'generated/prisma';
 import { AuthUser } from '@lib/auth';
-import { CabinetAccessLevel, isCabinetRole } from '../domain/cabinet.constants';
+import { cabinetLevelOfRole, isCabinetRole } from '../domain/cabinet.constants';
 import {
     CabinetContext,
     CabinetMembershipRef,
@@ -31,7 +31,7 @@ import { CabinetUserRepository } from '../persistence/cabinet-user.repository';
  * Правила:
  * - администратор April — любой портал, уровень `platform`;
  * - учётка (вход с сайта) — только порталы, где есть действующее
- *   членство (не заявка), уровень = роль;
+ *   членство (не заявка), уровень — по роли (владелец или участник);
  * - сотрудник из фрейма — только портал своей сессии; с членством —
  *   уровень роли, без — `frame`;
  * - портал, отключённый вендором (`blocked`), закрыт всем, кроме April.
@@ -94,7 +94,7 @@ export class CabinetAccessService {
         return {
             subject,
             portal: toCabinetPortalRef(portal),
-            level: ref.role,
+            level: cabinetLevelOfRole(ref.role),
             membership: ref,
         };
     }
@@ -121,14 +121,10 @@ export class CabinetAccessService {
                 subject.bitrixUserId,
             ),
         );
-        const level: CabinetAccessLevel =
-            membership && membership.role !== 'pending'
-                ? membership.role
-                : 'frame';
         return {
             subject,
             portal: toCabinetPortalRef(portal),
-            level,
+            level: membership ? cabinetLevelOfRole(membership.role) : 'frame',
             membership,
         };
     }

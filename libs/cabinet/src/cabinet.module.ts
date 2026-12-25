@@ -24,9 +24,11 @@ import { CabinetMembershipService } from './members/cabinet-membership.service';
 import { CabinetInviteService } from './members/cabinet-invite.service';
 import { CabinetPortalService } from './portals/cabinet-portal.service';
 import { CabinetFrameAccessService } from './frame/cabinet-frame-access.service';
+import { CabinetEmailConfirmService } from './session/cabinet-email-confirm.service';
 import { CabinetPasswordService } from './session/cabinet-password.service';
 import { CabinetSessionService } from './session/cabinet-session.service';
 import { ClientTelegramBotClient } from './telegram/client-telegram-bot.client';
+import { CabinetTelegramInviteService } from './telegram/cabinet-telegram-invite.service';
 import { CabinetTelegramLinkService } from './telegram/cabinet-telegram-link.service';
 import { ClientTelegramUpdateHandler } from './telegram/client-telegram-update.handler';
 import { CabinetTelegramDeliveryService } from './telegram/cabinet-telegram-delivery.service';
@@ -77,9 +79,11 @@ import { CabinetAppStatusService } from './admin/cabinet-app-status.service';
         CabinetPortalService,
         CabinetFrameAccessService,
         CabinetPasswordService,
+        CabinetEmailConfirmService,
         CabinetSessionService,
         ClientTelegramBotClient,
         CabinetTelegramLinkService,
+        CabinetTelegramInviteService,
         ClientTelegramUpdateHandler,
         CabinetTelegramDeliveryService,
         CabinetAppStatusService,
@@ -93,6 +97,9 @@ import { CabinetAppStatusService } from './admin/cabinet-app-status.service';
         // установки и участников пачкой.
         CabinetPortalRepository,
         CabinetMembershipRepository,
+        // Вкладка «Сотрудники» показывает привязки Telegram и «пароль задан».
+        CabinetTelegramBindingRepository,
+        PasswordHasher,
         CabinetAccessService,
         CabinetAccessGuard,
         CabinetMembershipService,
@@ -100,8 +107,10 @@ import { CabinetAppStatusService } from './admin/cabinet-app-status.service';
         CabinetPortalService,
         CabinetFrameAccessService,
         CabinetPasswordService,
+        CabinetEmailConfirmService,
         CabinetSessionService,
         CabinetTelegramLinkService,
+        CabinetTelegramInviteService,
         ClientTelegramUpdateHandler,
         ClientTelegramBotClient,
         CabinetTelegramDeliveryService,

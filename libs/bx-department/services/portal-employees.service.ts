@@ -12,8 +12,9 @@ import {
 /** Список сотрудников меняется редко: 10 минут кэша, «Обновить» — мимо. */
 export const PORTAL_EMPLOYEES_TTL_SECONDS = 10 * 60;
 
+/** `v2` — в списке появился email; записи прежнего вида не читаем. */
 export function portalEmployeesCacheKey(domain: string): string {
-    return `bx-department:employees:${domain}`;
+    return `bx-department:employees:v2:${domain}`;
 }
 
 /**
