@@ -68,11 +68,9 @@ describe('InitSupplyRpaCrmFieldsService: менеджеры заявки', () =>
         }) as unknown as BitrixService;
 
     it('менеджер ОП — ответственный сделки, из которой запущена заявка', async () => {
-        const get = jest
-            .fn()
-            .mockResolvedValue({
-                result: { ID: '35018', ASSIGNED_BY_ID: '501' },
-            });
+        const get = jest.fn().mockResolvedValue({
+            result: { ID: '35018', ASSIGNED_BY_ID: '501' },
+        });
 
         const fields = await service.get(
             dtoOf(),
