@@ -1,4 +1,5 @@
 import {
+    type AppFeatureCode,
     EnumPortalAppCode,
     PORTAL_APP_SETTINGS_SCHEMA,
 } from '@lib/portal-lib/store/app-settings';
@@ -29,6 +30,8 @@ export interface PeopleListDefinition {
     settingCode: string;
     title: string;
     description: string;
+    /** Возможность портала, к которой относится рассылка. */
+    feature?: AppFeatureCode;
 }
 
 const PORTAL = PORTAL_APP_SETTINGS_SCHEMA[EnumPortalAppCode.portal];
@@ -76,6 +79,7 @@ export const PEOPLE_LISTS: readonly PeopleListDefinition[] = [
         title: 'Отчёт собственнику',
         description:
             'Личное сообщение в Битрикс24: цифры за период и ссылка на PDF.',
+        feature: 'ai_analytics',
     },
     {
         code: 'calls_rop',
@@ -86,6 +90,7 @@ export const PEOPLE_LISTS: readonly PeopleListDefinition[] = [
         description:
             'Сигналы по разобранным звонкам и повестка недели руководителю ' +
             'отдела продаж (понедельник, 08:30).',
+        feature: 'ai_analytics',
     },
     {
         code: 'calls_digest_all',
@@ -95,6 +100,7 @@ export const PEOPLE_LISTS: readonly PeopleListDefinition[] = [
         title: 'Звонки: утренняя сводка по всем',
         description:
             'Сводка по звонкам всех менеджеров портала каждое утро, 08:00.',
+        feature: 'ai_analytics',
     },
     {
         code: 'deal_audit',
@@ -103,6 +109,7 @@ export const PEOPLE_LISTS: readonly PeopleListDefinition[] = [
         settingCode: EVENT_SALES.dealAuditDigestUserIds.code,
         title: 'Аудит сделок: общая сводка',
         description: 'Забытые сделки по всем отделам и подотделам портала.',
+        feature: 'deal_audit',
     },
     {
         code: 'period_digest',
@@ -111,6 +118,7 @@ export const PEOPLE_LISTS: readonly PeopleListDefinition[] = [
         settingCode: EVENT_SALES.periodDigestUserIds.code,
         title: 'Итоги периода',
         description: 'Итоги по всем менеджерам отделов продаж портала.',
+        feature: 'period_digest',
     },
 ];
 

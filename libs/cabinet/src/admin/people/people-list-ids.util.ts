@@ -1,5 +1,8 @@
-import { parseUserIds } from '@lib/portal-lib/store/app-settings';
-import type { PeopleListCode } from './people-lists.registry';
+import {
+    parseUserIds,
+    type PortalAppSettingsRecord,
+} from '@lib/portal-lib/store/app-settings';
+import { PEOPLE_LISTS, type PeopleListCode } from './people-lists.registry';
 
 /** Кто в каком списке: код списка → ID пользователей Битрикса по порядку. */
 export type PeopleListMembers = ReadonlyMap<PeopleListCode, readonly string[]>;
@@ -7,6 +10,21 @@ export type PeopleListMembers = ReadonlyMap<PeopleListCode, readonly string[]>;
 /** Сохранённое значение настройки → ID строками, как в `portal_users`. */
 export function listIdsOf(value: unknown): string[] {
     return typeof value === 'string' ? parseUserIds(value).map(String) : [];
+}
+
+/** Сохранённые строки настроек портала → кто в каком списке сейчас. */
+export function peopleListMembersOf(
+    records: readonly PortalAppSettingsRecord[],
+): PeopleListMembers {
+    const byApp = new Map(
+        records.map(record => [record.appCode, record.settings]),
+    );
+    return new Map(
+        PEOPLE_LISTS.map(list => [
+            list.code,
+            listIdsOf(byApp.get(list.app)?.[list.settingCode]),
+        ]),
+    );
 }
 
 /**

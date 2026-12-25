@@ -7,14 +7,13 @@ import {
 } from '@lib/portal-lib/store/app-settings';
 import {
     findPeopleList,
-    PEOPLE_LISTS,
     PeopleListCode,
     PeopleListDefinition,
 } from './people-lists.registry';
 import {
-    listIdsOf,
     listsOfPerson,
     PeopleListMembers,
+    peopleListMembersOf,
     toListSetting,
     withListId,
 } from './people-list-ids.util';
@@ -34,16 +33,7 @@ export class CabinetPeopleListsService {
 
     /** Кто в каком списке сейчас. */
     async read(portalId: number): Promise<PeopleListMembers> {
-        const records = await this.settings.listByPortal(portalId);
-        const byApp = new Map(
-            records.map(record => [record.appCode, record.settings]),
-        );
-        return new Map(
-            PEOPLE_LISTS.map(list => [
-                list.code,
-                listIdsOf(byApp.get(list.app)?.[list.settingCode]),
-            ]),
-        );
+        return peopleListMembersOf(await this.settings.listByPortal(portalId));
     }
 
     /**

@@ -6,6 +6,8 @@ import {
     CabinetApiModule,
     CabinetTelegramWebhookModule,
 } from '../cabinet-api.module';
+import { CabinetFeaturesAdminController } from '../admin/features/cabinet-features.admin.controller';
+import { CabinetFeaturesService } from '../admin/features/cabinet-features.service';
 import { CabinetPeopleAddService } from '../admin/people/cabinet-people-add.service';
 import { CabinetPeopleLinksService } from '../admin/people/cabinet-people-links.service';
 import { CabinetPeopleListsService } from '../admin/people/cabinet-people-lists.service';
@@ -46,6 +48,23 @@ describe('DI-граф модулей кабинета клиента', () => {
             expect(
                 declared(MODULE_METADATA.PROVIDERS, CabinetApiModule),
             ).not.toContain(service);
+        }
+    });
+
+    it('вкладка «Возможности» — только в админке', () => {
+        expect(
+            declared(MODULE_METADATA.CONTROLLERS, CabinetAdminModule),
+        ).toContain(CabinetFeaturesAdminController);
+        expect(
+            declared(MODULE_METADATA.PROVIDERS, CabinetAdminModule),
+        ).toContain(CabinetFeaturesService);
+        for (const module of [CabinetApiModule, CabinetTelegramWebhookModule]) {
+            expect(declared(MODULE_METADATA.CONTROLLERS, module)).not.toContain(
+                CabinetFeaturesAdminController,
+            );
+            expect(declared(MODULE_METADATA.PROVIDERS, module)).not.toContain(
+                CabinetFeaturesService,
+            );
         }
     });
 

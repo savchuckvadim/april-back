@@ -1,4 +1,8 @@
 import type { BitrixAuthMode } from '@lib/pbx';
+import type {
+    AppPartCode,
+    AppWidgetCode,
+} from '@lib/portal-lib/store/app-settings';
 import type { ConnectionPortal } from './connection-flow.constants';
 
 /**
@@ -37,7 +41,14 @@ export interface ConnectionFlowFacts {
         /** Пары, которые синхронизация поставила (компоненты installed). */
         installed: string[];
     };
+    /** Выбранные виджеты по одному, в порядке настройки. */
+    chosenWidgets: ChosenWidgetFacts[];
+    /** Части приложения, включённые порталу (настройка `enabled_parts`). */
+    enabledParts: AppPartCode[];
+    /** Сущности отдела продаж — по ним считается шаг мастера. */
     entities: EntitiesFacts;
+    /** То же по каждой части приложения. */
+    entitiesByPart: Record<AppPartCode, EntitiesFacts>;
     authMode: {
         mode: BitrixAuthMode;
         /** Режим выбран явно (иначе действует умолчание `auto`). */
@@ -62,8 +73,17 @@ export interface InstallFacts {
     lastRefresh: { at: Date | null; ok: boolean } | null;
 }
 
+/** Выбранный виджет: сколько мест встройки должно стоять и сколько стоит. */
+export interface ChosenWidgetFacts {
+    code: AppWidgetCode;
+    /** Мест встройки по действующему каталогу. */
+    expected: number;
+    /** Из них стоит — по журналу установки. */
+    standing: number;
+}
+
 /**
- * Сущности April на портале (агрегат pbx_entities отдела продаж):
+ * Сущности части приложения на портале (агрегат pbx_entities этой части):
  * `legacy` — портал заведён вручную, сущности ставились не через установку
  * приложения, верим отметке сотрудника; `not_installed` — приложения на
  * портале нет; `blocked` — портал отключён; `component` — статус агрегата

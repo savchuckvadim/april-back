@@ -66,6 +66,11 @@ describe('PEOPLE_LISTS: реестр списков', () => {
             expect(descriptor?.type).toBe('string');
         }
     });
+
+    it('к возможности портала относятся только рассылки, не отделы', () => {
+        const parts = PEOPLE_LISTS.filter(list => list.kind === 'part');
+        expect(parts.filter(list => list.feature)).toEqual([]);
+    });
 });
 
 describe('CabinetPeopleListsService', () => {

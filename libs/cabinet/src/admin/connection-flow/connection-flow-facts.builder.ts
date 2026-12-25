@@ -4,14 +4,16 @@ import {
     LocalAppSummary,
     MARKETPLACE_INSTALL_STATUS,
     MarketplaceComponentType,
-    MarketplaceProduct,
     placementComponentCode,
     PORTAL_APPROVAL_STATUS,
     PORTAL_SOURCE,
     WidgetCatalogItem,
 } from '@lib/marketplace-core';
 import {
+    AppPartCode,
+    AppWidgetCode,
     EnumPortalAppCode,
+    parseAppPartCodes,
     parseAppWidgetCodes,
     PortalAppSettingsResolved,
 } from '@lib/portal-lib/store/app-settings';
@@ -28,6 +30,7 @@ import {
     ConnectionOrigin,
 } from './connection-flow.constants';
 import {
+    ChosenWidgetFacts,
     ConnectionFlowFacts,
     ConnectionPortalFacts,
     EntitiesFacts,
@@ -60,6 +63,19 @@ export function toConnectionFlowFacts(
     const components = install.active ? sources.components : [];
     const owner = members.find(member => member.role === 'owner');
     const widgetCodes = parseAppWidgetCodes(settings.values.appWidgets);
+    const installed = installedPlacementsOf(components);
+    const entitiesOfPart = (part: AppPartCode): EntitiesFacts =>
+        entitiesOf(
+            portal,
+            install.active,
+            components,
+            settings.values.entitiesInstalledManually,
+            part,
+        );
+    const entitiesByPart = {
+        sales: entitiesOfPart('sales'),
+        service: entitiesOfPart('service'),
+    };
     return {
         portal: portalFactsOf(portal),
         ownerName: owner ? personName(owner.user) : null,
@@ -76,24 +92,13 @@ export function toConnectionFlowFacts(
         },
         widgets: {
             selected: widgetCodes.length,
-            expected: desiredBindingsOf(catalog, widgetCodes).map(item =>
-                placementComponentCode(item.place, item.widget.code),
-            ),
-            installed: components
-                .filter(
-                    item =>
-                        item.component_type ===
-                            (MarketplaceComponentType.PLACEMENT as string) &&
-                        item.status === 'installed',
-                )
-                .map(item => item.component_code),
+            expected: expectedPlacementsOf(catalog, widgetCodes),
+            installed,
         },
-        entities: entitiesOf(
-            portal,
-            install.active,
-            components,
-            settings.values.entitiesInstalledManually,
-        ),
+        chosenWidgets: chosenWidgetsOf(catalog, widgetCodes, installed),
+        enabledParts: parseAppPartCodes(settings.values.enabledParts),
+        entities: entitiesByPart.sales,
+        entitiesByPart,
         authMode: authModeStateOf(settings),
     };
 }
@@ -147,8 +152,48 @@ function installFactsOf(
     };
 }
 
+/** Пары «место:виджет», которые должны стоять у выбранных виджетов. */
+function expectedPlacementsOf(
+    catalog: readonly WidgetCatalogItem[],
+    codes: readonly AppWidgetCode[],
+): string[] {
+    return desiredBindingsOf(catalog, codes).map(item =>
+        placementComponentCode(item.place, item.widget.code),
+    );
+}
+
+/** Пары «место:виджет», которые стоят по журналу установки. */
+function installedPlacementsOf(
+    components: readonly InstallComponentState[],
+): string[] {
+    return components
+        .filter(
+            item =>
+                item.component_type ===
+                    (MarketplaceComponentType.PLACEMENT as string) &&
+                item.status === 'installed',
+        )
+        .map(item => item.component_code);
+}
+
+function chosenWidgetsOf(
+    catalog: readonly WidgetCatalogItem[],
+    codes: readonly AppWidgetCode[],
+    installed: readonly string[],
+): ChosenWidgetFacts[] {
+    const standing = new Set(installed);
+    return codes.map(code => {
+        const places = expectedPlacementsOf(catalog, [code]);
+        return {
+            code,
+            expected: places.length,
+            standing: places.filter(place => standing.has(place)).length,
+        };
+    });
+}
+
 /**
- * Сущности отдела продаж — по тем же правилам, что readiness-гейт роутера:
+ * Сущности части — по тем же правилам, что readiness-гейт роутера:
  * портал, заведённый вручную (не из установки или без статуса допуска),
  * получал сущности мимо установки приложения — его шаг решает отметка.
  */
@@ -157,6 +202,7 @@ function entitiesOf(
     installActive: boolean,
     components: readonly InstallComponentState[],
     marked: boolean,
+    part: AppPartCode,
 ): EntitiesFacts {
     if (
         connectionOriginOf(portal.source) === 'manual' ||
@@ -172,7 +218,8 @@ function entitiesOf(
         item =>
             item.component_type ===
                 (MarketplaceComponentType.PBX_ENTITIES as string) &&
-            item.product_code === (MarketplaceProduct.SALES as string) &&
+            // Код продукта в журнале — код части приложения.
+            item.product_code === part &&
             item.component_code === '',
     );
     return {

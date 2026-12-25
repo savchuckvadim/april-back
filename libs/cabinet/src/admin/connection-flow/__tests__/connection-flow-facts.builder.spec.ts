@@ -151,6 +151,46 @@ describe('строки базы → факты подключения', () => {
         expect(facts.widgets.installed).toEqual([]);
     });
 
+    it('выбранные виджеты по одному: сколько мест нужно и сколько стоит', async () => {
+        const facts = await factsOf(
+            connectedPortal({
+                settings: settingsOf({
+                    appWidgets: 'event-sales, report-sales',
+                }),
+                components: [
+                    component(
+                        MarketplaceComponentType.PLACEMENT,
+                        'CRM_DEAL_DETAIL_TAB:event-sales',
+                    ),
+                    component(
+                        MarketplaceComponentType.PLACEMENT,
+                        'TASK_VIEW_TAB:event-sales',
+                        'error',
+                    ),
+                    component(
+                        MarketplaceComponentType.PLACEMENT,
+                        'LEFT_MENU:report-sales',
+                    ),
+                ],
+            }),
+        );
+        expect(facts.chosenWidgets).toEqual([
+            { code: 'event-sales', expected: 6, standing: 1 },
+            { code: 'report-sales', expected: 1, standing: 1 },
+        ]);
+        expect((await factsOf(freshPortal())).chosenWidgets).toEqual([]);
+    });
+
+    it('включённые части: незнакомые коды отброшены, не задано — ни одной', async () => {
+        const facts = await factsOf(
+            connectedPortal({
+                settings: settingsOf({ enabledParts: 'service, unknown' }),
+            }),
+        );
+        expect(facts.enabledParts).toEqual(['service']);
+        expect((await factsOf(freshPortal())).enabledParts).toEqual([]);
+    });
+
     describe('сущности', () => {
         const marked = settingsOf({ entitiesInstalledManually: true });
 
@@ -187,6 +227,35 @@ describe('строки базы → факты подключения', () => {
                 status: null,
                 reasonCode: null,
             });
+        });
+
+        it('у каждой части свой статус; шаг мастера — по отделу продаж', async () => {
+            const service = {
+                ...component(
+                    MarketplaceComponentType.PBX_ENTITIES,
+                    '',
+                    'error',
+                ),
+                product_code: 'service',
+            };
+            const facts = await factsOf(
+                connectedPortal({
+                    components: [service, ...connectedPortal().components],
+                }),
+            );
+            expect(facts.entitiesByPart).toEqual({
+                sales: {
+                    kind: 'component',
+                    status: 'installed',
+                    reasonCode: null,
+                },
+                service: {
+                    kind: 'component',
+                    status: 'error',
+                    reasonCode: null,
+                },
+            });
+            expect(facts.entities).toEqual(facts.entitiesByPart.sales);
         });
 
         it('портал отключён', async () => {

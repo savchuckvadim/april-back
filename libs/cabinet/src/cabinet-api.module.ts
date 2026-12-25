@@ -35,6 +35,8 @@ import { ConnectionFlowFactsReader } from './admin/connection-flow/connection-fl
 import { CabinetConnectionBoardService } from './admin/connections/cabinet-connection-board.service';
 import { CabinetConnectionStartService } from './admin/connections/cabinet-connection-start.service';
 import { CabinetConnectionsAdminController } from './admin/connections/cabinet-connections.admin.controller';
+import { CabinetFeaturesAdminController } from './admin/features/cabinet-features.admin.controller';
+import { CabinetFeaturesService } from './admin/features/cabinet-features.service';
 import { CabinetPeopleAddService } from './admin/people/cabinet-people-add.service';
 import { CabinetPeopleAdminController } from './admin/people/cabinet-people.admin.controller';
 import { CabinetPeopleLinksService } from './admin/people/cabinet-people-links.service';
@@ -74,8 +76,8 @@ export class CabinetApiModule {}
 
 /**
  * Ручки кабинета для администратора April (`admin/cabinet/*`,
- * @Roles(SUPER_USER)), подключение Битрикс24, сотрудники портала и
- * путеводитель — подключается ТОЛЬКО в apps/admin.
+ * @Roles(SUPER_USER)), подключение Битрикс24, сотрудники и возможности
+ * портала, путеводитель — подключается ТОЛЬКО в apps/admin.
  */
 @Module({
     imports: [
@@ -98,6 +100,7 @@ export class CabinetApiModule {}
         CabinetConnectionFlowAdminController,
         CabinetConnectionsAdminController,
         CabinetPeopleAdminController,
+        CabinetFeaturesAdminController,
         PortalWebhookCheckAdminController,
     ],
     providers: [
@@ -111,6 +114,7 @@ export class CabinetApiModule {}
         CabinetPeopleAddService,
         CabinetPeopleUpdateService,
         CabinetPeopleLinksService,
+        CabinetFeaturesService,
         PortalWebhookCheckService,
         BitrixWebhookProbe,
         CabinetGuideService,
