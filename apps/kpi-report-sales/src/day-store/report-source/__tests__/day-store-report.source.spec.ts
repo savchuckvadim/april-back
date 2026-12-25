@@ -1,4 +1,5 @@
 import { Logger } from '@nestjs/common';
+import type { DayStoreGateResult } from '../day-store-gate-early';
 import { DayStoreReportSource } from '../day-store-report.source';
 
 const DOMAIN = 'april-garant.bitrix24.ru';
@@ -8,15 +9,16 @@ const NOW = new Date('2026-12-14T12:00:00Z');
 const setup = (mode = 'on', ready = true) => {
     const modes = { mode: jest.fn(() => Promise.resolve(mode)) };
     const gate = {
-        prepare: jest.fn(() =>
-            Promise.resolve(
-                ready
-                    ? { ready: true as const, portalId: 1n }
-                    : {
-                          ready: false as const,
-                          reason: 'не готово дней 1 (2026-12-05)',
-                      },
-            ),
+        prepare: jest.fn(
+            (): Promise<DayStoreGateResult> =>
+                Promise.resolve(
+                    ready
+                        ? { ready: true, portalId: 1n }
+                        : {
+                              ready: false,
+                              reason: 'не готово дней 1 (2026-12-05)',
+                          },
+                ),
         ),
     };
     const facts = {
@@ -93,6 +95,56 @@ describe('DayStoreReportSource', () => {
             events: [{ elementId: 1 }],
             planned: [{ elementId: 2 }],
         });
+    });
+
+    it('период готов, истории до него нет — события из базы, «К исполнению» — null (из Битрикса) и строка журнала с днями', async () => {
+        const log = jest
+            .spyOn(Logger.prototype, 'log')
+            .mockImplementation(() => undefined);
+        const { source, gate, facts } = setup();
+        gate.prepare.mockResolvedValue({
+            ready: true,
+            portalId: 1n,
+            unreadyHistory: [
+                '2026-09-02',
+                '2026-09-03',
+                '2026-09-04',
+                '2026-09-05',
+            ],
+        });
+        const result = await source.eventFacts({
+            domain: DOMAIN,
+            from: '2026-12-01',
+            to: '2026-12-10',
+            userIds: [7],
+            dueActionCodes: ['plan', 'pound'],
+            now: NOW,
+        });
+        expect(result).toEqual({ events: [{ elementId: 1 }], planned: null });
+        // Неполную историю не читаем: её число было бы заниженным.
+        expect(facts.findByPlanDays).not.toHaveBeenCalled();
+        const lines = log.mock.calls.map(call => String(call[0]));
+        expect(lines[0]).toBe(
+            `[day-store report] ${DOMAIN} events 2026-12-01…2026-12-10: события из хранилища, «К исполнению» из Битрикса — нет готовых дней до периода: 4 (2026-09-02, 2026-09-03, 2026-09-04, …)`,
+        );
+        log.mockRestore();
+    });
+
+    it('«К исполнению» выключено — историю у ворот не просим, записей плана нет', async () => {
+        const { source, gate, facts } = setup();
+        const result = await source.eventFacts({
+            domain: DOMAIN,
+            from: '2026-12-01',
+            to: '2026-12-10',
+            userIds: [7],
+            dueActionCodes: null,
+            now: NOW,
+        });
+        expect(gate.prepare).toHaveBeenCalledWith(
+            expect.objectContaining({ historyDays: 0 }),
+        );
+        expect(facts.findByPlanDays).not.toHaveBeenCalled();
+        expect(result).toEqual({ events: [{ elementId: 1 }], planned: [] });
     });
 
     it('topUpWait: long (обработчик очереди) доходит до ворот', async () => {

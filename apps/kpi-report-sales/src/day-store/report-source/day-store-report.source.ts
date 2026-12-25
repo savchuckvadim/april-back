@@ -6,15 +6,12 @@ import {
     type KpiCallHourInput,
 } from '@lib/kpi-day-store';
 import { REPORT_DAY_STORE_MODE } from '@lib/portal-lib/store/app-settings';
-import {
-    DAY_STORE_GATE_WAIT,
-    type DayStoreGateWait,
-} from '../constants/day-store-gate.const';
+import { DAY_STORE_GATE_WAIT } from '../constants/day-store-gate.const';
 import {
     DAY_STORE_CHECK_DUE_HISTORY_DAYS,
     DAY_STORE_REPORT_LOG_TAG,
-    type DayStoreReportLabel,
 } from '../constants/day-store.const';
+import { describeUnreadyDays } from '../lib/day-store-readiness.util';
 import type { StoredReportFacts } from '../lib/stored-report.util';
 import { DayStoreModeReader } from '../services/day-store-mode.reader';
 import {
@@ -23,58 +20,22 @@ import {
     type DayStoreGateResult,
     type DayStoreReportKind,
 } from './day-store-readiness.gate';
+import type {
+    DayStoreDayQuery,
+    DayStoreEventsQuery,
+    DayStoreReportQuery,
+} from './day-store-report-query.type';
 import {
     DayStoreRereadScheduler,
     type DayStoreRereadQuery,
 } from './day-store-reread.scheduler';
 
-/** Что просит отчёт: портал, период (дни включительно), сотрудники. */
-export interface DayStoreReportQuery {
-    domain: string;
-    from: string;
-    to: string;
-    /** id сотрудников Битрикса (пустые и мусор отбрасываются). */
-    userIds: readonly (string | number | null | undefined)[];
-    now?: Date;
-    /** Кто спрашивает — в строках журнала; не задано — вид источника. */
-    label?: DayStoreReportLabel;
-    /**
-     * Сколько ждать идущую дочитку. Не задано — `short` (20 с, закрытый день
-     * 90 с); `long` (180 с) — только обработчик очереди отчёта.
-     */
-    topUpWait?: DayStoreGateWait;
-}
-
-/**
- * Ранний ответ отчёта по частям: записи хранилища на момент последней
- * удачной дочитки (`asOf`), пока идёт свежая (`earlyGateAnswer`).
- */
-export type DayStoreProvisionalFacts = (
-    facts: StoredReportFacts,
-    asOf: Date,
-) => Promise<void>;
-
-/** Записи для отчёта: плюс коды действий «К исполнению» (нет колонок — null). */
-export interface DayStoreEventsQuery extends DayStoreReportQuery {
-    dueActionCodes: readonly string[] | null;
-    /**
-     * Отчёт по частям (только с `topUpWait: long`): дочитка идёт дольше
-     * ~3 с — сюда записи на момент последней удачной дочитки, а
-     * `eventFacts` ждёт её конца и отдаёт окончательные (перечитаны из
-     * базы) или null (дочитке не верим — отчёт из Битрикса, как раньше).
-     * Не задано — как раньше.
-     */
-    onProvisional?: DayStoreProvisionalFacts;
-}
-
-/** Что просит дайджест: портал и один день — все сотрудники портала. */
-export interface DayStoreDayQuery {
-    domain: string;
-    /** День YYYY-MM-DD. */
-    day: string;
-    now?: Date;
-    label?: DayStoreReportLabel;
-}
+export type {
+    DayStoreDayQuery,
+    DayStoreEventsQuery,
+    DayStoreProvisionalFacts,
+    DayStoreReportQuery,
+} from './day-store-report-query.type';
 
 /** Причина отчёта из Битрикса: перечитка периода по «Пересчитать» ещё идёт. */
 const REREADING_REASON = 'идёт перечитка по «Пересчитать»' as const;
@@ -96,6 +57,8 @@ const numericIds = (
  * верят: в нём ещё старые числа (записи и звонки, как у эфира).
  * Любое исключение пути хранилища (дочитка, замок, Prisma) — тоже null с
  * причиной (warn): отчёт тогда считается из Битрикса, как раньше.
+ * Период готов, а 90 дней до него нет — записи отдаются с `planned: null`:
+ * из Битрикса считается только «К исполнению».
  * «Пересчитать» — перечитка цепочкой по месяцам в очереди хранилища (и
  * отметка «идёт перечитка»). Отчёт по частям (1б плана первой загрузки) —
  * ранний ответ ворот: записи на момент последней удачной дочитки уходят
@@ -127,9 +90,10 @@ export class DayStoreReportSource {
     }
 
     /**
-     * Записи периода (и «К исполнению» по дню плана) или null. Отчёт по
-     * частям (`onProvisional`): ранний ответ ворот — сначала записи на его
-     * момент, затем, после дочитки, — те же записи заново из базы.
+     * Записи периода (и «К исполнению» по дню плана; история до периода не
+     * готова — `planned: null`) или null. Отчёт по частям (`onProvisional`):
+     * ранний ответ ворот — сначала записи на его момент, затем, после
+     * дочитки, — те же записи заново из базы.
      */
     async eventFacts(
         query: DayStoreEventsQuery,
@@ -147,15 +111,23 @@ export class DayStoreReportSource {
                 early,
             );
             if (ready === null) return null;
-            const { provisional } = ready;
-            if (!provisional) return this.readEvents(query, ready.portalId);
-            await this.sendProvisional(query, ready.portalId, provisional.asOf);
-            const settled = await provisional.settled;
-            if (!settled.ready) {
-                this.notTrusted(query, kind, settled.reason);
-                return null;
+            const { portalId, provisional, unreadyHistory = [] } = ready;
+            const read = (): Promise<StoredReportFacts> =>
+                this.readEvents(query, portalId, unreadyHistory.length === 0);
+            if (provisional) {
+                await this.sendProvisional(query, read, provisional.asOf);
+                const settled = await provisional.settled;
+                if (!settled.ready) {
+                    this.notTrusted(query, kind, settled.reason);
+                    return null;
+                }
             }
-            return this.readEvents(query, settled.portalId);
+            if (unreadyHistory.length) {
+                this.logger.log(
+                    `${head(query, kind)}: события из хранилища, «К исполнению» из Битрикса — нет готовых дней до периода: ${describeUnreadyDays(unreadyHistory)}`,
+                );
+            }
+            return read();
         });
     }
 
@@ -165,15 +137,12 @@ export class DayStoreReportSource {
      */
     private async sendProvisional(
         query: DayStoreEventsQuery,
-        portalId: bigint,
+        read: () => Promise<StoredReportFacts>,
         asOf: Date,
     ): Promise<void> {
         if (!query.onProvisional) return;
         try {
-            await query.onProvisional(
-                await this.readEvents(query, portalId),
-                asOf,
-            );
+            await query.onProvisional(await read(), asOf);
             this.logger.log(
                 `${head(query, DAY_STORE_REPORT_KIND.events)}: предварительно из хранилища на ${asOf.toISOString()} — ждём дочитку`,
             );
@@ -184,12 +153,16 @@ export class DayStoreReportSource {
         }
     }
 
-    /** Строки хранилища периода: по дню события и «К исполнению» по дню плана. */
+    /**
+     * Строки хранилища периода: по дню события и «К исполнению» по дню плана
+     * (просили, а история не готова — null: неполное не читаем).
+     */
     private async readEvents(
         query: DayStoreEventsQuery,
         portalId: bigint,
+        historyReady: boolean,
     ): Promise<StoredReportFacts> {
-        const due = query.dueActionCodes;
+        const due = historyReady ? query.dueActionCodes : null;
         const period = {
             portalId,
             from: query.from,
@@ -200,7 +173,7 @@ export class DayStoreReportSource {
             this.facts.findByEventDays(period),
             due ? this.facts.findByPlanDays(period, due) : Promise.resolve([]),
         ]);
-        return { events, planned };
+        return { events, planned: historyReady ? planned : null };
     }
 
     /** Суммы телефонии (бакеты и эфир) периода по сотрудникам или null. */

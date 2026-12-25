@@ -150,20 +150,60 @@ describe('DayStoreReadinessGate', () => {
         expect(eventsTopUp.topUp).not.toHaveBeenCalled();
     });
 
-    it('«К исполнению»: готовы и 90 дней до начала периода', async () => {
-        const { gate, syncs } = setup(allReady('2026-09-02', '2026-12-10'));
-        const result = await gate.prepare(input({ historyDays: 90 }));
-        expect(result.ready).toBe(true);
-        expect(syncs.listRange).toHaveBeenCalledWith(
-            1n,
-            '2026-09-02',
-            '2026-12-10',
-            'events',
-        );
-        const { gate: short } = setup(allReady('2026-10-01', '2026-12-10'));
-        expect((await short.prepare(input({ historyDays: 90 }))).ready).toBe(
-            false,
-        );
+    describe('«К исполнению»: 90 дней до начала периода — отдельный ответ', () => {
+        it('период и история готовы — просто «верим», дни читаются одним запросом', async () => {
+            const { gate, syncs } = setup(allReady('2026-09-02', '2026-12-10'));
+            expect(await gate.prepare(input({ historyDays: 90 }))).toEqual({
+                ready: true,
+                portalId: 1n,
+            });
+            expect(syncs.listRange).toHaveBeenCalledTimes(1);
+            expect(syncs.listRange).toHaveBeenCalledWith(
+                1n,
+                '2026-09-02',
+                '2026-12-10',
+                'events',
+            );
+        });
+
+        it('период готов, истории нет — периоду верим, неготовые дни до него — в ответе', async () => {
+            const { gate, eventsTopUp } = setup(
+                allReady('2026-10-01', '2026-12-10'),
+            );
+            expect(await gate.prepare(input({ historyDays: 90 }))).toEqual({
+                ready: true,
+                portalId: 1n,
+                unreadyHistory: enumerateIsoDays('2026-09-02', '2026-09-30'),
+            });
+            expect(eventsTopUp.topUp).toHaveBeenCalledTimes(1);
+        });
+
+        it('не готов и период — «не верим», причина — только дни периода', async () => {
+            const { gate } = setup(
+                allReady('2026-10-01', '2026-12-10').filter(
+                    item => item.day !== '2026-12-05',
+                ),
+            );
+            expect(await gate.prepare(input({ historyDays: 90 }))).toEqual({
+                ready: false,
+                reason: 'не готово дней 1 (2026-12-05)',
+            });
+        });
+
+        it('истории нет и дочитка не удалась — «не верим» целиком', async () => {
+            const { gate, eventsTopUp } = setup(
+                allReady('2026-12-01', '2026-12-10'),
+            );
+            eventsTopUp.topUp.mockResolvedValue({
+                day: TODAY,
+                outcome: DAY_STORE_SYNC_OUTCOME.busy,
+                rows: 0,
+            });
+            expect(await gate.prepare(input({ historyDays: 90 }))).toEqual({
+                ready: false,
+                reason: 'идёт загрузка',
+            });
+        });
     });
 
     it('период с сегодня: прошедшие дни — до вчерашнего, затем дочитка; удалась — верим', async () => {

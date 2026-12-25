@@ -5,6 +5,7 @@
  * последней удачной дочитки (`dataAsOf`) и/или без колонок, которые ещё
  * считаются (`pending`). Итог — как раньше (`ready`, WS `kpi-report:done`).
  */
+import { REPORT_DUE_INNER_CODES } from '../lib/report-due.util';
 import { REPORT_TASKS_OVERDUE_COLUMN } from '../lib/report-extra-columns.util';
 import { KPI_QUEUE_RESPONSE_STATUSES } from './report-queue.const';
 
@@ -36,10 +37,12 @@ export const KPI_REPORT_PARTIAL_TTL_SECONDS = 10 * 60;
 /**
  * Колонки, которые в промежуточном ответе могут быть ещё не посчитаны (код
  * колонки — innerCode показателя): на экране «…», а не ноль. Сейчас —
- * «Просрочено (задачи)», пока она читается из Битрикса.
+ * «Просрочено (задачи)» и «К исполнению» (сводная и группы), пока они
+ * читаются из Битрикса, а события уже взяты из хранилища.
  */
 export const KPI_REPORT_PENDING_COLUMNS = [
     REPORT_TASKS_OVERDUE_COLUMN.innerCode,
+    ...REPORT_DUE_INNER_CODES,
 ] as const;
 export type KpiReportPendingColumn =
     (typeof KPI_REPORT_PENDING_COLUMNS)[number];

@@ -47,6 +47,7 @@ import {
     type KpiReportExtrasPortal,
 } from './kpi-report-extras.loader';
 import type { DayStoreGateWait } from '../../day-store/constants/day-store-gate.const';
+import type { KpiDueCounts } from './kpi-due.calculator';
 import { KpiTasksOverdueReads } from './kpi-tasks-overdue.reads';
 import type { KpiTaskStoreSourcePort } from '../../task-store/source';
 import {
@@ -91,7 +92,8 @@ export interface KpiReportRequest {
  * одинаковые фильтры и один ключ кэша).
  *
  * Режим хранилища `on` (store передан): числа — из хранилища, если ему
- * можно верить (`KpiReportFromStore`), иначе — как раньше. Самопроверка
+ * можно верить (`KpiReportFromStore`), иначе — как раньше; нет только
+ * истории до периода — из Битрикса одно «К исполнению». Самопроверка
  * store не передаёт. «Просрочено (задачи)» — из хранилища задач по режиму
  * портала (`taskStore` передан, `KpiTasksOverdueReads`), иначе из Битрикса.
  * Отчёт по частям (`onPartial` запроса): предварительные цифры пути
@@ -175,6 +177,35 @@ export class ReportKpiUseCase {
             request.forceRefresh === true,
         );
         const overdue = overdueReads.flight();
+        const {
+            found,
+            eventAction,
+            eventActionType,
+            actions,
+            reported,
+            dueColumns,
+            columns,
+        } = plan;
+        const listKeys = reportBatchFields(
+            String(this.portalKPIList?.bitrixId ?? ''),
+            found,
+        );
+        const extras = this.extrasLoader(this.bitrix);
+        // «К исполнению» из Битрикса — один счёт на оба пути (путь хранилища
+        // зовёт его, когда истории до периода нет).
+        const due = (): Promise<KpiDueCounts> =>
+            extras.due(
+                departament,
+                period,
+                dueColumns,
+                found,
+                listKeys,
+                {
+                    actions: eventAction.items ?? [],
+                    types: eventActionType.items ?? [],
+                },
+                this.truncated,
+            );
         // Режим хранилища — из задачи (воркер), иначе — из настройки портала.
         const dayStore =
             request.dayStore ?? (await this.store?.isOn(this.domain)) ?? false;
@@ -190,6 +221,7 @@ export class ReportKpiUseCase {
                       topUpWait: request.topUpWait,
                       tasksOverdue: () => overdue.start(),
                       tasksOverdueFromStore: () => overdueReads.fromStore(),
+                      due,
                       // Промежуточные ответы пути хранилища: тем же кэшем
                       // и в тот же ключ, что итог из хранилища.
                       partials: new KpiReportPartials(
@@ -205,25 +237,12 @@ export class ReportKpiUseCase {
                 : null;
         if (stored) {
             this.computedByStore = true;
-            await this.writeCache(period, departament, stored, {
+            await this.writeCache(period, departament, stored.report, {
                 dayStore,
-                fromStore: true,
+                fromStore: !stored.dueFromBitrix,
             });
-            return stored;
+            return stored.report;
         }
-        const {
-            found,
-            eventAction,
-            eventActionType,
-            actions,
-            reported,
-            dueColumns,
-            columns,
-        } = plan;
-        const listKeys = reportBatchFields(
-            String(this.portalKPIList?.bitrixId ?? ''),
-            found,
-        );
 
         // Легаси-запрос шлёт в фильтры исходные строки (байт-в-байт как
         // прод), канон — ISO; см. NormalizedReportPeriod.bitrixFrom.
@@ -240,19 +259,7 @@ export class ReportKpiUseCase {
         );
         assertBatchComplete(merged, expectedKeys, KPI_REPORT_BATCH_CONTEXT);
 
-        const extras = this.extrasLoader(this.bitrix);
-        const dueCounts = await extras.due(
-            departament,
-            period,
-            dueColumns,
-            found,
-            listKeys,
-            {
-                actions: eventAction.items ?? [],
-                types: eventActionType.items ?? [],
-            },
-            this.truncated,
-        );
+        const dueCounts = await due();
         const breakdownCounts = await extras.breakdowns(
             departament,
             period,

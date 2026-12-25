@@ -165,6 +165,17 @@ describe('DayStoreReadinessGate: ранний ответ отчёту по ча�
         });
     });
 
+    it('истории до периода нет — она названа и в раннем ответе', async () => {
+        const { gate } = setup();
+        const pending = gate.prepare(input({ historyDays: 2 }));
+        await jest.advanceTimersByTimeAsync(3_000);
+        const answer = await pending;
+        expect(provisionalOf(answer).asOf).toEqual(minutesAgo(31));
+        expect(answer).toMatchObject({
+            unreadyHistory: ['2026-11-29', '2026-11-30'],
+        });
+    });
+
     it('дочитка успела за 3 с — сразу итог, без раннего ответа', async () => {
         const { gate, eventsTopUp } = setup();
         eventsTopUp.topUp.mockImplementation(

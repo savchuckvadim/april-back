@@ -51,8 +51,13 @@ import {
 export interface StoredReportFacts {
     /** Строки с днём события внутри периода. */
     events: readonly KpiEventFactRecord[];
-    /** Строки «план/перенос» с днём следующей коммуникации внутри периода. */
-    planned: readonly KpiEventFactRecord[];
+    /**
+     * Строки «план/перенос» с днём следующей коммуникации внутри периода.
+     * null — истории до периода в хранилище нет (записи плана делаются
+     * заранее): «К исполнению» отсюда считать нельзя, это не ноль, — число
+     * берётся из Битрикса.
+     */
+    planned: readonly KpiEventFactRecord[] | null;
 }
 
 /** `#<bitrixId>` → сырой код пункта по нынешнему слепку; иначе как есть. */
@@ -204,6 +209,8 @@ const userOf = (id: string): BXUserDto => ({ ID: id, NAME: '', LAST_NAME: '' });
 /**
  * Источник чисел строки сотрудника из строк хранилища — для отчёта
  * (`buildReportRow` с живой колонкой «Просрочено (задачи)») и сверки.
+ * `planned: null` — «К исполнению» здесь 0-заглушка: число подставляет
+ * вызывающий.
  */
 export function storedReportCounts(
     plan: ReportColumnsPlan,
@@ -214,7 +221,7 @@ export function storedReportCounts(
     );
     const normalize = codeNormalizer(plan);
     const events = groupByUser(facts.events.map(normalize));
-    const planned = groupByUser(facts.planned.map(normalize));
+    const planned = groupByUser((facts.planned ?? []).map(normalize));
     return userId =>
         storedRowCounts(
             plan,

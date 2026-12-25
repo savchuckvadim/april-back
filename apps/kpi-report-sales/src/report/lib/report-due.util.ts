@@ -46,7 +46,7 @@ export const REPORT_DUE_TOTAL_COLUMN = {
  * Группы «К исполнению». Уникальные презентации (`presentation_uniq`,
  * `presentation_contact_uniq`) не входят — как не входят и в «План».
  */
-export const REPORT_DUE_COLUMN_DEFS: readonly ReportDueColumnDef[] = [
+export const REPORT_DUE_COLUMN_DEFS = [
     {
         innerCode: 'call_due',
         name: 'К исполнению: звонок',
@@ -65,13 +65,13 @@ export const REPORT_DUE_COLUMN_DEFS: readonly ReportDueColumnDef[] = [
         planInnerCode: 'presentation_plan',
         typeCodes: [EnumSalesKpiEventType.presentation],
     },
-];
+] as const satisfies readonly ReportDueColumnDef[];
 
 /** innerCode всех колонок «К исполнению»: сводная и группы. */
-export const REPORT_DUE_INNER_CODES: readonly FilterInnerCode[] = [
+export const REPORT_DUE_INNER_CODES = [
     REPORT_DUE_TOTAL_COLUMN.innerCode,
     ...REPORT_DUE_COLUMN_DEFS.map(def => def.innerCode),
-];
+] as const;
 
 /** Действия, создающие дело на будущее: новый план и перенос. */
 export const REPORT_DUE_ACTION_CODES: readonly string[] = [

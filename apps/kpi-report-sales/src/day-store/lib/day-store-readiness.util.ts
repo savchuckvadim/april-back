@@ -43,3 +43,13 @@ export function unreadyDays(
     );
     return enumerateIsoDays(from, to).filter(day => !ready.has(day));
 }
+
+/** Сколько неготовых дней назвать в журнале. */
+const UNREADY_DAYS_SAMPLE = 3;
+
+/** Неготовые дни словами: «28 (2026-06-03, 2026-06-04, 2026-06-05, …)». */
+export function describeUnreadyDays(days: readonly string[]): string {
+    const sample = days.slice(0, UNREADY_DAYS_SAMPLE).join(', ');
+    const rest = days.length > UNREADY_DAYS_SAMPLE ? ', …' : '';
+    return `${days.length} (${sample}${rest})`;
+}
