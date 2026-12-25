@@ -24,7 +24,7 @@
 подменяемы).
 
 Легаси-мир (`Client → User → Portal → bitrix_apps → bitrix_tokens`,
-`apps/back/bitrix-app-client`) не используется и не тронут: маркетплейс живёт
+`apps/cabinet`) не используется и не тронут: маркетплейс живёт
 в своих таблицах `marketplace_installs`, `portal_products`,
 `marketplace_install_components`, `bitrix_app_events` + переиспользует
 `portals` (идентичность по `member_id`) и `bitrix_app_secrets`.

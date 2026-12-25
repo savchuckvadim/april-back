@@ -22,7 +22,7 @@ scrape_configs:
           - event-service:3000
           - kpi-report-sales:3000
           - kpi-report-service:3000
-          - bitrix-app-client:3000
+          - cabinet:3000
 
   # Фронты (Next): метрики браузеров — первая загрузка, доставка отчётов,
   # прямые вызовы Битрикса (event_sales_*). Фронт живёт в своей сети

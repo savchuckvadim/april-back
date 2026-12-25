@@ -140,9 +140,9 @@ services:
     <<: *app-service
     image: ghcr.io/${MIRROR_GHCR_OWNER:-savchuckvadim}/april-bot:${MIRROR_IMAGE_TAG:-mirror}
 
-  bitrix-app-client:
+  cabinet:
     <<: *app-service
-    image: ghcr.io/${MIRROR_GHCR_OWNER:-savchuckvadim}/april-bitrix-app-client:${MIRROR_IMAGE_TAG:-mirror}
+    image: ghcr.io/${MIRROR_GHCR_OWNER:-savchuckvadim}/april-cabinet:${MIRROR_IMAGE_TAG:-mirror}
 
   # ---------------- Инфраструктура ----------------
   # Redis: до фазы данных — обычный мастер с персистентностью; в фазе данных

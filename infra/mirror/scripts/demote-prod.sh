@@ -12,7 +12,7 @@
 set -euo pipefail
 
 PROD_DIR="${PROD_DIR:-/var/www/html/back-mono.april-app}"
-APPS="back kpi-report-sales pbx-install kpi-report-service admin event-sales event-service konstructor rq pbx bot bitrix-app-client"
+APPS="back kpi-report-sales pbx-install kpi-report-service admin event-sales event-service konstructor rq pbx bot cabinet"
 
 if [ "${1:-}" != "--yes" ]; then
     echo "Остановка приложений прода и перевод его MySQL в только-чтение. Делать ТОЛЬКО при переключении на зеркало."

@@ -25,7 +25,7 @@ case "${1:-}" in
 esac
 
 # Сервис compose → короткое имя в домене (как у прода, infra/nginx/README.md).
-APPS="back:back kpi-report-sales:kpi-sales pbx-install:install kpi-report-service:kpi-service admin:admin event-sales:event-sales event-service:event-service konstructor:konstructor rq:rq pbx:pbx bot:bot bitrix-app-client:cabinet"
+APPS="back:back kpi-report-sales:kpi-sales pbx-install:install kpi-report-service:kpi-service admin:admin event-sales:event-sales event-service:event-service konstructor:konstructor rq:rq pbx:pbx bot:bot cabinet:cabinet"
 
 api="${DOKPLOY_URL%/}/api"
 existing=$(curl -fsS -H "x-api-key: ${DOKPLOY_API_KEY}" "${api}/domain.byComposeId?composeId=${DOKPLOY_COMPOSE_ID}")

@@ -39,7 +39,7 @@ import { AdminKeyGuard } from './lib/admin-key.guard';
  *
  * Полный install-флоу на СОБСТВЕННЫХ таблицах (marketplace_installs,
  * portal_products, marketplace_install_components, bitrix_app_events);
- * легаси bitrix_apps/bitrix_tokens и apps/back/bitrix-app-client
+ * легаси bitrix_apps/bitrix_tokens и apps/cabinet
  * не используются и не трогаются.
  *
  * Контроллеры:

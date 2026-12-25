@@ -2,7 +2,8 @@
 # Порты — host-порты приложений из infra/compose/ports.env.example (поменяли там — поменяйте здесь).
 # Вид api отдаёт наружу только /socket.io/, /api/ и /docs/; всё остальное — 404.
 # На старом сервере корень отдавал 302 на старую страницу Vercel, здесь — 404.
-# У rq (RQ_HOST_PORT, 8342) и bitrix-app-client (BITRIX_APP_CLIENT_HOST_PORT, 8345) имён снаружи нет — строк нет.
+# У rq (RQ_HOST_PORT, 8342) и cabinet (CABINET_HOST_PORT, 8345) имён снаружи нет — строк нет.
+# Имя api.cabinet.april-app.ru добавляется вместе с новым содержимым cabinet (@lib/cabinet), не раньше.
 #
 # имя                            вид      порт   пометки
 api.back.april-app.ru            api      8334   body=150m          # BACK_HOST_PORT

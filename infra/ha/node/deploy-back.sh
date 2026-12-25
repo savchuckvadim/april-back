@@ -70,6 +70,14 @@ fi
 #   приложение названо явно, образа нет                — ошибка;
 #   all, образа нет, приложение на узле уже есть       — пропускаем, оно остаётся на своей версии (как на проде);
 #   all, образа нет и приложения на узле ещё нет       — ошибка: первый раз ставится с тегом latest.
+# Прежнее имя контейнера у переименованного приложения. Compose его сам не уберёт, а порт у них общий
+old_container_of() { case "$1" in cabinet) echo app-bitrix-app-client ;; esac; }
+on_node() {
+    local old
+    docker inspect "app-$1" >/dev/null 2>&1 && return 0
+    old="$(old_container_of "$1")"
+    [ -n "$old" ] && docker inspect "$old" >/dev/null 2>&1
+}
 image_of() { jq -r --arg svc "$1" '.services[$svc].image' <<<"$CONFIG_JSON"; }
 # 0 — образ есть, 1 — такого тега нет, 2 — реестр не ответил или не пустил
 probe_image() {
@@ -87,7 +95,7 @@ if [ "$TAG" != latest ]; then
         probe_image "$(image_of "$app")" || rc=$?
         if [ "$rc" = 0 ]; then
             READY="$READY $app"
-        elif [ "$rc" = 1 ] && [ "$ASKED_ALL" = 1 ] && docker inspect "app-$app" >/dev/null 2>&1; then
+        elif [ "$rc" = 1 ] && [ "$ASKED_ALL" = 1 ] && on_node "$app"; then
             SKIPPED="$SKIPPED $app"
         elif [ "$rc" = 1 ]; then
             ABSENT="$ABSENT $app"
@@ -134,6 +142,8 @@ for app in $APPS; do
     log "скачиваю и запускаю: $app"
     compose pull -q "$app"
     pulled=$(date +%s)
+    old="$(old_container_of "$app")"
+    [ -z "$old" ] || docker rm -f "$old" >/dev/null 2>&1 || true
     compose up -d --no-deps "$app"
     # Не поднялось — останавливаемся: остальные приложения узла и остальные узлы остаются на прежней версии
     wait_healthy "$app" || die "$app не поднялся — выкладка остановлена. Откат: $0 <прошлый тег> $app"

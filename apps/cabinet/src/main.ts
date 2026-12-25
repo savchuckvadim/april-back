@@ -2,6 +2,6 @@ import { bootstrapApp } from '@/core';
 import { AppModule } from './app.module';
 
 bootstrapApp(AppModule, {
-    name: 'bitrix-app-client',
+    name: 'cabinet',
     defaultPort: 3011,
 }).catch(console.error);

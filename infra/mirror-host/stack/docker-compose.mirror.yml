@@ -51,7 +51,7 @@ services:
   rq: *mirror-app
   pbx: *mirror-app
   bot: *mirror-app
-  bitrix-app-client: *mirror-app
+  cabinet: *mirror-app
 
   prometheus:
     profiles: ['monitoring']

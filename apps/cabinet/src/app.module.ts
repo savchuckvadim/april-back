@@ -8,7 +8,10 @@ import { BitrixAppClientModule } from './app/bitrix-app-client.module';
 import { AiSettingsModule } from './ai-settings/ai-settings.module';
 
 /**
- * Корневой модуль приложения bitrix-app-client.
+ * Корневой модуль приложения cabinet (до 25.12.2026 — bitrix-app-client).
+ *
+ * Место кабинета клиента. Содержимое пока прежнее; замена на @lib/cabinet —
+ * следующий шаг, вместе с ним появится имя api.cabinet.april-app.ru.
  *
  * Legacy-мир установки Bitrix24-приложения: install/reinstall токенов,
  * секреты и настройки приложений, аккаунты (Client → User → Portal →
@@ -19,10 +22,10 @@ import { AiSettingsModule } from './ai-settings/ai-settings.module';
     imports: [
         ConfigModule.forRoot({
             isGlobal: true,
-            envFilePath: ['apps/bitrix-app-client/.env', '.env'],
+            envFilePath: ['apps/cabinet/.env', '.env'],
         }),
-        LoggerModule.forRoot({ appName: 'bitrix-app-client' }),
-        MetricsModule.forRoot({ appName: 'bitrix-app-client' }),
+        LoggerModule.forRoot({ appName: 'cabinet' }),
+        MetricsModule.forRoot({ appName: 'cabinet' }),
         PrismaModule,
         HealthModule,
         BitrixAppClientModule,
