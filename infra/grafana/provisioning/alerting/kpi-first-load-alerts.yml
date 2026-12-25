@@ -158,6 +158,7 @@ groups:
               refId: A
               expr: >-
                 sum by (queue) (((queue_jobs_stalled_total{} unless queue_jobs_stalled_total{} offset 15m) * 1 or increase(queue_jobs_stalled_total{}[15m])))
+                unless on () (time() - max(process_start_time_seconds{app="kpi-report-sales"}) < 1200)
               instant: true
               range: false
           - refId: B
@@ -180,9 +181,10 @@ groups:
           severity: warning
         annotations:
           summary: >-
-            В очереди «{{ $labels.queue }}» за 15 минут брошены задачи.
-            Проверьте, не перезапускался ли kpi-report-sales (выкладка, падение), раздел 7:
+            В очереди «{{ $labels.queue }}» за 15 минут зависли задачи.
+            Посмотрите в разделе 7, какие задачи идут слишком долго:
             https://log.back.april-app.ru/d/april-kpi-first-load
           description: >-
-            Воркер перестал отвечать по задаче: перезапуск приложения или зависание.
-            Во время выкладки это ожидаемо.
+            Воркер перестал отвечать по задаче, хотя приложение не перезапускалось.
+            Первые 20 минут после старта kpi-report-sales не считаются: выкладка
+            обрывает задачи, и они выполняются заново сами.
