@@ -1,0 +1,4170 @@
+{
+  "uid": "april-kpi-first-load",
+  "title": "KPI: первые загрузки и очередь",
+  "description": "Сколько люди ждут цифры в отчёте KPI и конструкторе и где уходит время.",
+  "tags": [
+    "kpi",
+    "load"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": true,
+  "refresh": "1m",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "domain",
+        "label": "Портал",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "query": "label_values(bitrix_requests_total, domain)",
+          "refId": "domain"
+        },
+        "definition": "label_values(bitrix_requests_total, domain)",
+        "includeAll": true,
+        "multi": true,
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "refresh": 2,
+        "sort": 1
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "row",
+      "title": "1. От открытия до первых цифр на экране",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 2,
+      "type": "table",
+      "title": "Отчёт KPI: по порталам и экранам за выбранный период",
+      "description": "p50 — половина открытий быстрее этого числа; p95 — 19 из 20 быстрее. Точнее границ замера (2, 5, 10, 20, 30, 60, 120 с) числа не бывают, дольше 120 с показывается как 120.",
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Экран"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "all": {
+                        "text": "Всё"
+                      },
+                      "events": {
+                        "text": "События"
+                      },
+                      "callings": {
+                        "text": "Звонки"
+                      },
+                      "merged": {
+                        "text": "Сводный"
+                      },
+                      "digest": {
+                        "text": "Дайджест"
+                      },
+                      "finance": {
+                        "text": "Финансы"
+                      },
+                      "ai": {
+                        "text": "AI"
+                      },
+                      "start": {
+                        "text": "Старт"
+                      },
+                      "variants": {
+                        "text": "Варианты"
+                      },
+                      "document": {
+                        "text": "Документ"
+                      },
+                      "catalog-failed": {
+                        "text": "Каталог не загрузился"
+                      },
+                      "other": {
+                        "text": "Другое"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Обычно (p50)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Медленные (p95)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Открытий с цифрами"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.5, sum by (le, domain, page) (((front_first_load_seconds_bucket{front=\"kpi-sales\", domain=~\"$domain\"} unless front_first_load_seconds_bucket{front=\"kpi-sales\", domain=~\"$domain\"} offset $__range) * 1 or increase(front_first_load_seconds_bucket{front=\"kpi-sales\", domain=~\"$domain\"}[$__range]))))",
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le, domain, page) (((front_first_load_seconds_bucket{front=\"kpi-sales\", domain=~\"$domain\"} unless front_first_load_seconds_bucket{front=\"kpi-sales\", domain=~\"$domain\"} offset $__range) * 1 or increase(front_first_load_seconds_bucket{front=\"kpi-sales\", domain=~\"$domain\"}[$__range]))))",
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "C",
+          "expr": "round(sum by (domain, page) (((front_first_load_seconds_count{front=\"kpi-sales\", domain=~\"$domain\"} unless front_first_load_seconds_count{front=\"kpi-sales\", domain=~\"$domain\"} offset $__range) * 1 or increase(front_first_load_seconds_count{front=\"kpi-sales\", domain=~\"$domain\"}[$__range]))))",
+          "format": "table",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "domain": "Портал",
+              "page": "Экран",
+              "Value #A": "Обычно (p50)",
+              "Value #B": "Медленные (p95)",
+              "Value #C": "Открытий с цифрами"
+            }
+          }
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 1,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      }
+    },
+    {
+      "id": 3,
+      "type": "table",
+      "title": "Конструктор: по порталам и экранам за выбранный период",
+      "description": "То же для конструктора КП: от открытия приложения до первого рабочего экрана.",
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Экран"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "all": {
+                        "text": "Всё"
+                      },
+                      "events": {
+                        "text": "События"
+                      },
+                      "callings": {
+                        "text": "Звонки"
+                      },
+                      "merged": {
+                        "text": "Сводный"
+                      },
+                      "digest": {
+                        "text": "Дайджест"
+                      },
+                      "finance": {
+                        "text": "Финансы"
+                      },
+                      "ai": {
+                        "text": "AI"
+                      },
+                      "start": {
+                        "text": "Старт"
+                      },
+                      "variants": {
+                        "text": "Варианты"
+                      },
+                      "document": {
+                        "text": "Документ"
+                      },
+                      "catalog-failed": {
+                        "text": "Каталог не загрузился"
+                      },
+                      "other": {
+                        "text": "Другое"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Обычно (p50)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Медленные (p95)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Открытий с цифрами"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.5, sum by (le, domain, page) (((front_first_load_seconds_bucket{front=\"konstructor\", domain=~\"$domain\"} unless front_first_load_seconds_bucket{front=\"konstructor\", domain=~\"$domain\"} offset $__range) * 1 or increase(front_first_load_seconds_bucket{front=\"konstructor\", domain=~\"$domain\"}[$__range]))))",
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le, domain, page) (((front_first_load_seconds_bucket{front=\"konstructor\", domain=~\"$domain\"} unless front_first_load_seconds_bucket{front=\"konstructor\", domain=~\"$domain\"} offset $__range) * 1 or increase(front_first_load_seconds_bucket{front=\"konstructor\", domain=~\"$domain\"}[$__range]))))",
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "C",
+          "expr": "round(sum by (domain, page) (((front_first_load_seconds_count{front=\"konstructor\", domain=~\"$domain\"} unless front_first_load_seconds_count{front=\"konstructor\", domain=~\"$domain\"} offset $__range) * 1 or increase(front_first_load_seconds_count{front=\"konstructor\", domain=~\"$domain\"}[$__range]))))",
+          "format": "table",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "domain": "Портал",
+              "page": "Экран",
+              "Value #A": "Обычно (p50)",
+              "Value #B": "Медленные (p95)",
+              "Value #C": "Открытий с цифрами"
+            }
+          }
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 1,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      }
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Отчёт KPI: как менялось (за последний час в каждой точке)",
+      "description": "Открытий мало, поэтому каждая точка считается по часу. Пусто — никто не открывал.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "showPoints": "always",
+            "pointSize": 5
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.5, sum by (le, domain) (((front_first_load_seconds_bucket{front=\"kpi-sales\", domain=~\"$domain\"} unless front_first_load_seconds_bucket{front=\"kpi-sales\", domain=~\"$domain\"} offset 1h) * 1 or increase(front_first_load_seconds_bucket{front=\"kpi-sales\", domain=~\"$domain\"}[1h]))))",
+          "legendFormat": "p50 · {{domain}}"
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le, domain) (((front_first_load_seconds_bucket{front=\"kpi-sales\", domain=~\"$domain\"} unless front_first_load_seconds_bucket{front=\"kpi-sales\", domain=~\"$domain\"} offset 1h) * 1 or increase(front_first_load_seconds_bucket{front=\"kpi-sales\", domain=~\"$domain\"}[1h]))))",
+          "legendFormat": "p95 · {{domain}}"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Конструктор: как менялось (за последний час в каждой точке)",
+      "description": "Открытий мало, поэтому каждая точка считается по часу. Пусто — никто не открывал.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "showPoints": "always",
+            "pointSize": 5
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.5, sum by (le, domain) (((front_first_load_seconds_bucket{front=\"konstructor\", domain=~\"$domain\"} unless front_first_load_seconds_bucket{front=\"konstructor\", domain=~\"$domain\"} offset 1h) * 1 or increase(front_first_load_seconds_bucket{front=\"konstructor\", domain=~\"$domain\"}[1h]))))",
+          "legendFormat": "p50 · {{domain}}"
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le, domain) (((front_first_load_seconds_bucket{front=\"konstructor\", domain=~\"$domain\"} unless front_first_load_seconds_bucket{front=\"konstructor\", domain=~\"$domain\"} offset 1h) * 1 or increase(front_first_load_seconds_bucket{front=\"konstructor\", domain=~\"$domain\"}[1h]))))",
+          "legendFormat": "p95 · {{domain}}"
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 9,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      }
+    },
+    {
+      "id": 6,
+      "type": "row",
+      "title": "2. Из чего складывается время",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 17,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 7,
+      "type": "bargauge",
+      "title": "Отчёт KPI: на какой секунде пройден каждый шаг (медиана)",
+      "description": "Секунды считаются от открытия приложения, а не длительность самого шага: долгий шаг — это большой разрыв с предыдущим. По всем порталам вместе: портал в этом замере не пишется.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "decimals": 1,
+          "min": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.5, sum by (le) (((front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"document\"} unless front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"document\"} offset $__range) * 1 or increase(front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"document\"}[$__range]))))",
+          "legendFormat": "страница загрузилась",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.5, sum by (le) (((front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"bitrix-started\"} unless front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"bitrix-started\"} offset $__range) * 1 or increase(front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"bitrix-started\"}[$__range]))))",
+          "legendFormat": "связь с Битриксом",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "C",
+          "expr": "histogram_quantile(0.5, sum by (le) (((front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"session-ready\"} unless front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"session-ready\"} offset $__range) * 1 or increase(front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"session-ready\"}[$__range]))))",
+          "legendFormat": "вход на портал",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "D",
+          "expr": "histogram_quantile(0.5, sum by (le) (((front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"app-data\"} unless front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"app-data\"} offset $__range) * 1 or increase(front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"app-data\"}[$__range]))))",
+          "legendFormat": "данные приложения",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "E",
+          "expr": "histogram_quantile(0.5, sum by (le) (((front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"departments\"} unless front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"departments\"} offset $__range) * 1 or increase(front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"departments\"}[$__range]))))",
+          "legendFormat": "отделы и сотрудники",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "F",
+          "expr": "histogram_quantile(0.5, sum by (le) (((front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"filter\"} unless front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"filter\"} offset $__range) * 1 or increase(front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"filter\"}[$__range]))))",
+          "legendFormat": "сохранённый фильтр",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "G",
+          "expr": "histogram_quantile(0.5, sum by (le) (((front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"first-request\"} unless front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"first-request\"} offset $__range) * 1 or increase(front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"first-request\"}[$__range]))))",
+          "legendFormat": "первый запрос отчёта",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "H",
+          "expr": "histogram_quantile(0.5, sum by (le) (((front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"events-shown\"} unless front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"events-shown\"} offset $__range) * 1 or increase(front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"events-shown\"}[$__range]))))",
+          "legendFormat": "показаны события",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "I",
+          "expr": "histogram_quantile(0.5, sum by (le) (((front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"calls-shown\"} unless front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"calls-shown\"} offset $__range) * 1 or increase(front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"calls-shown\"}[$__range]))))",
+          "legendFormat": "показаны звонки",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "J",
+          "expr": "histogram_quantile(0.5, sum by (le) (((front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"digest-shown\"} unless front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"digest-shown\"} offset $__range) * 1 or increase(front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"digest-shown\"}[$__range]))))",
+          "legendFormat": "показан дайджест",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "K",
+          "expr": "histogram_quantile(0.5, sum by (le) (((front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"catalog-ready\"} unless front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"catalog-ready\"} offset $__range) * 1 or increase(front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"catalog-ready\"}[$__range]))))",
+          "legendFormat": "каталог готов",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "L",
+          "expr": "histogram_quantile(0.5, sum by (le) (((front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"snapshot-ready\"} unless front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"snapshot-ready\"} offset $__range) * 1 or increase(front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"snapshot-ready\"}[$__range]))))",
+          "legendFormat": "показан прошлый снимок",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "M",
+          "expr": "histogram_quantile(0.5, sum by (le) (((front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"entry-shown\"} unless front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"entry-shown\"} offset $__range) * 1 or increase(front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"entry-shown\"}[$__range]))))",
+          "legendFormat": "открыт первый экран",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "N",
+          "expr": "histogram_quantile(0.5, sum by (le) (((front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"numbers-shown\"} unless front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"numbers-shown\"} offset $__range) * 1 or increase(front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"numbers-shown\"}[$__range]))))",
+          "legendFormat": "все цифры на экране",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 12,
+        "h": 12
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      }
+    },
+    {
+      "id": 8,
+      "type": "bargauge",
+      "title": "Конструктор: на какой секунде пройден каждый шаг (медиана)",
+      "description": "Секунды считаются от открытия приложения, а не длительность самого шага: долгий шаг — это большой разрыв с предыдущим. По всем порталам вместе: портал в этом замере не пишется.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "decimals": 1,
+          "min": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.5, sum by (le) (((front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"document\"} unless front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"document\"} offset $__range) * 1 or increase(front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"document\"}[$__range]))))",
+          "legendFormat": "страница загрузилась",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.5, sum by (le) (((front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"bitrix-started\"} unless front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"bitrix-started\"} offset $__range) * 1 or increase(front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"bitrix-started\"}[$__range]))))",
+          "legendFormat": "связь с Битриксом",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "C",
+          "expr": "histogram_quantile(0.5, sum by (le) (((front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"session-ready\"} unless front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"session-ready\"} offset $__range) * 1 or increase(front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"session-ready\"}[$__range]))))",
+          "legendFormat": "вход на портал",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "D",
+          "expr": "histogram_quantile(0.5, sum by (le) (((front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"app-data\"} unless front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"app-data\"} offset $__range) * 1 or increase(front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"app-data\"}[$__range]))))",
+          "legendFormat": "данные приложения",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "E",
+          "expr": "histogram_quantile(0.5, sum by (le) (((front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"departments\"} unless front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"departments\"} offset $__range) * 1 or increase(front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"departments\"}[$__range]))))",
+          "legendFormat": "отделы и сотрудники",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "F",
+          "expr": "histogram_quantile(0.5, sum by (le) (((front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"filter\"} unless front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"filter\"} offset $__range) * 1 or increase(front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"filter\"}[$__range]))))",
+          "legendFormat": "сохранённый фильтр",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "G",
+          "expr": "histogram_quantile(0.5, sum by (le) (((front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"first-request\"} unless front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"first-request\"} offset $__range) * 1 or increase(front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"first-request\"}[$__range]))))",
+          "legendFormat": "первый запрос отчёта",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "H",
+          "expr": "histogram_quantile(0.5, sum by (le) (((front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"events-shown\"} unless front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"events-shown\"} offset $__range) * 1 or increase(front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"events-shown\"}[$__range]))))",
+          "legendFormat": "показаны события",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "I",
+          "expr": "histogram_quantile(0.5, sum by (le) (((front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"calls-shown\"} unless front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"calls-shown\"} offset $__range) * 1 or increase(front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"calls-shown\"}[$__range]))))",
+          "legendFormat": "показаны звонки",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "J",
+          "expr": "histogram_quantile(0.5, sum by (le) (((front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"digest-shown\"} unless front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"digest-shown\"} offset $__range) * 1 or increase(front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"digest-shown\"}[$__range]))))",
+          "legendFormat": "показан дайджест",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "K",
+          "expr": "histogram_quantile(0.5, sum by (le) (((front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"catalog-ready\"} unless front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"catalog-ready\"} offset $__range) * 1 or increase(front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"catalog-ready\"}[$__range]))))",
+          "legendFormat": "каталог готов",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "L",
+          "expr": "histogram_quantile(0.5, sum by (le) (((front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"snapshot-ready\"} unless front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"snapshot-ready\"} offset $__range) * 1 or increase(front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"snapshot-ready\"}[$__range]))))",
+          "legendFormat": "показан прошлый снимок",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "M",
+          "expr": "histogram_quantile(0.5, sum by (le) (((front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"entry-shown\"} unless front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"entry-shown\"} offset $__range) * 1 or increase(front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"entry-shown\"}[$__range]))))",
+          "legendFormat": "открыт первый экран",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "N",
+          "expr": "histogram_quantile(0.5, sum by (le) (((front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"numbers-shown\"} unless front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"numbers-shown\"} offset $__range) * 1 or increase(front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"numbers-shown\"}[$__range]))))",
+          "legendFormat": "все цифры на экране",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 18,
+        "w": 12,
+        "h": 12
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      }
+    },
+    {
+      "id": 9,
+      "type": "row",
+      "title": "3. Как пришли цифры и кто не дождался",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 30,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 10,
+      "type": "table",
+      "title": "Чем кончались открытия",
+      "description": "За выбранный период, по всем порталам вместе.",
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Приложение"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "kpi-sales": {
+                        "text": "Отчёт KPI"
+                      },
+                      "konstructor": {
+                        "text": "Конструктор"
+                      },
+                      "other": {
+                        "text": "Другое"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Экран"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "all": {
+                        "text": "Всё"
+                      },
+                      "events": {
+                        "text": "События"
+                      },
+                      "callings": {
+                        "text": "Звонки"
+                      },
+                      "merged": {
+                        "text": "Сводный"
+                      },
+                      "digest": {
+                        "text": "Дайджест"
+                      },
+                      "finance": {
+                        "text": "Финансы"
+                      },
+                      "ai": {
+                        "text": "AI"
+                      },
+                      "start": {
+                        "text": "Старт"
+                      },
+                      "variants": {
+                        "text": "Варианты"
+                      },
+                      "document": {
+                        "text": "Документ"
+                      },
+                      "catalog-failed": {
+                        "text": "Каталог не загрузился"
+                      },
+                      "other": {
+                        "text": "Другое"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Всего открытий"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Закрыли, не дождавшись"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Ошибка"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Доля не дождавшихся"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "round(sum by (front, page) (((front_first_load_total unless front_first_load_total offset $__range) * 1 or increase(front_first_load_total[$__range]))))",
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "B",
+          "expr": "round(sum by (front, page) (((front_first_load_total{result=\"abandoned\"} unless front_first_load_total{result=\"abandoned\"} offset $__range) * 1 or increase(front_first_load_total{result=\"abandoned\"}[$__range]))))",
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "C",
+          "expr": "round(sum by (front, page) (((front_first_load_total{result=\"error\"} unless front_first_load_total{result=\"error\"} offset $__range) * 1 or increase(front_first_load_total{result=\"error\"}[$__range]))))",
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "D",
+          "expr": "(sum by (front, page) (((front_first_load_total{result=\"abandoned\"} unless front_first_load_total{result=\"abandoned\"} offset $__range) * 1 or increase(front_first_load_total{result=\"abandoned\"}[$__range]))) or sum by (front, page) (((front_first_load_total unless front_first_load_total offset $__range) * 1 or increase(front_first_load_total[$__range]))) * 0) / sum by (front, page) (((front_first_load_total unless front_first_load_total offset $__range) * 1 or increase(front_first_load_total[$__range])))",
+          "format": "table",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "front": "Приложение",
+              "page": "Экран",
+              "Value #A": "Всего открытий",
+              "Value #B": "Закрыли, не дождавшись",
+              "Value #C": "Ошибка",
+              "Value #D": "Доля не дождавшихся"
+            }
+          }
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 31,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      }
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "Открытия по исходу",
+      "description": "Сколько раз за час приложение открыли и чем это кончилось.",
+      "interval": "1h",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 80,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (front, result) (((front_first_load_total unless front_first_load_total offset 1h) * 1 or increase(front_first_load_total[1h])))",
+          "legendFormat": "[{{front}}] · [{{result}}]"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[kpi-sales\\](.*)$",
+            "renamePattern": "$1Отчёт KPI$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[konstructor\\](.*)$",
+            "renamePattern": "$1Конструктор$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[other\\](.*)$",
+            "renamePattern": "$1Другое$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[shown\\](.*)$",
+            "renamePattern": "$1цифры показаны$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[error\\](.*)$",
+            "renamePattern": "$1ошибка$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[abandoned\\](.*)$",
+            "renamePattern": "$1закрыли, не дождавшись$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[other\\](.*)$",
+            "renamePattern": "$1другое$2"
+          }
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 31,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      }
+    },
+    {
+      "id": 12,
+      "type": "table",
+      "title": "Как пришли цифры",
+      "description": "Только открытия, где цифры показаны. «Опросом очереди» — сокет не сработал, и человек ждал дольше нужного.",
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Приложение"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "kpi-sales": {
+                        "text": "Отчёт KPI"
+                      },
+                      "konstructor": {
+                        "text": "Конструктор"
+                      },
+                      "other": {
+                        "text": "Другое"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Как пришли"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "ready": {
+                        "text": "сразу ответом"
+                      },
+                      "ws": {
+                        "text": "по сокету"
+                      },
+                      "poll": {
+                        "text": "опросом очереди"
+                      },
+                      "none": {
+                        "text": "нет"
+                      },
+                      "other": {
+                        "text": "другое"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Открытий"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "round(sum by (front, delivery) (((front_first_load_total{result=\"shown\"} unless front_first_load_total{result=\"shown\"} offset $__range) * 1 or increase(front_first_load_total{result=\"shown\"}[$__range]))))",
+          "format": "table",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "front": "Приложение",
+              "delivery": "Как пришли",
+              "Value": "Открытий"
+            }
+          }
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 39,
+        "w": 9,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      }
+    },
+    {
+      "id": 13,
+      "type": "table",
+      "title": "Откуда первые цифры",
+      "description": "«Прошлый снимок» — сразу показали сохранённое в браузере с прошлого раза.",
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Приложение"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "kpi-sales": {
+                        "text": "Отчёт KPI"
+                      },
+                      "konstructor": {
+                        "text": "Конструктор"
+                      },
+                      "other": {
+                        "text": "Другое"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Откуда"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "server": {
+                        "text": "с сервера"
+                      },
+                      "snapshot": {
+                        "text": "прошлый снимок из браузера"
+                      },
+                      "none": {
+                        "text": "нет"
+                      },
+                      "other": {
+                        "text": "другое"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Открытий"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "round(sum by (front, source) (((front_first_load_total{result=\"shown\"} unless front_first_load_total{result=\"shown\"} offset $__range) * 1 or increase(front_first_load_total{result=\"shown\"}[$__range]))))",
+          "format": "table",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "front": "Приложение",
+              "source": "Откуда",
+              "Value": "Открытий"
+            }
+          }
+        }
+      ],
+      "gridPos": {
+        "x": 9,
+        "y": 39,
+        "w": 9,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      }
+    },
+    {
+      "id": 14,
+      "type": "table",
+      "title": "Замеры, которые не записаны",
+      "description": "Если тут большие числа, остальные панели раздела видят не всё.",
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Почему"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "rate_limit": {
+                        "text": "слишком часто"
+                      },
+                      "unreadable": {
+                        "text": "не разобрать"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Замеров"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "round(sum by (reason) (((front_first_load_rejected_total unless front_first_load_rejected_total offset $__range) * 1 or increase(front_first_load_rejected_total[$__range]))))",
+          "format": "table",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "reason": "Почему",
+              "Value": "Замеров"
+            }
+          }
+        }
+      ],
+      "gridPos": {
+        "x": 18,
+        "y": 39,
+        "w": 6,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      }
+    },
+    {
+      "id": 15,
+      "type": "row",
+      "title": "4. Расчёт отчёта на сервере",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 47,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 16,
+      "type": "table",
+      "title": "Сколько считались отчёт и дайджест: наша база против Битрикса",
+      "description": "Время самого расчёта без ожидания в очереди. Автообновление дайджеста сюда не входит: его никто не ждёт.",
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Что считали"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "report": {
+                        "text": "отчёт"
+                      },
+                      "calling": {
+                        "text": "звонки"
+                      },
+                      "digest": {
+                        "text": "дайджест"
+                      },
+                      "digest_auto": {
+                        "text": "автодайджест"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Откуда числа"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "store": {
+                        "text": "наша база"
+                      },
+                      "bitrix": {
+                        "text": "Битрикс"
+                      },
+                      "mixed": {
+                        "text": "база и Битрикс"
+                      },
+                      "cache": {
+                        "text": "кэш"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Обычно (p50)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Медленные (p95)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Расчётов"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.5, sum by (le, exported_job, source) (((kpi_job_seconds_bucket{domain=~\"$domain\"} unless kpi_job_seconds_bucket{domain=~\"$domain\"} offset $__range) * 1 or increase(kpi_job_seconds_bucket{domain=~\"$domain\"}[$__range]))))",
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le, exported_job, source) (((kpi_job_seconds_bucket{domain=~\"$domain\"} unless kpi_job_seconds_bucket{domain=~\"$domain\"} offset $__range) * 1 or increase(kpi_job_seconds_bucket{domain=~\"$domain\"}[$__range]))))",
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "C",
+          "expr": "round(sum by (exported_job, source) (((kpi_job_seconds_count{domain=~\"$domain\"} unless kpi_job_seconds_count{domain=~\"$domain\"} offset $__range) * 1 or increase(kpi_job_seconds_count{domain=~\"$domain\"}[$__range]))))",
+          "format": "table",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "exported_job": "Что считали",
+              "source": "Откуда числа",
+              "Value #A": "Обычно (p50)",
+              "Value #B": "Медленные (p95)",
+              "Value #C": "Расчётов"
+            }
+          }
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 48,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      }
+    },
+    {
+      "id": 17,
+      "type": "table",
+      "title": "От запроса до первых цифр на сервере, по порталам",
+      "description": "Вместе с ожиданием в очереди: сколько прошло, пока человеку отправили первые цифры.",
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Что считали"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "report": {
+                        "text": "отчёт"
+                      },
+                      "calling": {
+                        "text": "звонки"
+                      },
+                      "digest": {
+                        "text": "дайджест"
+                      },
+                      "digest_auto": {
+                        "text": "автодайджест"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Обычно (p50)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Медленные (p95)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Расчётов"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.5, sum by (le, domain, exported_job) (((kpi_first_numbers_seconds_bucket{domain=~\"$domain\"} unless kpi_first_numbers_seconds_bucket{domain=~\"$domain\"} offset $__range) * 1 or increase(kpi_first_numbers_seconds_bucket{domain=~\"$domain\"}[$__range]))))",
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le, domain, exported_job) (((kpi_first_numbers_seconds_bucket{domain=~\"$domain\"} unless kpi_first_numbers_seconds_bucket{domain=~\"$domain\"} offset $__range) * 1 or increase(kpi_first_numbers_seconds_bucket{domain=~\"$domain\"}[$__range]))))",
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "C",
+          "expr": "round(sum by (domain, exported_job) (((kpi_first_numbers_seconds_count{domain=~\"$domain\"} unless kpi_first_numbers_seconds_count{domain=~\"$domain\"} offset $__range) * 1 or increase(kpi_first_numbers_seconds_count{domain=~\"$domain\"}[$__range]))))",
+          "format": "table",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "domain": "Портал",
+              "exported_job": "Что считали",
+              "Value #A": "Обычно (p50)",
+              "Value #B": "Медленные (p95)",
+              "Value #C": "Расчётов"
+            }
+          }
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 48,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      }
+    },
+    {
+      "id": 18,
+      "type": "timeseries",
+      "title": "Время расчёта, p95 (за час в каждой точке)",
+      "description": "Сравнение: из нашей базы или из Битрикса.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "showPoints": "always",
+            "pointSize": 5
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le, exported_job, source) (((kpi_job_seconds_bucket{domain=~\"$domain\"} unless kpi_job_seconds_bucket{domain=~\"$domain\"} offset 1h) * 1 or increase(kpi_job_seconds_bucket{domain=~\"$domain\"}[1h]))))",
+          "legendFormat": "[{{exported_job}}] · [{{source}}]"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[report\\](.*)$",
+            "renamePattern": "$1отчёт$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[calling\\](.*)$",
+            "renamePattern": "$1звонки$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[digest\\](.*)$",
+            "renamePattern": "$1дайджест$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[digest_auto\\](.*)$",
+            "renamePattern": "$1автодайджест$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[store\\](.*)$",
+            "renamePattern": "$1наша база$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[bitrix\\](.*)$",
+            "renamePattern": "$1Битрикс$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[mixed\\](.*)$",
+            "renamePattern": "$1база и Битрикс$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[cache\\](.*)$",
+            "renamePattern": "$1кэш$2"
+          }
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 56,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      }
+    },
+    {
+      "id": 19,
+      "type": "timeseries",
+      "title": "От запроса до первых цифр, p95 (за час в каждой точке)",
+      "description": "По порталам.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "showPoints": "always",
+            "pointSize": 5
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le, domain, exported_job) (((kpi_first_numbers_seconds_bucket{domain=~\"$domain\"} unless kpi_first_numbers_seconds_bucket{domain=~\"$domain\"} offset 1h) * 1 or increase(kpi_first_numbers_seconds_bucket{domain=~\"$domain\"}[1h]))))",
+          "legendFormat": "{{domain}} · [{{exported_job}}]"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[report\\](.*)$",
+            "renamePattern": "$1отчёт$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[calling\\](.*)$",
+            "renamePattern": "$1звонки$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[digest\\](.*)$",
+            "renamePattern": "$1дайджест$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[digest_auto\\](.*)$",
+            "renamePattern": "$1автодайджест$2"
+          }
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 56,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      }
+    },
+    {
+      "id": 20,
+      "type": "table",
+      "title": "Этапы расчёта отчёта",
+      "description": "По всем порталам. «Наша база» с источником «Битрикс» — база отказала, и это время добавилось к чтению из Битрикса. Просроченные задачи считаются одновременно с базой, а не после.",
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Этап"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "store": {
+                        "text": "наша база"
+                      },
+                      "tasks_overdue": {
+                        "text": "просроченные задачи"
+                      },
+                      "bitrix_batch": {
+                        "text": "основной запрос в Битрикс"
+                      },
+                      "extras": {
+                        "text": "дополнительные колонки"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Откуда числа"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "store": {
+                        "text": "наша база"
+                      },
+                      "bitrix": {
+                        "text": "Битрикс"
+                      },
+                      "mixed": {
+                        "text": "база и Битрикс"
+                      },
+                      "cache": {
+                        "text": "кэш"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Обычно (p50)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Медленные (p95)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.5, sum by (le, phase, source) (((kpi_report_phase_seconds_bucket unless kpi_report_phase_seconds_bucket offset $__range) * 1 or increase(kpi_report_phase_seconds_bucket[$__range]))))",
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le, phase, source) (((kpi_report_phase_seconds_bucket unless kpi_report_phase_seconds_bucket offset $__range) * 1 or increase(kpi_report_phase_seconds_bucket[$__range]))))",
+          "format": "table",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "phase": "Этап",
+              "source": "Откуда числа",
+              "Value #A": "Обычно (p50)",
+              "Value #B": "Медленные (p95)"
+            }
+          }
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 64,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      }
+    },
+    {
+      "id": 21,
+      "type": "timeseries",
+      "title": "Чем кончались расчёты",
+      "description": "Каждая попытка за час.",
+      "interval": "1h",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 80,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (exported_job, outcome) (((kpi_jobs_total{domain=~\"$domain\"} unless kpi_jobs_total{domain=~\"$domain\"} offset 1h) * 1 or increase(kpi_jobs_total{domain=~\"$domain\"}[1h])))",
+          "legendFormat": "[{{exported_job}}] · [{{outcome}}]"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[report\\](.*)$",
+            "renamePattern": "$1отчёт$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[calling\\](.*)$",
+            "renamePattern": "$1звонки$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[digest\\](.*)$",
+            "renamePattern": "$1дайджест$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[digest_auto\\](.*)$",
+            "renamePattern": "$1автодайджест$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[ok\\](.*)$",
+            "renamePattern": "$1успешно$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[failed\\](.*)$",
+            "renamePattern": "$1сбой$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[superseded\\](.*)$",
+            "renamePattern": "$1отменён (пересчитали заново)$2"
+          }
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 64,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      }
+    },
+    {
+      "id": 22,
+      "type": "row",
+      "title": "5. Наша база: пустили отчёт в неё или пошли в Битрикс",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 72,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 23,
+      "type": "table",
+      "title": "Доля отчётов из нашей базы",
+      "description": "Чем ближе к 100 %, тем лучше. Только порталы, где база включена. Нажатия «Пересчитать» не считаются: там Битрикс читают по просьбе человека.",
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Что читали"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "events": {
+                        "text": "события"
+                      },
+                      "calls": {
+                        "text": "звонки"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Из базы"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Всего"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(sum by (domain, kind) (((kpi_day_store_gate_total{decision=\"store\", domain=~\"$domain\"} unless kpi_day_store_gate_total{decision=\"store\", domain=~\"$domain\"} offset $__range) * 1 or increase(kpi_day_store_gate_total{decision=\"store\", domain=~\"$domain\"}[$__range]))) or sum by (domain, kind) (((kpi_day_store_gate_total{reason!~\"force|rereading\", domain=~\"$domain\"} unless kpi_day_store_gate_total{reason!~\"force|rereading\", domain=~\"$domain\"} offset $__range) * 1 or increase(kpi_day_store_gate_total{reason!~\"force|rereading\", domain=~\"$domain\"}[$__range]))) * 0) / sum by (domain, kind) (((kpi_day_store_gate_total{reason!~\"force|rereading\", domain=~\"$domain\"} unless kpi_day_store_gate_total{reason!~\"force|rereading\", domain=~\"$domain\"} offset $__range) * 1 or increase(kpi_day_store_gate_total{reason!~\"force|rereading\", domain=~\"$domain\"}[$__range])))",
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "B",
+          "expr": "round(sum by (domain, kind) (((kpi_day_store_gate_total{reason!~\"force|rereading\", domain=~\"$domain\"} unless kpi_day_store_gate_total{reason!~\"force|rereading\", domain=~\"$domain\"} offset $__range) * 1 or increase(kpi_day_store_gate_total{reason!~\"force|rereading\", domain=~\"$domain\"}[$__range]))))",
+          "format": "table",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "domain": "Портал",
+              "kind": "Что читали",
+              "Value #A": "Из базы",
+              "Value #B": "Всего"
+            }
+          }
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 73,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      }
+    },
+    {
+      "id": 24,
+      "type": "timeseries",
+      "title": "Решения: из базы или из Битрикса",
+      "description": "Сколько раз за час.",
+      "interval": "1h",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 80,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (kind, decision) (((kpi_day_store_gate_total{domain=~\"$domain\"} unless kpi_day_store_gate_total{domain=~\"$domain\"} offset 1h) * 1 or increase(kpi_day_store_gate_total{domain=~\"$domain\"}[1h])))",
+          "legendFormat": "[{{kind}}] · [{{decision}}]"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[events\\](.*)$",
+            "renamePattern": "$1события$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[calls\\](.*)$",
+            "renamePattern": "$1звонки$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[store\\](.*)$",
+            "renamePattern": "$1из базы$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[bitrix\\](.*)$",
+            "renamePattern": "$1из Битрикса$2"
+          }
+        }
+      ],
+      "gridPos": {
+        "x": 8,
+        "y": 73,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      }
+    },
+    {
+      "id": 25,
+      "type": "table",
+      "title": "Почему пошли в Битрикс",
+      "description": "Причины за выбранный период. Нажатие «Пересчитать» — не сбой: человек сам попросил свежие данные.",
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Что читали"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "events": {
+                        "text": "события"
+                      },
+                      "calls": {
+                        "text": "звонки"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Причина"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "ready": {
+                        "text": "база готова"
+                      },
+                      "topped_up": {
+                        "text": "дождались дочитки"
+                      },
+                      "history_not_ready": {
+                        "text": "«К исполнению» взяли из Битрикса: в базе нет дней до начала периода"
+                      },
+                      "days_missing": {
+                        "text": "дни периода ещё не загружены в базу"
+                      },
+                      "days_error": {
+                        "text": "загрузка дня в базу упала"
+                      },
+                      "wait_expired": {
+                        "text": "дочитка не успела за отведённое время"
+                      },
+                      "top_up_failed": {
+                        "text": "дочитка не удалась"
+                      },
+                      "busy": {
+                        "text": "в базу шла загрузка истории или ночная работа"
+                      },
+                      "rereading": {
+                        "text": "ещё шёл пересчёт по кнопке «Пересчитать»"
+                      },
+                      "force": {
+                        "text": "нажали «Пересчитать»"
+                      },
+                      "store_error": {
+                        "text": "сбой нашей базы"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Раз"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "round(sum by (domain, kind, reason) (((kpi_day_store_gate_total{reason!~\"ready|topped_up\", domain=~\"$domain\"} unless kpi_day_store_gate_total{reason!~\"ready|topped_up\", domain=~\"$domain\"} offset $__range) * 1 or increase(kpi_day_store_gate_total{reason!~\"ready|topped_up\", domain=~\"$domain\"}[$__range]))))",
+          "format": "table",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "domain": "Портал",
+              "kind": "Что читали",
+              "reason": "Причина",
+              "Value": "Раз"
+            }
+          }
+        }
+      ],
+      "gridPos": {
+        "x": 16,
+        "y": 73,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      }
+    },
+    {
+      "id": 26,
+      "type": "table",
+      "title": "Сколько отчёт стоял, пока проверяли базу",
+      "description": "По всем порталам. Цель — не дольше пары секунд.",
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Что читали"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "events": {
+                        "text": "события"
+                      },
+                      "calls": {
+                        "text": "звонки"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Решение"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "store": {
+                        "text": "из базы"
+                      },
+                      "bitrix": {
+                        "text": "из Битрикса"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Обычно (p50)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Медленные (p95)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.5, sum by (le, kind, decision) (((kpi_day_store_gate_seconds_bucket unless kpi_day_store_gate_seconds_bucket offset $__range) * 1 or increase(kpi_day_store_gate_seconds_bucket[$__range]))))",
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le, kind, decision) (((kpi_day_store_gate_seconds_bucket unless kpi_day_store_gate_seconds_bucket offset $__range) * 1 or increase(kpi_day_store_gate_seconds_bucket[$__range]))))",
+          "format": "table",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "kind": "Что читали",
+              "decision": "Решение",
+              "Value #A": "Обычно (p50)",
+              "Value #B": "Медленные (p95)"
+            }
+          }
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 81,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      }
+    },
+    {
+      "id": 27,
+      "type": "table",
+      "title": "Дочитка свежих изменений из Битрикса в базу",
+      "description": "Пока идёт дочитка, отчёт может её ждать. «Повод» — кто её запустил.",
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Повод"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "schedule": {
+                        "text": "по расписанию"
+                      },
+                      "entry": {
+                        "text": "открыли приложение"
+                      },
+                      "report": {
+                        "text": "открыли отчёт"
+                      },
+                      "sheet": {
+                        "text": "запись в Google-таблицу"
+                      },
+                      "nightly": {
+                        "text": "ночная работа"
+                      },
+                      "check": {
+                        "text": "сверка с Битриксом"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Итог"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "ok": {
+                        "text": "успешно"
+                      },
+                      "partial": {
+                        "text": "частично, остаток в следующий раз"
+                      },
+                      "error": {
+                        "text": "не удалась"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Обычно (p50)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Медленные (p95)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Дочиток"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.5, sum by (le, domain, trigger, outcome) (((kpi_day_store_top_up_seconds_bucket{domain=~\"$domain\"} unless kpi_day_store_top_up_seconds_bucket{domain=~\"$domain\"} offset $__range) * 1 or increase(kpi_day_store_top_up_seconds_bucket{domain=~\"$domain\"}[$__range]))))",
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le, domain, trigger, outcome) (((kpi_day_store_top_up_seconds_bucket{domain=~\"$domain\"} unless kpi_day_store_top_up_seconds_bucket{domain=~\"$domain\"} offset $__range) * 1 or increase(kpi_day_store_top_up_seconds_bucket{domain=~\"$domain\"}[$__range]))))",
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "C",
+          "expr": "round(sum by (domain, trigger, outcome) (((kpi_day_store_top_up_seconds_count{domain=~\"$domain\"} unless kpi_day_store_top_up_seconds_count{domain=~\"$domain\"} offset $__range) * 1 or increase(kpi_day_store_top_up_seconds_count{domain=~\"$domain\"}[$__range]))))",
+          "format": "table",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "domain": "Портал",
+              "trigger": "Повод",
+              "outcome": "Итог",
+              "Value #A": "Обычно (p50)",
+              "Value #B": "Медленные (p95)",
+              "Value #C": "Дочиток"
+            }
+          }
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 81,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      }
+    },
+    {
+      "id": 28,
+      "type": "row",
+      "title": "6. Дайджест по разделам",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 89,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 29,
+      "type": "table",
+      "title": "Сколько занимает каждый раздел дайджеста",
+      "description": "По всем порталам. Разделы считаются по очереди: общее время — их сумма.",
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Раздел"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "records": {
+                        "text": "записи"
+                      },
+                      "calls": {
+                        "text": "звонки"
+                      },
+                      "tasks": {
+                        "text": "задачи"
+                      },
+                      "overdue": {
+                        "text": "просрочки"
+                      },
+                      "presentations": {
+                        "text": "презентации"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Откуда"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "store": {
+                        "text": "наша база"
+                      },
+                      "bitrix": {
+                        "text": "Битрикс"
+                      },
+                      "mixed": {
+                        "text": "база и Битрикс"
+                      },
+                      "cache": {
+                        "text": "кэш"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Обычно (p50)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Медленные (p95)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.5, sum by (le, section, source) (((kpi_digest_section_seconds_bucket unless kpi_digest_section_seconds_bucket offset $__range) * 1 or increase(kpi_digest_section_seconds_bucket[$__range]))))",
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le, section, source) (((kpi_digest_section_seconds_bucket unless kpi_digest_section_seconds_bucket offset $__range) * 1 or increase(kpi_digest_section_seconds_bucket[$__range]))))",
+          "format": "table",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "section": "Раздел",
+              "source": "Откуда",
+              "Value #A": "Обычно (p50)",
+              "Value #B": "Медленные (p95)"
+            }
+          }
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 90,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      }
+    },
+    {
+      "id": 30,
+      "type": "timeseries",
+      "title": "Что дайджест читал из Битрикса",
+      "description": "Штук за час. Чем меньше, тем быстрее дайджест.",
+      "interval": "1h",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 80,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (kind) (((kpi_digest_bitrix_reads_total unless kpi_digest_bitrix_reads_total offset 1h) * 1 or increase(kpi_digest_bitrix_reads_total[1h])))",
+          "legendFormat": "[{{kind}}]"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[tasks\\](.*)$",
+            "renamePattern": "$1задачи$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[task_history\\](.*)$",
+            "renamePattern": "$1истории задач$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[presentation_requests\\](.*)$",
+            "renamePattern": "$1запросы по презентациям$2"
+          }
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 90,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      }
+    },
+    {
+      "id": 31,
+      "type": "row",
+      "title": "7. Очередь расчётов (все порталы вместе)",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 98,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 32,
+      "type": "timeseries",
+      "title": "Сколько задача ждала своей очереди, p95",
+      "description": "Норма — доли секунды. Больше 30 с у отчётов — людям приходится ждать.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "showPoints": "always",
+            "pointSize": 5
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le, queue, exported_job) (((queue_job_wait_seconds_bucket unless queue_job_wait_seconds_bucket offset 10m) * 1 or increase(queue_job_wait_seconds_bucket[10m]))))",
+          "legendFormat": "[{{queue}}] · [{{exported_job}}]"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-kpi-report\\](.*)$",
+            "renamePattern": "$1отчёты и дайджест$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[kpi-day-store\\](.*)$",
+            "renamePattern": "$1наша база по дням$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[kpi-task-store\\](.*)$",
+            "renamePattern": "$1база задач$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[kpi-google-sheet\\](.*)$",
+            "renamePattern": "$1Google-таблицы$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-kpi-report-generate\\](.*)$",
+            "renamePattern": "$1отчёт$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-calling-statistic\\](.*)$",
+            "renamePattern": "$1звонки$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-digest-generate\\](.*)$",
+            "renamePattern": "$1дайджест$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-user-report-generate\\](.*)$",
+            "renamePattern": "$1отчёт сотрудника$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-kpi-plan-mirror\\](.*)$",
+            "renamePattern": "$1планы в Битрикс$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[share-link-refresh\\](.*)$",
+            "renamePattern": "$1публичная ссылка$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[airtime-month-partition\\](.*)$",
+            "renamePattern": "$1эфир за месяц$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[airtime-day-span\\](.*)$",
+            "renamePattern": "$1эфир по дням$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-finance-closed-sales\\](.*)$",
+            "renamePattern": "$1финансы: продажи$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-finance-hot-clients\\](.*)$",
+            "renamePattern": "$1финансы: горячие клиенты$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[kpi-day-store-task\\](.*)$",
+            "renamePattern": "$1база по дням$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[kpi-task-store-task\\](.*)$",
+            "renamePattern": "$1база задач$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[kpi-google-sheet-task\\](.*)$",
+            "renamePattern": "$1Google-таблица$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-ai-analytics-overview\\](.*)$",
+            "renamePattern": "$1AI: обзор$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-ai-analytics-brief\\](.*)$",
+            "renamePattern": "$1AI: сводка$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-ai-analytics-snapshot\\](.*)$",
+            "renamePattern": "$1AI: ночной расчёт$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-ai-analytics-dossier\\](.*)$",
+            "renamePattern": "$1AI: досье$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-ai-analytics-push\\](.*)$",
+            "renamePattern": "$1AI: рассылка$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-ai-analytics-owner-report\\](.*)$",
+            "renamePattern": "$1AI: отчёт собственнику$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-ai-analytics-owner-report-delivery\\](.*)$",
+            "renamePattern": "$1AI: отправка отчёта собственнику$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-ai-analytics-owner-report-export\\](.*)$",
+            "renamePattern": "$1AI: выгрузка отчёта собственнику$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[other\\](.*)$",
+            "renamePattern": "$1другое$2"
+          }
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 99,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      }
+    },
+    {
+      "id": 33,
+      "type": "timeseries",
+      "title": "Считается прямо сейчас",
+      "description": "Задачи в работе.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "showPoints": "always",
+            "pointSize": 5
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (queue, exported_job) (queue_jobs_running)",
+          "legendFormat": "[{{queue}}] · [{{exported_job}}]"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-kpi-report\\](.*)$",
+            "renamePattern": "$1отчёты и дайджест$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[kpi-day-store\\](.*)$",
+            "renamePattern": "$1наша база по дням$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[kpi-task-store\\](.*)$",
+            "renamePattern": "$1база задач$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[kpi-google-sheet\\](.*)$",
+            "renamePattern": "$1Google-таблицы$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-kpi-report-generate\\](.*)$",
+            "renamePattern": "$1отчёт$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-calling-statistic\\](.*)$",
+            "renamePattern": "$1звонки$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-digest-generate\\](.*)$",
+            "renamePattern": "$1дайджест$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-user-report-generate\\](.*)$",
+            "renamePattern": "$1отчёт сотрудника$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-kpi-plan-mirror\\](.*)$",
+            "renamePattern": "$1планы в Битрикс$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[share-link-refresh\\](.*)$",
+            "renamePattern": "$1публичная ссылка$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[airtime-month-partition\\](.*)$",
+            "renamePattern": "$1эфир за месяц$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[airtime-day-span\\](.*)$",
+            "renamePattern": "$1эфир по дням$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-finance-closed-sales\\](.*)$",
+            "renamePattern": "$1финансы: продажи$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-finance-hot-clients\\](.*)$",
+            "renamePattern": "$1финансы: горячие клиенты$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[kpi-day-store-task\\](.*)$",
+            "renamePattern": "$1база по дням$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[kpi-task-store-task\\](.*)$",
+            "renamePattern": "$1база задач$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[kpi-google-sheet-task\\](.*)$",
+            "renamePattern": "$1Google-таблица$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-ai-analytics-overview\\](.*)$",
+            "renamePattern": "$1AI: обзор$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-ai-analytics-brief\\](.*)$",
+            "renamePattern": "$1AI: сводка$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-ai-analytics-snapshot\\](.*)$",
+            "renamePattern": "$1AI: ночной расчёт$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-ai-analytics-dossier\\](.*)$",
+            "renamePattern": "$1AI: досье$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-ai-analytics-push\\](.*)$",
+            "renamePattern": "$1AI: рассылка$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-ai-analytics-owner-report\\](.*)$",
+            "renamePattern": "$1AI: отчёт собственнику$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-ai-analytics-owner-report-delivery\\](.*)$",
+            "renamePattern": "$1AI: отправка отчёта собственнику$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-ai-analytics-owner-report-export\\](.*)$",
+            "renamePattern": "$1AI: выгрузка отчёта собственнику$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[other\\](.*)$",
+            "renamePattern": "$1другое$2"
+          }
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 99,
+        "w": 6,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      }
+    },
+    {
+      "id": 34,
+      "type": "timeseries",
+      "title": "Ждут своей очереди",
+      "description": "Сколько задач стоит в очереди и отложено на потом.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "showPoints": "always",
+            "pointSize": 5
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (queue, state) (queue_jobs{state!=\"active\"})",
+          "legendFormat": "[{{queue}}] · [{{state}}]"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-kpi-report\\](.*)$",
+            "renamePattern": "$1отчёты и дайджест$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[kpi-day-store\\](.*)$",
+            "renamePattern": "$1наша база по дням$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[kpi-task-store\\](.*)$",
+            "renamePattern": "$1база задач$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[kpi-google-sheet\\](.*)$",
+            "renamePattern": "$1Google-таблицы$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[waiting\\](.*)$",
+            "renamePattern": "$1ждут$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[active\\](.*)$",
+            "renamePattern": "$1считаются$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[delayed\\](.*)$",
+            "renamePattern": "$1отложены$2"
+          }
+        }
+      ],
+      "gridPos": {
+        "x": 18,
+        "y": 99,
+        "w": 6,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      }
+    },
+    {
+      "id": 35,
+      "type": "timeseries",
+      "title": "Брошенные (зависшие) задачи за 15 минут",
+      "description": "Воркер перестал отвечать по задаче: перезапуск приложения или зависание. Должно быть 0.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 80,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (queue) (((queue_jobs_stalled_total unless queue_jobs_stalled_total offset 15m) * 1 or increase(queue_jobs_stalled_total[15m])))",
+          "legendFormat": "[{{queue}}]"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[sales-kpi-report\\](.*)$",
+            "renamePattern": "$1отчёты и дайджест$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[kpi-day-store\\](.*)$",
+            "renamePattern": "$1наша база по дням$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[kpi-task-store\\](.*)$",
+            "renamePattern": "$1база задач$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[kpi-google-sheet\\](.*)$",
+            "renamePattern": "$1Google-таблицы$2"
+          }
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 107,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      }
+    },
+    {
+      "id": 36,
+      "type": "table",
+      "title": "Сколько шли задачи очереди",
+      "description": "Время самой работы без ожидания. Прочерк в «Вид» — у задачи один вид.",
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Очередь"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "sales-kpi-report": {
+                        "text": "отчёты и дайджест"
+                      },
+                      "kpi-day-store": {
+                        "text": "наша база по дням"
+                      },
+                      "kpi-task-store": {
+                        "text": "база задач"
+                      },
+                      "kpi-google-sheet": {
+                        "text": "Google-таблицы"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Задача"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "sales-kpi-report-generate": {
+                        "text": "отчёт"
+                      },
+                      "sales-calling-statistic": {
+                        "text": "звонки"
+                      },
+                      "sales-digest-generate": {
+                        "text": "дайджест"
+                      },
+                      "sales-user-report-generate": {
+                        "text": "отчёт сотрудника"
+                      },
+                      "sales-kpi-plan-mirror": {
+                        "text": "планы в Битрикс"
+                      },
+                      "share-link-refresh": {
+                        "text": "публичная ссылка"
+                      },
+                      "airtime-month-partition": {
+                        "text": "эфир за месяц"
+                      },
+                      "airtime-day-span": {
+                        "text": "эфир по дням"
+                      },
+                      "sales-finance-closed-sales": {
+                        "text": "финансы: продажи"
+                      },
+                      "sales-finance-hot-clients": {
+                        "text": "финансы: горячие клиенты"
+                      },
+                      "kpi-day-store-task": {
+                        "text": "база по дням"
+                      },
+                      "kpi-task-store-task": {
+                        "text": "база задач"
+                      },
+                      "kpi-google-sheet-task": {
+                        "text": "Google-таблица"
+                      },
+                      "sales-ai-analytics-overview": {
+                        "text": "AI: обзор"
+                      },
+                      "sales-ai-analytics-brief": {
+                        "text": "AI: сводка"
+                      },
+                      "sales-ai-analytics-snapshot": {
+                        "text": "AI: ночной расчёт"
+                      },
+                      "sales-ai-analytics-dossier": {
+                        "text": "AI: досье"
+                      },
+                      "sales-ai-analytics-push": {
+                        "text": "AI: рассылка"
+                      },
+                      "sales-ai-analytics-owner-report": {
+                        "text": "AI: отчёт собственнику"
+                      },
+                      "sales-ai-analytics-owner-report-delivery": {
+                        "text": "AI: отправка отчёта собственнику"
+                      },
+                      "sales-ai-analytics-owner-report-export": {
+                        "text": "AI: выгрузка отчёта собственнику"
+                      },
+                      "other": {
+                        "text": "другое"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Вид"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "none": {
+                        "text": "—"
+                      },
+                      "range": {
+                        "text": "загрузка дней"
+                      },
+                      "nightly": {
+                        "text": "ночная"
+                      },
+                      "check": {
+                        "text": "сверка"
+                      },
+                      "resync": {
+                        "text": "перечитка по кнопке"
+                      },
+                      "delta": {
+                        "text": "дочитка"
+                      },
+                      "open-reload": {
+                        "text": "перечитка открытых"
+                      },
+                      "full-reload": {
+                        "text": "полная перечитка"
+                      },
+                      "write": {
+                        "text": "запись дней"
+                      },
+                      "overdue_snapshot": {
+                        "text": "просрочено на конец дня"
+                      },
+                      "weekly": {
+                        "text": "недельная"
+                      },
+                      "monthly": {
+                        "text": "месячная"
+                      },
+                      "backfill": {
+                        "text": "история"
+                      },
+                      "audit": {
+                        "text": "аудит"
+                      },
+                      "other": {
+                        "text": "другое"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Итог"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "ok": {
+                        "text": "успешно"
+                      },
+                      "failed": {
+                        "text": "сбой"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Обычно (p50)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Медленные (p95)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Задач"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.5, sum by (le, queue, exported_job, kind, outcome) (((queue_job_duration_seconds_bucket unless queue_job_duration_seconds_bucket offset $__range) * 1 or increase(queue_job_duration_seconds_bucket[$__range]))))",
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le, queue, exported_job, kind, outcome) (((queue_job_duration_seconds_bucket unless queue_job_duration_seconds_bucket offset $__range) * 1 or increase(queue_job_duration_seconds_bucket[$__range]))))",
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "C",
+          "expr": "round(sum by (queue, exported_job, kind, outcome) (((queue_job_duration_seconds_count unless queue_job_duration_seconds_count offset $__range) * 1 or increase(queue_job_duration_seconds_count[$__range]))))",
+          "format": "table",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "queue": "Очередь",
+              "exported_job": "Задача",
+              "kind": "Вид",
+              "outcome": "Итог",
+              "Value #A": "Обычно (p50)",
+              "Value #B": "Медленные (p95)",
+              "Value #C": "Задач"
+            }
+          }
+        }
+      ],
+      "gridPos": {
+        "x": 8,
+        "y": 107,
+        "w": 16,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      }
+    },
+    {
+      "id": 37,
+      "type": "row",
+      "title": "8. Битрикс портала",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 115,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 38,
+      "type": "timeseries",
+      "title": "Запросы в Битрикс в секунду",
+      "description": "Люди — запросы, которых ждёт человек; фон — ночные и служебные. Все наши приложения.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "custom": {
+            "showPoints": "always",
+            "pointSize": 5
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (domain, call_class) (rate(bitrix_requests_total{domain=~\"$domain\"}[5m]))",
+          "legendFormat": "{{domain}} · [{{call_class}}]"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[interactive\\](.*)$",
+            "renamePattern": "$1люди$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[background\\](.*)$",
+            "renamePattern": "$1фон$2"
+          }
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 116,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      }
+    },
+    {
+      "id": 39,
+      "type": "timeseries",
+      "title": "Время ответа Битрикса, p95",
+      "description": "Если растёт вместе с временем отчёта — тормозит сам Битрикс.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "showPoints": "always",
+            "pointSize": 5
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le, domain, call_class) (rate(bitrix_request_duration_seconds_bucket{domain=~\"$domain\"}[5m])))",
+          "legendFormat": "{{domain}} · [{{call_class}}]"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[interactive\\](.*)$",
+            "renamePattern": "$1люди$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[background\\](.*)$",
+            "renamePattern": "$1фон$2"
+          }
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 116,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      }
+    },
+    {
+      "id": 40,
+      "type": "timeseries",
+      "title": "Ожидание нашего ограничителя запросов, p95",
+      "description": "Если растёт — запросы стоят в нашей очереди к Битриксу, а не в самом Битриксе.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "showPoints": "always",
+            "pointSize": 5
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le, domain, call_class) (rate(bitrix_rate_limit_wait_seconds_bucket{domain=~\"$domain\"}[5m])))",
+          "legendFormat": "{{domain}} · [{{call_class}}]"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[interactive\\](.*)$",
+            "renamePattern": "$1люди$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[background\\](.*)$",
+            "renamePattern": "$1фон$2"
+          }
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 124,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      }
+    },
+    {
+      "id": 41,
+      "type": "timeseries",
+      "title": "Фон ждёт своё место на портале, p95",
+      "description": "Ночные и фоновые задачи пускаются к порталу по одной.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "showPoints": "always",
+            "pointSize": 5
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le, domain) (rate(bitrix_background_lane_wait_seconds_bucket{domain=~\"$domain\"}[5m])))",
+          "legendFormat": "{{domain}}"
+        }
+      ],
+      "gridPos": {
+        "x": 8,
+        "y": 124,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      }
+    },
+    {
+      "id": 42,
+      "type": "timeseries",
+      "title": "Ошибки и таймауты Битрикса за 15 минут",
+      "description": "Сколько запросов Битрикс не выполнил или не ответил вовремя.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "showPoints": "always",
+            "pointSize": 5
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (domain, result) (increase(bitrix_requests_total{domain=~\"$domain\", result!=\"ok\"}[15m]))",
+          "legendFormat": "{{domain}} · [{{result}}]"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[error\\](.*)$",
+            "renamePattern": "$1ошибка$2"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^(.*)\\[timeout\\](.*)$",
+            "renamePattern": "$1не ответил$2"
+          }
+        }
+      ],
+      "gridPos": {
+        "x": 16,
+        "y": 124,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      }
+    }
+  ]
+}
