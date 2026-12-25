@@ -309,3 +309,126 @@ describe('OfferRenderInfoblocksService: наполнение по комплек
         expect(empty.NPA).toEqual([]);
     });
 });
+
+/**
+ * «Гарант-Максимум. Вся Россия»: в составе все регионы каталога. Фронт шлёт
+ * одну строку: фразу в корневом блоке reg или, когда корня нет, блоком
+ * all_regions. Word-шаблоны печатают наполнение двумя способами: одним
+ * названием ({infoblock} в simpleInfoblocksByColumns) и названием с описанием
+ * ({name} и описание в infoblocksByGroups и simpleInfoblocks).
+ */
+describe('OfferRenderInfoblocksService: все регионы в наполнении', () => {
+    const ALL_REGIONS = 'Законодательство всех регионов России';
+    const GENERIC = 'Региональное законодательство';
+    const STAV = 'Законодательство Ставропольского края';
+
+    const npaWith = (
+        regionBlock: ComplectDto['value'][number],
+    ): ComplectDto[] => [
+        {
+            groupsName: 'Нормативно-правовые акты',
+            type: INFOBLOCK_GROUP_TYPE.NPA,
+            value: [
+                { code: 'npa1', name: 'npa1', checked: true, weight: 1 },
+                regionBlock,
+                { code: 'npa2', name: 'npa2', checked: true, weight: 1 },
+            ],
+        },
+        group('Комментарии', INFOBLOCK_GROUP_TYPE.CONS, ['cons1']),
+    ];
+
+    const rootAllRegions = npaWith({
+        code: 'reg',
+        name: ALL_REGIONS,
+        title: ALL_REGIONS,
+        checked: true,
+        weight: 0.5,
+    });
+    const allRegionsBlock = npaWith({
+        code: 'all_regions',
+        name: ALL_REGIONS,
+        title: ALL_REGIONS,
+        description: ALL_REGIONS,
+        checked: true,
+        weight: 0.5,
+        isRegion: true,
+    });
+    const oneRegion = npaWith({
+        code: 'reg',
+        name: GENERIC,
+        title: STAV,
+        checked: true,
+        weight: 0.5,
+    });
+
+    const allRegionsRow = {
+        name: ALL_REGIONS,
+        infoblock: ALL_REGIONS,
+        smallDescription: '',
+        mediumDescription: '',
+        bigDescription: '',
+    };
+
+    const allRegionsCases: Array<[string, ComplectDto[]]> = [
+        ['корень reg несёт фразу', rootAllRegions],
+        ['корня нет, пришёл блок all_regions', allRegionsBlock],
+    ];
+
+    it.each(allRegionsCases)(
+        '%s: {name} и {infoblock} несут фразу, описания пусты',
+        async (_name, complect) => {
+            const { service } = createService();
+            const data = await service.renderInfoblocks(input({ complect }));
+
+            // {#infoblocksByGroups}{#infoblocks}{name} {mediumDescription}
+            expect(data.infoblocksByGroups[0].infoblocks[1]).toEqual(
+                allRegionsRow,
+            );
+            // {#simpleInfoblocks}{name} {bigDescription}
+            expect(names(data.simpleInfoblocks)).toEqual([
+                'Блок npa1',
+                ALL_REGIONS,
+                'Блок npa2',
+                'Блок cons1',
+            ]);
+            // {#simpleInfoblocksByColumns}{#columnOne}{infoblock}
+            const [columns] = data.simpleInfoblocksByColumns;
+            expect(columns.columnOne.map(item => item.infoblock)).toEqual([
+                'Блок npa1',
+                ALL_REGIONS,
+            ]);
+            expect(columns.columnTwo.map(item => item.infoblock)).toEqual([
+                'Блок npa2',
+                'Блок cons1',
+            ]);
+            expect(data.FreeBlocks).toEqual([allRegionsRow]);
+            expect(names(data.simpleInfoblocks)).not.toContain(GENERIC);
+        },
+    );
+
+    it('разделы комплектов: у «Всей России» фраза, у соседнего комплекта его регион, как раньше', async () => {
+        const { service } = createService();
+        const data = await service.renderInfoblocks(
+            input({
+                complect: rootAllRegions,
+                complects: [
+                    section('Максимум. Вся Россия', rootAllRegions),
+                    section('Бухгалтер', oneRegion),
+                ],
+                complectsMode: OfferComplectsModeEnum.SEPARATE,
+            }),
+        );
+        const [russia, accountant] = data.ComplectSections ?? [];
+
+        expect(russia.infoblocksByGroups[0].infoblocks[1]).toEqual(
+            allRegionsRow,
+        );
+        expect(accountant.infoblocksByGroups[0].infoblocks[1]).toEqual({
+            name: GENERIC,
+            infoblock: STAV,
+            smallDescription: STAV,
+            mediumDescription: STAV,
+            bigDescription: STAV,
+        });
+    });
+});

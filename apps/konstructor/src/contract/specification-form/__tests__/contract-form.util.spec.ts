@@ -79,6 +79,39 @@ describe('getContractIBlocks', () => {
         expect(iblocks.starLtBlocks).toBe('СТАР\n');
     });
 
+    it('все регионы: в спецификации одна строка, и при корне reg, и при блоке all_regions', () => {
+        const allRegions = 'Законодательство всех регионов России';
+        const withRegion = (
+            regionBlock: ComplectDto['value'][number],
+        ): ComplectDto[] => [
+            group(INFOBLOCK_GROUP_TYPE.NPA, 'Нормативно-правовые акты', [
+                block('Законодательство России', 1),
+                regionBlock,
+            ]),
+        ];
+        const withRoot = getContractIBlocks(
+            withRegion(
+                block(allRegions, 0.5, { code: 'reg', title: allRegions }),
+            ),
+        );
+        const withoutRoot = getContractIBlocks(
+            withRegion(
+                block(allRegions, 0.5, {
+                    code: 'all_regions',
+                    title: allRegions,
+                    isRegion: true,
+                }),
+            ),
+        );
+
+        for (const iblocks of [withRoot, withoutRoot]) {
+            expect(iblocks.allIBlocks).toBe(
+                `Законодательство России\n${allRegions}\n`,
+            );
+            expect(iblocks.smallIBlocks).toBe(`${allRegions}\n`);
+        }
+    });
+
     it('без type группа узнаётся по легаси-названию', () => {
         const iblocks = getContractIBlocks([
             {

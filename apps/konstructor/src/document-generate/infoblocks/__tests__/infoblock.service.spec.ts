@@ -45,6 +45,7 @@ const regions = (patch: Partial<RegionsDto> = {}): RegionsDto => ({
 const STAV = 'Законодательство Ставропольского края';
 const MSK = 'Законодательство Москвы';
 const SPB = 'Законодательство Санкт-Петербурга';
+const ALL_REGIONS = 'Законодательство всех регионов России';
 
 /** Весь список договора по порядку: левая колонка, затем правая */
 const listOf = (complect: ComplectDto[], baskets: RegionsDto): string[] => {
@@ -116,6 +117,43 @@ describe('список инфоблоков договора и регионы',
         expect(listOf(complect, regions())).toEqual([
             'Законодательство России',
             MSK,
+        ]);
+    });
+
+    it('все регионы, корень reg: на месте корня одна строка из корзины, перечня нет', () => {
+        const complect = [
+            npa(
+                block('Законодательство России'),
+                block(ALL_REGIONS, { code: 'reg', weight: 0.5 }),
+            ),
+            cons(block('Энциклопедия решений')),
+        ];
+        const baskets = regions({ inComplect: [region('all', ALL_REGIONS)] });
+
+        expect(listOf(complect, baskets)).toEqual([
+            'Законодательство России',
+            ALL_REGIONS,
+            'Энциклопедия решений',
+        ]);
+    });
+
+    it('все регионы без корня: корзины пусты, блок all_regions печатается один раз', () => {
+        const complect = [
+            npa(
+                block('Законодательство России'),
+                block(ALL_REGIONS, {
+                    code: 'all_regions',
+                    isRegion: true,
+                    weight: 0.5,
+                }),
+            ),
+            cons(block('Энциклопедия решений')),
+        ];
+
+        expect(listOf(complect, regions())).toEqual([
+            'Законодательство России',
+            ALL_REGIONS,
+            'Энциклопедия решений',
         ]);
     });
 
