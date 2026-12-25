@@ -394,7 +394,7 @@ describe('KpiReportController (режим queue)', () => {
         expect(jobId.endsWith(':ds')).toBe(true);
     });
 
-    it('kpi-report/get: «К исполнению» включены на портале → ключ и jobId с хвостом due, флаг в задаче', async () => {
+    it('kpi-report/get: «К исполнению» включены на портале → ключ и jobId с хвостом due2, флаг в задаче', async () => {
         const mocks = createMocks();
         mocks.viewSettings.read.mockResolvedValue({
             dueEnabled: true,
@@ -408,16 +408,16 @@ describe('KpiReportController (режим queue)', () => {
         expect(mocks.resultCache.getEnvelope).toHaveBeenCalledWith(
             'kpi-report',
             DOMAIN,
-            'v3:result:2026-07-01_2026-07-30:1:due',
+            'v3:result:2026-07-01_2026-07-30:1:due2',
         );
         expect(mocks.queue.dispatch).toHaveBeenCalledWith(
             QueueNames.SALES_KPI_REPORT,
             JobNames.SALES_KPI_REPORT_GENERATE,
             expect.objectContaining({
-                resultKey: 'v3:result:2026-07-01_2026-07-30:1:due',
+                resultKey: 'v3:result:2026-07-01_2026-07-30:1:due2',
                 dueEnabled: true,
             }) as Record<string, unknown>,
-            'kpi-report:v3:example.bitrix24.ru:2026-07-01_2026-07-30:1:due',
+            'kpi-report:v3:example.bitrix24.ru:2026-07-01_2026-07-30:1:due2',
             expect.anything(),
         );
     });

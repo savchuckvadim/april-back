@@ -3,11 +3,11 @@ import type { IFieldItem } from '@lib/portal-lib/portal/interfaces/portal.interf
 import type { BXUserDto } from '../../shared/dto/bx-user.dto';
 import type { FilterInnerCode } from '../../shared/dto/kpi.dto';
 import type { NormalizedReportPeriod } from '../../shared/lib/date-util';
-import {
-    loadListElementsBatch,
-    type ListElementsBatchApi,
-    type ListElementsBatchQuery,
+import type {
+    ListElementsBatchApi,
+    ListElementsBatchQuery,
 } from '../../shared/lib/list-elements-batch.util';
+import { loadListElementsByCursor } from '../../shared/lib/list-elements-cursor.util';
 import {
     KPI_REPORT_DUE_BATCH_CONTEXT,
     KPI_REPORT_DUE_ROWS_CAP,
@@ -66,9 +66,11 @@ const dueQueryKey = (userId: string | number): string => `due_user_${userId}`;
  * одной командой на сотрудника и раскладываются по группам типов здесь —
  * вместо команды `result_total` на каждую группу.
  *
- * Один батч на отдел (первые страницы всех сотрудников), второй — хвосты
- * тех, у кого записей больше страницы; команды копятся на том же инстансе
- * api, поэтому вызывать только после отправки основного батча отчёта.
+ * Первые страницы всех сотрудников — один батч, дальше по раундам — по
+ * странице тем, у кого прошлая полная (курсор `>ID`, без подсчёта total,
+ * `loadListElementsByCursor`): обращения к Битриксу строго по очереди.
+ * Команды копятся на том же инстансе api, поэтому вызывать только после
+ * отправки основного батча отчёта.
  * НЕ Injectable: создаётся use-case'ом на расчёт.
  */
 export class KpiDueCalculator {
@@ -110,7 +112,7 @@ export class KpiDueCalculator {
                 select,
             }),
         );
-        const results = await loadListElementsBatch(this.api, queries, {
+        const results = await loadListElementsByCursor(this.api, queries, {
             cap: KPI_REPORT_DUE_ROWS_CAP,
             context: KPI_REPORT_DUE_BATCH_CONTEXT,
         });
@@ -121,8 +123,8 @@ export class KpiDueCalculator {
             if (result.truncated) {
                 this.logger.warn(
                     `[${input.domain}] «К исполнению» у сотрудника ${user.ID}: ` +
-                        `${result.total} записей за период, учтены первые ` +
-                        `${KPI_REPORT_DUE_ROWS_CAP} — показатель занижен`,
+                        `записей за период больше ${KPI_REPORT_DUE_ROWS_CAP}, ` +
+                        'учтены первые — показатель занижен',
                 );
                 for (const innerCode of [
                     REPORT_DUE_TOTAL_COLUMN.innerCode,
