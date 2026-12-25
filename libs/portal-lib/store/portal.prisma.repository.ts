@@ -176,6 +176,17 @@ export class PortalPrismaRepository implements PortalRepository {
         return result;
     }
 
+    async findNestKeysByIds(
+        ids: readonly number[],
+    ): Promise<Map<number, string | null>> {
+        if (!ids.length) return new Map();
+        const rows = await this.prisma.portal.findMany({
+            where: { id: { in: ids.map(id => BigInt(id)) } },
+            select: { id: true, nestKey: true },
+        });
+        return new Map(rows.map(row => [Number(row.id), row.nestKey]));
+    }
+
     async updateKey(
         id: number,
         key: PortalKeyName,

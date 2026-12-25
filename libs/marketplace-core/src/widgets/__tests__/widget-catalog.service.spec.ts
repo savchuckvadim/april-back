@@ -41,8 +41,12 @@ describe('каталог виджетов по умолчанию', () => {
                 places: [...item.places],
             });
         }
-        for (const place of KNOWN_WIDGET_PLACES) {
-            expect(parseWidgetPlaces(place.code).ok).toBe(true);
+    });
+
+    it('все места по умолчанию есть в справочнике', () => {
+        const known = KNOWN_WIDGET_PLACES.map(place => place.code);
+        for (const item of DEFAULT_WIDGET_CATALOG) {
+            expect(known).toEqual(expect.arrayContaining([...item.places]));
         }
     });
 
@@ -83,8 +87,8 @@ describe('каталог виджетов по умолчанию', () => {
         expect(widgetPlaceName('TASK_VIEW_TAB')).toBe(
             'Вкладка в форме просмотра задачи',
         );
-        expect(widgetPlaceName('CRM_SMART_INVOICE_DETAIL_TAB')).toBe(
-            'CRM_SMART_INVOICE_DETAIL_TAB',
+        expect(widgetPlaceName('CRM_DYNAMIC_183_DETAIL_TAB')).toBe(
+            'CRM_DYNAMIC_183_DETAIL_TAB',
         );
         expect(placementComponentCode('LEFT_MENU', 'report-sales')).toBe(
             'LEFT_MENU:report-sales',
@@ -167,5 +171,97 @@ describe('WidgetCatalogService (умолчание ← настройки вен
         expect(
             bindings.map(item => `${item.place}:${item.widget.code}`),
         ).toEqual(['LEFT_MENU:report-sales', 'TASK_VIEW_TAB:report-sales']);
+    });
+
+    describe('свежие настройки для «Обновить виджеты»', () => {
+        const KEY = 'MARKETPLACE_WIDGET_PLACES_REPORT_SALES';
+
+        /** Читатель с кэшем: новое значение видно только после refresh. */
+        const cachedReader = () => {
+            let cached = 'LEFT_MENU';
+            const refresh = jest.fn(() => {
+                cached = 'TASK_VIEW_TAB';
+            });
+            return {
+                ...envOnlyReader(key => (key === KEY ? cached : undefined)),
+                refresh,
+            };
+        };
+
+        it('fresh — сбрасывает кэш до чтения', async () => {
+            const reader = cachedReader();
+            const bindings = await new WidgetCatalogService(
+                config,
+                reader,
+            ).desiredBindingsForWidgets(['report-sales'], { fresh: true });
+
+            expect(reader.refresh).toHaveBeenCalledTimes(1);
+            expect(bindings.map(item => item.place)).toEqual(['TASK_VIEW_TAB']);
+        });
+
+        it('без fresh и при открытии виджета кэш не трогается', async () => {
+            const reader = cachedReader();
+            const service = new WidgetCatalogService(config, reader);
+
+            await service.desiredBindingsForWidgets(['report-sales']);
+            await service.find('report-sales');
+            await service.states();
+
+            expect(reader.refresh).not.toHaveBeenCalled();
+        });
+
+        it('читатель без refresh не падает', async () => {
+            const bindings = await catalogWith({
+                [KEY]: 'TASK_VIEW_TAB',
+            }).desiredBindingsForWidgets(['report-sales'], { fresh: true });
+
+            expect(bindings.map(item => item.place)).toEqual(['TASK_VIEW_TAB']);
+        });
+    });
+
+    describe('состояние для страницы админки', () => {
+        const URL_KEY = 'MARKETPLACE_WIDGET_URL_KONSTRUCTOR';
+        const TITLE_KEY = 'MARKETPLACE_WIDGET_TITLE_KONSTRUCTOR';
+
+        const stateOf = async (
+            env: Record<string, string>,
+            values: Record<string, string>,
+        ) => {
+            const service = new WidgetCatalogService(
+                {
+                    get: jest.fn((key: string) => env[key]),
+                } as unknown as ConfigService,
+                envOnlyReader(key => values[key] ?? env[key]),
+            );
+            const states = await service.states();
+            return states.find(state => state.widget.code === 'konstructor');
+        };
+
+        it('настройка поверх окружения: действует она, без неё — окружение', async () => {
+            const state = await stateOf(
+                { [URL_KEY]: 'https://env.test/kp' },
+                { [URL_KEY]: 'https://admin.test/kp' },
+            );
+
+            expect(state).toMatchObject({
+                widget: { frontUrl: 'https://admin.test/kp' },
+                fallback: { frontUrl: 'https://env.test/kp' },
+                configured: { title: false, places: false, frontUrl: true },
+            });
+        });
+
+        it('негодное значение не считается настроенным — действует умолчание из кода', async () => {
+            const state = await stateOf(
+                { [URL_KEY]: 'env.test/kp' },
+                { [TITLE_KEY]: 'я'.repeat(101) },
+            );
+
+            const code = findDefaultWidget('konstructor');
+            expect(state).toEqual({
+                widget: code,
+                fallback: code,
+                configured: { title: false, places: false, frontUrl: false },
+            });
+        });
     });
 });

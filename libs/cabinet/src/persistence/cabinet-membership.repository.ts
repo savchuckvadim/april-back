@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { Client, Portal, PortalUser, User } from 'generated/prisma';
+import { Client, Portal, PortalUser, Prisma, User } from 'generated/prisma';
 import { PrismaService } from '@lib/core/prisma/prisma.service';
 import { CabinetRole } from '../domain/cabinet.constants';
 
@@ -9,18 +9,48 @@ export type MembershipWithPortal = PortalUser & {
     portal: Portal & { clients: Client | null };
 };
 
+const ACTIVE_MEMBER_SELECT = {
+    portalId: true,
+    role: true,
+    bitrixUserId: true,
+    user: { select: { id: true, name: true, surname: true, email: true } },
+} as const satisfies Prisma.PortalUserSelect;
+
+/** Действующий участник портала — для сводок по многим порталам. */
+export type ActiveMemberRow = Prisma.PortalUserGetPayload<{
+    select: typeof ACTIVE_MEMBER_SELECT;
+}>;
+
 export interface UpsertMembershipInput {
     portalId: bigint;
     userId: bigint;
-    role: CabinetRole;
+    /** Не передана — у существующей строки роль сохраняется. */
+    role?: CabinetRole;
     bitrixUserId?: string | null;
     invitedBy: string;
 }
 
 /**
+ * Роль человека, которого заводят повторно: явная — как передали, заявка
+ * становится участником, остальные остаются при своей роли. Бывший владелец
+ * со снятым доступом возвращается участником: владелец на портале один,
+ * права ему передают отдельно.
+ */
+export function roleOnRepeatedAdd(
+    existing: Pick<PortalUser, 'role' | 'revokedAt'>,
+    requested?: CabinetRole,
+): string {
+    if (requested) return requested;
+    const returnsAsMember =
+        existing.role === 'pending' ||
+        (existing.role === 'owner' && existing.revokedAt !== null);
+    return returnsAsMember ? 'member' : existing.role;
+}
+
+/**
  * Членство учёток в порталах (`portal_users`). Отзыв — `revoked_at`, строка
  * остаётся (история «кто имел доступ»). Повторное приглашение отозванного
- * человека оживляет ту же строку.
+ * человека оживляет ту же строку с прежней ролью.
  */
 @Injectable()
 export class CabinetMembershipRepository {
@@ -32,6 +62,22 @@ export class CabinetMembershipRepository {
             where: { portalId },
             include: { user: true },
             orderBy: [{ revokedAt: 'asc' }, { createdAt: 'asc' }],
+        });
+    }
+
+    /** Действующие участники многих порталов (без заявок и отозванных). */
+    async listActiveByPortals(
+        portalIds: readonly bigint[],
+    ): Promise<ActiveMemberRow[]> {
+        if (!portalIds.length) return [];
+        return this.prisma.portalUser.findMany({
+            where: {
+                portalId: { in: [...portalIds] },
+                revokedAt: null,
+                role: { not: 'pending' },
+            },
+            select: ACTIVE_MEMBER_SELECT,
+            orderBy: { createdAt: 'asc' },
         });
     }
 
@@ -87,7 +133,7 @@ export class CabinetMembershipRepository {
             return this.prisma.portalUser.update({
                 where: { id: existing.id },
                 data: {
-                    role: input.role,
+                    role: roleOnRepeatedAdd(existing, input.role),
                     revokedAt: null,
                     invitedBy: input.invitedBy,
                     ...(input.bitrixUserId
@@ -102,7 +148,7 @@ export class CabinetMembershipRepository {
                 id: randomUUID(),
                 portalId: input.portalId,
                 userId: input.userId,
-                role: input.role,
+                role: input.role ?? 'member',
                 bitrixUserId: input.bitrixUserId ?? null,
                 invitedBy: input.invitedBy,
                 createdAt: now,
@@ -115,6 +161,17 @@ export class CabinetMembershipRepository {
         return this.prisma.portalUser.update({
             where: { id },
             data: { role, updatedAt: new Date() },
+        });
+    }
+
+    /** Связь учётки с сотрудником Битрикса; null — отвязать. */
+    setBitrixUser(
+        id: string,
+        bitrixUserId: string | null,
+    ): Promise<PortalUser> {
+        return this.prisma.portalUser.update({
+            where: { id },
+            data: { bitrixUserId, updatedAt: new Date() },
         });
     }
 

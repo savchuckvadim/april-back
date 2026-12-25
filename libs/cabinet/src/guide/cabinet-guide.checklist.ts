@@ -17,7 +17,7 @@ export const CABINET_GUIDE_PAGES = {
         title: 'Настройки приложения → «Почта»',
         href: '/settings',
     },
-    secrets: { title: 'Секреты приложений', href: '/marketplace/secrets' },
+    secrets: { title: 'Ключи приложений', href: '/marketplace/secrets' },
 } as const satisfies Record<string, CabinetGuideLink>;
 
 const check = (

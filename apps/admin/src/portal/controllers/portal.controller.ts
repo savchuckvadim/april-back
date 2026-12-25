@@ -10,6 +10,8 @@ import {
     ParseIntPipe,
 } from '@nestjs/common';
 import {
+    ApiBadRequestResponse,
+    ApiConflictResponse,
     ApiNotFoundResponse,
     ApiOkResponse,
     ApiOperation,
@@ -26,15 +28,23 @@ import { AdminPortalResponseDto } from '../dto/portal-response.dto';
 export class AdminPortalController {
     constructor(private readonly portalService: AdminPortalService) {}
 
-    @ApiOperation({ summary: 'Create a new portal' })
-    @ApiResponse({
-        status: 201,
-        description: 'Portal created successfully',
-        type: AdminPortalResponseDto,
+    @ApiOperation({
+        summary: 'Завести портал',
+        description:
+            'Новый портал вручную: одобрение ему не нужно. Домен можно вставить в любом виде — ' +
+            'он приводится к «company.bitrix24.ru».',
     })
     @ApiResponse({
-        status: 400,
-        description: 'Bad request - validation error',
+        status: 201,
+        description: 'Портал заведён.',
+        type: AdminPortalResponseDto,
+    })
+    @ApiBadRequestResponse({
+        description: 'Ввод не похож на домен портала Битрикс24.',
+    })
+    @ApiConflictResponse({
+        description:
+            'Портал с таким доменом уже заведён; в тексте — его номер и организация.',
     })
     @Post()
     async createPortal(

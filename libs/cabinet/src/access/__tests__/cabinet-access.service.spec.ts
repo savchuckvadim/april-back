@@ -93,6 +93,23 @@ describe('CabinetAccessService.resolve (кто и с каким уровнем)'
         expect(ctx.membership?.id).toBe('m-1');
     });
 
+    it.each(['director', 'dept_head', 'group_head', 'member'])(
+        'роль «%s» даёт права участника — и с сайта, и из фрейма',
+        async role => {
+            memberships.findByPortalUser.mockResolvedValue(
+                membership({ role }),
+            );
+            memberships.findActiveByBitrix.mockResolvedValue(
+                membership({ role }),
+            );
+            const site = await service.resolve(ACCOUNT, BigInt(12));
+            const frame = await service.resolve(FRAME);
+            expect(site.level).toBe('member');
+            expect(site.membership?.role).toBe(role);
+            expect(frame.level).toBe('member');
+        },
+    );
+
     it('учётка без членства, с заявкой или снятым доступом — 403', async () => {
         memberships.findByPortalUser.mockResolvedValueOnce(null);
         await expect(

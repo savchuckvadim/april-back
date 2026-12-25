@@ -221,7 +221,7 @@ curl -sk https://api.kpi-sales.april-app.ru/api/metrics -H 'Host: back'
 curl -s  http://api.kpi-sales.april-app.ru/api/metrics -H 'Host: back'
 ```
 
-3. Цели job `apps` в Prometheus — `up` (их 12, включая `bitrix-app-client`).
+3. Цели job `apps` в Prometheus — `up` (их 12, включая `cabinet`).
    UI Prometheus на проде наружу не опубликован, поэтому читать из контейнера
    (или в Grafana Explore):
 

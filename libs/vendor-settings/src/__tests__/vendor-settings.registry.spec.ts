@@ -23,6 +23,7 @@ import {
     integerSettingValue,
 } from '../vendor-settings.validators';
 import {
+    parseWidgetPlaceList,
     parseWidgetPlaces,
     WIDGET_SETTING_KEYS,
     widgetPlacesSettingKey,
@@ -161,12 +162,39 @@ describe('реестр: виджеты приложения', () => {
         });
     });
 
-    it('подсказка мест: частые места с русскими названиями и что нажать после смены', () => {
+    it('места списком: то же правило, запятая внутри кода — ошибка', () => {
+        expect(parseWidgetPlaceList([' A_B ', 'C'])).toEqual({
+            ok: true,
+            places: ['A_B', 'C'],
+        });
+        expect(parseWidgetPlaceList([]).ok).toBe(false);
+        expect(parseWidgetPlaceList(['C', 'C'])).toEqual({
+            ok: false,
+            reason: 'Место «C» указано дважды',
+        });
+        expect(parseWidgetPlaceList(['A_B,C']).ok).toBe(false);
+    });
+
+    it('подсказки ведут на страницу виджетов', () => {
+        for (const key of WIDGET_SETTING_KEYS) {
+            expect(vendorSettingOf(key).howTo).toContain(
+                '«Подключение» → «Виджеты приложения»',
+            );
+        }
+        expect(VENDOR_SETTING_GROUP_INFO.widgets.description).toContain(
+            '«Подключение» → «Виджеты приложения»',
+        );
+    });
+
+    it('подсказка мест: места по умолчанию с русскими названиями и что нажать после смены', () => {
         const places = vendorSettingOf('MARKETPLACE_WIDGET_PLACES_KONSTRUCTOR');
         expect(places.howTo).toContain(
             'CRM_DEAL_DETAIL_TAB — вкладка в карточке сделки',
         );
         expect(places.howTo).toContain('LEFT_MENU — пункт в левом меню');
+        // Весь справочник — на странице виджетов, в подсказке его нет.
+        expect(places.howTo).not.toContain('TASK_VIEW_SIDEBAR');
+        expect(places.howTo).not.toContain('CRM_LEAD_DETAIL_TAB');
         expect(places.howTo).toContain('«Обновить виджеты»');
         expect(places.howTo).toContain('«Переустановить виджеты»');
         expect(

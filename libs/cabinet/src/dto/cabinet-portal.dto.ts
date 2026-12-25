@@ -52,7 +52,7 @@ export class CabinetPortalSummaryDto implements CabinetPortalSummary {
 
     @ApiPropertyOptional({
         description:
-            'Роль в кабинете портала: owner — владелец, member — участник, pending — заявка ждёт подтверждения; пусто — доступа нет (только фрейм).',
+            'Роль в кабинете портала: owner — владелец, director — директор, dept_head — руководитель отдела, group_head — руководитель группы, member — сотрудник, pending — заявка ждёт подтверждения; пусто — доступа нет (только фрейм).',
         type: String,
         enum: CABINET_ROLES,
         example: 'owner',
@@ -67,7 +67,7 @@ export class CabinetPortalOverviewDto
 {
     @ApiProperty({
         description:
-            'Уровень доступа к порталу: frame — сотрудник из Битрикса без доступа к кабинету, member, owner, platform — администратор April.',
+            'Уровень доступа к порталу: frame — сотрудник из Битрикса без доступа к кабинету, member — участник (любая роль, кроме владельца и заявки), owner — владелец, platform — администратор April.',
         type: String,
         enum: CABINET_ACCESS_LEVELS,
         example: 'owner',

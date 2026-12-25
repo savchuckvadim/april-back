@@ -3,8 +3,16 @@ import { Prisma } from 'generated/prisma';
 import { PrismaService } from '@lib/core/prisma/prisma.service';
 import { CabinetConfig } from '../../config/cabinet.config';
 import { ClientTelegramBotClient } from '../../telegram/client-telegram-bot.client';
-import { buildCabinetChecklist } from '../cabinet-guide.checklist';
+import {
+    CONNECTION_FLOW_STEP_TITLES,
+    CONNECTION_FLOW_STEPS,
+} from '../../admin/connection-flow/connection-flow.constants';
+import {
+    buildCabinetChecklist,
+    CABINET_GUIDE_PAGES,
+} from '../cabinet-guide.checklist';
 import { CABINET_GUIDE_SECTIONS } from '../cabinet-guide.content';
+import { LOCAL_APP_GUIDE } from '../cabinet-guide.local-app';
 import { CabinetCorsProbe } from '../cabinet-cors.probe';
 import { CabinetGuideService } from '../cabinet-guide.service';
 import type { CabinetGuideFacts } from '../cabinet-guide.types';
@@ -86,6 +94,53 @@ describe('чек-лист кабинета', () => {
             expect(section.markdown.length).toBeGreaterThan(100);
         }
     });
+
+    it('вкладка «Сотрудники» описана: завести, роль, рассылки, Telegram, письмо', () => {
+        const people = CABINET_GUIDE_SECTIONS.find(
+            section => section.key === 'people',
+        );
+        for (const word of [
+            'Завести из Битрикса',
+            'Роль',
+            'рассылки',
+            'Telegram',
+            'подтвердить почту',
+        ]) {
+            expect(people?.markdown).toContain(word);
+        }
+    });
+
+    it('старых названий разделов админки в текстах нет', () => {
+        const texts = [
+            ...CABINET_GUIDE_SECTIONS.map(section => section.markdown),
+            JSON.stringify(buildCabinetChecklist(READY)),
+            JSON.stringify(CABINET_GUIDE_PAGES),
+        ];
+        for (const text of texts) {
+            expect(text).not.toMatch(
+                /Секреты приложений|«Маркетплейс»|«Marketplace»|«Settings»|«Сущности»|«PBX»/,
+            );
+        }
+    });
+
+    it('виджеты меняются на своей странице, а не в «Настройках приложения»', () => {
+        const content = CABINET_GUIDE_SECTIONS.map(
+            section => section.markdown,
+        ).join('\n');
+        for (const text of [content, LOCAL_APP_GUIDE]) {
+            expect(text).toContain('«Подключение» → «Виджеты приложения»');
+            expect(text).not.toContain('«Настройки приложения» → «Виджеты»');
+        }
+        expect(LOCAL_APP_GUIDE).not.toContain('через запятую');
+    });
+
+    it('таблица шагов совпадает с мастером: те же номера и названия', () => {
+        const lines = LOCAL_APP_GUIDE.split('\n');
+        CONNECTION_FLOW_STEPS.forEach((code, index) => {
+            const row = lines.find(line => line.startsWith(`| ${index + 1} |`));
+            expect(row).toContain(`**${CONNECTION_FLOW_STEP_TITLES[code]}`);
+        });
+    });
 });
 
 describe('проверка CORS в чек-листе', () => {
@@ -155,6 +210,10 @@ describe('CabinetGuideService', () => {
             members: 3,
             pending: 3,
             telegramBindings: 5,
+        });
+        // Участники — все роли, кроме заявок: новая роль не выпадает из счёта.
+        expect(count).toHaveBeenCalledWith({
+            where: { revokedAt: null, role: { not: 'pending' } },
         });
         const statuses = Object.fromEntries(
             guide.checklist.map(item => [item.key, item.status]),

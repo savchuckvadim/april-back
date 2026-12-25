@@ -21,7 +21,12 @@ const emptyKeys = (): PortalKeysRecord => ({
 
 describe('PortalKeysService', () => {
     let service: PortalKeysService;
-    let repo: jest.Mocked<Pick<PortalRepository, 'findKeysById' | 'updateKey'>>;
+    let repo: jest.Mocked<
+        Pick<
+            PortalRepository,
+            'findKeysById' | 'findNestKeysByIds' | 'updateKey'
+        >
+    >;
     let crypto: PortalKeyCryptoService;
 
     beforeEach(() => {
@@ -29,6 +34,7 @@ describe('PortalKeysService', () => {
         crypto = new PortalKeyCryptoService();
         repo = {
             findKeysById: jest.fn(),
+            findNestKeysByIds: jest.fn(),
             updateKey: jest.fn(),
         };
         service = new PortalKeysService(
@@ -95,6 +101,28 @@ describe('PortalKeysService', () => {
             repo.findKeysById.mockResolvedValue(keys);
 
             expect(await service.get(1, 'nestKey')).toBeNull();
+        });
+    });
+
+    describe('nestKeysOf', () => {
+        it('вебхуки многих порталов одним запросом; повреждённый и отсутствующий — null', async () => {
+            repo.findNestKeysByIds.mockResolvedValue(
+                new Map([
+                    [1, crypto.encrypt('rest/1/abc')],
+                    [2, null],
+                    [3, 'corrupted:payload'],
+                ]),
+            );
+
+            const keys = await service.nestKeysOf([1, 2, 3, 4]);
+
+            expect([...keys]).toEqual([
+                [1, 'rest/1/abc'],
+                [2, null],
+                [3, null],
+                [4, null],
+            ]);
+            expect(repo.findNestKeysByIds).toHaveBeenCalledTimes(1);
         });
     });
 

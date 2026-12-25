@@ -143,7 +143,7 @@ const isSchedulerRegistry = (value: unknown): value is SchedulerRegistry =>
  * Реестр расписания из контейнера модулей, без `app.get`: в приложении без
  * `ScheduleModule` его нет, а `app.get(SchedulerRegistry)` там роняет процесс
  * («Nest could not find SchedulerRegistry element», exit 1 — так падали
- * back, admin, pbx, rq, pbx-install, bitrix-app-client на зеркале).
+ * back, admin, pbx, rq, pbx-install, cabinet на зеркале).
  */
 export const findSchedulerRegistry = (
     container: ModulesContainer,

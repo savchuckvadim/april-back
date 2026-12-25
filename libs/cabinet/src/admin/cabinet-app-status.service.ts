@@ -28,7 +28,7 @@ export interface CabinetAppStatus {
 /**
  * Сводка «приложение April на портале»: установка (marketplace_installs) и
  * «Общие настройки портала» (режим авторизации, части, виджеты). Только
- * чтение — менять настройки админ идёт во вкладку «Settings» портала.
+ * чтение — менять настройки админ идёт на вкладку «Настройки» портала.
  */
 @Injectable()
 export class CabinetAppStatusService {

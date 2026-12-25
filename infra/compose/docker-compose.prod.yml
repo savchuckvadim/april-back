@@ -195,16 +195,17 @@ services:
         required: false
     ports: ['127.0.0.1:${BOT_HOST_PORT}:3000']
 
-  bitrix-app-client:
+  cabinet:
     <<: *app-service
-    image: ghcr.io/${GHCR_OWNER}/april-bitrix-app-client:${IMAGE_TAG:-latest}
-    container_name: app-bitrix-app-client
+    image: ghcr.io/${GHCR_OWNER}/april-cabinet:${IMAGE_TAG:-latest}
+    container_name: app-cabinet
     env_file:
       - path: ../../.env
         required: true
-      - path: ../../apps/bitrix-app-client/.env
+      - path: ../../apps/cabinet/.env
         required: false
-    ports: ['127.0.0.1:${BITRIX_APP_CLIENT_HOST_PORT}:3000']
+    # Порт с запасным именем: в ports.env на серверах (он вне git) переменная пока старая
+    ports: ['127.0.0.1:${CABINET_HOST_PORT:-${BITRIX_APP_CLIENT_HOST_PORT:-8345}}:3000']
 
   # ---------------- Инфраструктура ----------------
   # Redis с персистентностью: AOF (appendfsync everysec) + RDB-снапшоты.

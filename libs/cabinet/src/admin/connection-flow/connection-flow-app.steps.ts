@@ -1,19 +1,22 @@
-import { ConnectionFlowStep } from './connection-flow.constants';
+import { COMPONENT_REASON_AWAITING_APPROVAL } from '@lib/marketplace-core';
+import {
+    CONNECTION_FLOW_STEP_TITLES,
+    ConnectionFlowStep,
+} from './connection-flow.constants';
 import { ConnectionFlowFacts } from './connection-flow.facts';
 import { flowStep } from './connection-flow.format';
 
 /**
- * Шаги мастера 5–7: то, что работает через установленное приложение —
+ * Шаги мастера про то, что работает через установленное приложение, —
  * виджеты, сущности April, режим авторизации бэкенда.
  */
 
 const REFRESH_WIDGETS =
-    'Во вкладке «Кабинет» портала нажмите «Обновить виджеты»; если на портале осталось старое название вкладки — «Переустановить виджеты».';
+    'Нажмите в этом шаге «Обновить виджеты»; если на портале осталось старое название вкладки — «Переустановить виджеты».';
 
-const INSTALL_FIRST =
-    'Сначала установите приложение April на портал (шаг «Приложение April установлено на портале»).';
+const INSTALL_FIRST = `Сначала установите приложение April на портал (шаг «${CONNECTION_FLOW_STEP_TITLES.install}»).`;
 
-const AUTH_MODE_PAGE = 'кнопкой «Вернуть вебхук» на последнем шаге';
+const REQUESTS_PAGE = 'в разделе «Подключение» → «Заявки»';
 
 export function widgetsStep(
     facts: ConnectionFlowFacts['widgets'],
@@ -24,7 +27,7 @@ export function widgetsStep(
             'widgets',
             'todo',
             'Виджеты для портала не выбраны.',
-            'Во вкладке портала «Settings» → «Приложение April на портале» отметьте нужные виджеты, затем нажмите «Обновить виджеты».',
+            'Отметьте нужные виджеты на вкладке портала «Настройки» → «Приложение April на портале», затем нажмите в этом шаге «Обновить виджеты».',
         );
     }
     if (!installActive) {
@@ -44,7 +47,7 @@ export function widgetsStep(
             'widgets',
             'done',
             counts,
-            'Сменили места или название в настройках приложения — снова нажмите «Обновить виджеты» во вкладке «Кабинет» портала.',
+            'Сменили места или название в «Подключение» → «Виджеты приложения» — снова нажмите в этом шаге «Обновить виджеты».',
         );
     }
     return flowStep(
@@ -60,17 +63,24 @@ export function entitiesStep(
 ): ConnectionFlowStep {
     switch (facts.kind) {
         case 'legacy':
-            return flowStep(
-                'entities',
-                'warn',
-                'Поля и смарт-процессы на этом портале ставились старым способом — по установке приложения их не проверить.',
-                'Проверьте поля и смарт-процессы портала в разделах портала в админке.',
-            );
-        case 'uninstalled':
+            return facts.marked
+                ? flowStep(
+                      'entities',
+                      'done',
+                      'Поля, смарт-процессы и справочники установлены — отмечено вручную.',
+                      'Если это не так, снимите отметку в этом шаге; недостающее ставят на вкладке портала «Поля и сущности».',
+                  )
+                : flowStep(
+                      'entities',
+                      'todo',
+                      'Портал заведён вручную: установлены ли поля и смарт-процессы, автоматически не проверить.',
+                      'Установите их на вкладке портала «Поля и сущности», затем отметьте в этом шаге, что всё установлено.',
+                  );
+        case 'not_installed':
             return flowStep(
                 'entities',
                 'blocked',
-                'Приложение April удалено с портала.',
+                'Приложение April сейчас не установлено на портале.',
                 INSTALL_FIRST,
             );
         case 'blocked':
@@ -78,7 +88,7 @@ export function entitiesStep(
                 'entities',
                 'blocked',
                 'Портал отключён от сервиса April.',
-                'Снимите блокировку портала в разделе «Marketplace» (модерация порталов).',
+                `Снимите блокировку портала ${REQUESTS_PAGE}.`,
             );
         case 'component':
             return entitiesComponentStep(facts.status, facts.reasonCode);
@@ -97,12 +107,12 @@ function entitiesComponentStep(
             'Ничего делать не нужно.',
         );
     }
-    if (status === null || reasonCode === 'awaiting_approval') {
+    if (status === null || reasonCode === COMPONENT_REASON_AWAITING_APPROVAL) {
         return flowStep(
             'entities',
             'blocked',
             'Установка полей и смарт-процессов начнётся после одобрения подключения портала.',
-            'Одобрите портал в разделе «Marketplace» (модерация порталов).',
+            `Одобрите портал ${REQUESTS_PAGE}.`,
         );
     }
     if (status === 'pending' || status === 'installing') {
@@ -117,7 +127,7 @@ function entitiesComponentStep(
         'entities',
         'warn',
         'Установка полей и смарт-процессов не завершилась.',
-        'Посмотрите ошибку в компонентах установки портала и запустите установку сущностей повторно.',
+        `Посмотрите ошибку ${REQUESTS_PAGE} и запустите там установку сущностей повторно.`,
     );
 }
 
@@ -131,13 +141,13 @@ export function authModeStep(
                   'auth_mode',
                   'done',
                   'Бэкенд работает через приложение April (OAuth).',
-                  `Откат — ${AUTH_MODE_PAGE}.`,
+                  'Вернуться на вебхук можно в этом шаге кнопкой «Вернуть вебхук».',
               )
             : flowStep(
                   'auth_mode',
                   'warn',
                   'Выбран OAuth, но приложение April не установлено — фоновые задачи не смогут обращаться к Битрикс24.',
-                  `Верните вебхук ${AUTH_MODE_PAGE} или установите приложение заново.`,
+                  'Нажмите в этом шаге «Вернуть вебхук» или установите приложение заново.',
               );
     }
     if (facts.mode === 'webhook') {
@@ -145,7 +155,7 @@ export function authModeStep(
             'auth_mode',
             'todo',
             'Бэкенд работает через вебхук портала.',
-            `Когда приложение установлено и ключи проверены, нажмите «Проверить готовность к OAuth», затем «Перевести на OAuth».`,
+            'Когда приложение установлено и ключи проверены, нажмите в этом шаге «Проверить готовность к OAuth», затем «Перевести на OAuth».',
         );
     }
     return installActive
@@ -153,7 +163,7 @@ export function authModeStep(
               'auth_mode',
               'done',
               'Режим «авто»: приложение установлено, бэкенд работает через него.',
-              `Чтобы закрепить работу через приложение, нажмите «Перевести на OAuth».`,
+              'Чтобы закрепить работу через приложение, нажмите в этом шаге «Перевести на OAuth».',
           )
         : flowStep(
               'auth_mode',

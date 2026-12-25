@@ -27,6 +27,14 @@ export abstract class PortalRepository {
     abstract findKeysById(id: number): Promise<PortalKeysRecord | null>;
 
     /**
+     * Ключ `nestKey` (вебхук бэкенда) многих порталов «как есть»,
+     * одним запросом: id портала → зашифрованное значение или `null`.
+     */
+    abstract findNestKeysByIds(
+        ids: readonly number[],
+    ): Promise<Map<number, string | null>>;
+
+    /**
      * Записывает значение одного ключа портала. `value` уже должен быть
      * зашифрован; `null` очищает ключ.
      */

@@ -1,4 +1,4 @@
-import { KNOWN_WIDGET_PLACES } from './vendor-settings.widget-places';
+import { widgetPlaceName } from './vendor-settings.widget-places';
 import type { VendorSettingDefinition } from './vendor-settings.registry';
 import { validateUrl } from './vendor-settings.validators';
 
@@ -89,10 +89,14 @@ export type WidgetPlacesParse =
  * повторов, каждый — код места Битрикса. Пустые элементы («A,,B») пропускаются.
  */
 export function parseWidgetPlaces(value: string): WidgetPlacesParse {
-    const places = value
-        .split(',')
-        .map(item => item.trim())
-        .filter(Boolean);
+    return parseWidgetPlaceList(value.split(','));
+}
+
+/** То же правило для уже готового списка кодов (страница виджетов админки). */
+export function parseWidgetPlaceList(
+    items: readonly string[],
+): WidgetPlacesParse {
+    const places = items.map(item => item.trim()).filter(Boolean);
     if (!places.length) {
         return {
             ok: false,
@@ -204,9 +208,18 @@ const WIDGET_SETTING_ROWS: readonly WidgetSettingRow[] = [
     },
 ];
 
-const KNOWN_PLACES_TEXT = KNOWN_WIDGET_PLACES.map(
-    place => `${place.code} — ${place.name.toLowerCase()}`,
-).join('; ');
+/**
+ * Места для подсказки: только те, где виджеты стоят по умолчанию. Весь
+ * справочник (десятки мест) админ видит списком на странице виджетов.
+ */
+const DEFAULT_PLACES_TEXT = [
+    ...new Set(WIDGET_SETTING_ROWS.flatMap(row => row.places.split(', '))),
+]
+    .map(code => `${code} — ${widgetPlaceName(code).toLowerCase()}`)
+    .join('; ');
+
+const WIDGETS_PAGE_NOTE =
+    'Удобнее менять на странице «Подключение» → «Виджеты приложения»: там всё о виджете в одной карточке, а места встройки выбираются из списка.';
 
 const RENAME_NOTE =
     'Битрикс24 оставляет старое название у уже стоящей привязки, поэтому после смены названия откройте портал в админке → вкладка «Кабинет» → «Переустановить виджеты»; «Обновить виджеты» название не меняет.';
@@ -217,7 +230,7 @@ function widgetTitle(row: WidgetSettingRow): VendorSettingDefinition {
         group: 'widgets',
         label: `Виджет «${row.title}»: название`,
         description: `Как виджет «${row.title}» называется в Битрикс24 на всех порталах: подпись вкладки в карточке или пункта меню. Пусто — «${row.title}».`,
-        howTo: `Короткое понятное менеджеру название, от 1 до ${WIDGET_TITLE_MAX_LENGTH} знаков. ${RENAME_NOTE}`,
+        howTo: `${WIDGETS_PAGE_NOTE} Нужно короткое понятное менеджеру название, от 1 до ${WIDGET_TITLE_MAX_LENGTH} знаков. ${RENAME_NOTE}`,
         secret: false,
         example: row.title,
         validate: validateWidgetTitle,
@@ -230,7 +243,7 @@ function widgetPlaces(row: WidgetSettingRow): VendorSettingDefinition {
         group: 'widgets',
         label: `Виджет «${row.title}»: места встройки`,
         description: `Где в Битрикс24 показывается виджет «${row.title}»: коды мест встройки через запятую. Пусто — места по умолчанию: ${row.places}.`,
-        howTo: `Коды мест через запятую, заглавными латинскими буквами, без повторов. Частые места: ${KNOWN_PLACES_TEXT}. Остальные коды — в справочнике мест встройки Битрикс24 (apidocs.bitrix24.ru, раздел «Виджеты»). После смены откройте портал в админке → вкладка «Кабинет» → «Обновить виджеты»: новые места привяжутся, убранные снимутся. Действует на каждом портале после этой кнопки. ${RENAME_NOTE}`,
+        howTo: `${WIDGETS_PAGE_NOTE} Здесь — коды мест через запятую, заглавными латинскими буквами, без повторов. Места, где виджеты стоят по умолчанию: ${DEFAULT_PLACES_TEXT}. Остальные коды — в справочнике мест встройки Битрикс24 (apidocs.bitrix24.ru, раздел «Виджеты»). После смены откройте портал в админке → вкладка «Кабинет» → «Обновить виджеты»: новые места привяжутся, убранные снимутся. Действует на каждом портале после этой кнопки. ${RENAME_NOTE}`,
         secret: false,
         example: row.places,
         validate: validateWidgetPlaces,
@@ -243,7 +256,7 @@ function widgetUrl(row: WidgetSettingRow): VendorSettingDefinition {
         group: 'widgets',
         label: `Виджет «${row.title}»: адрес фронта`,
         description: `Куда роутер April перенаправляет открытие виджета «${row.title}» на всех порталах. Пусто — адрес по умолчанию ${row.url}. Действует в течение минуты, переустанавливать виджеты не нужно.`,
-        howTo: 'Полный адрес страницы виджета, которая работает внутри Битрикс24 (в iframe). Перед заменой проверьте новый фронт на тестовом портале.',
+        howTo: `${WIDGETS_PAGE_NOTE} Нужен полный адрес страницы виджета, которая работает внутри Битрикс24 (в iframe). Перед заменой проверьте новый фронт на тестовом портале.`,
         secret: false,
         example: row.url,
         validate: validateUrl,

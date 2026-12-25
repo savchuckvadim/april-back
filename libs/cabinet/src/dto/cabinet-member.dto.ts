@@ -50,7 +50,7 @@ export class CabinetMemberDto implements CabinetMemberView {
 
     @ApiProperty({
         description:
-            'Роль: owner — владелец (один на портал), member — участник, pending — заявка из Битрикса ждёт подтверждения.',
+            'Роль: owner — владелец (один на портал), director — директор, dept_head — руководитель отдела, group_head — руководитель группы, member — сотрудник, pending — заявка из Битрикса ждёт подтверждения.',
         type: String,
         enum: CABINET_ROLES,
         example: 'member',
@@ -182,7 +182,7 @@ export class CabinetInviteResultDto {
 export class CabinetFrameAccessStatusDto implements FrameAccessStatus {
     @ApiPropertyOptional({
         description:
-            'Роль сотрудника в кабинете портала; pending — заявка ждёт подтверждения; пусто — доступа к кабинету с сайта нет.',
+            'Роль сотрудника в кабинете портала: owner — владелец, director — директор, dept_head — руководитель отдела, group_head — руководитель группы, member — сотрудник, pending — заявка ждёт подтверждения; пусто — доступа к кабинету с сайта нет.',
         type: String,
         enum: CABINET_ROLES,
         example: 'pending',

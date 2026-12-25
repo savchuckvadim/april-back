@@ -29,6 +29,17 @@ export class PortalAppSettingsPrismaRepository
         return row ? this.toRecord(row) : null;
     }
 
+    async findByDomains(
+        domains: readonly string[],
+        appCode: EnumPortalAppCode,
+    ): Promise<PortalAppSettingsRecord[]> {
+        if (!domains.length) return [];
+        const rows = await this.prisma.portalAppSettings.findMany({
+            where: { appCode, domain: { in: [...domains] } },
+        });
+        return rows.map(row => this.toRecord(row));
+    }
+
     async findByPortalId(portalId: number): Promise<PortalAppSettingsRecord[]> {
         const rows = await this.prisma.portalAppSettings.findMany({
             where: { portal_id: BigInt(portalId) },

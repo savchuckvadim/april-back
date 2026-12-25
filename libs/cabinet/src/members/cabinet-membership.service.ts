@@ -80,10 +80,11 @@ export class CabinetMembershipService {
             clientId,
             bitrixUserId: input.bitrixUserId,
         });
+        // Роль не передаём: новый становится участником, а заведённый
+        // повторно остаётся при своей роли.
         const membership = await this.memberships.upsert({
             portalId: portal.id,
             userId: user.id,
-            role: 'member',
             bitrixUserId: input.bitrixUserId ?? null,
             invitedBy: cabinetActorLabel(ctx.subject),
         });

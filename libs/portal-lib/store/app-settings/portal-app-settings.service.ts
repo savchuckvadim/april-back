@@ -129,6 +129,32 @@ export class PortalAppSettingsService {
     }
 
     /**
+     * `resolveWithStored` для многих порталов одним запросом, в том же
+     * порядке — для сводок админки. Мимо кэша: читается свежее состояние
+     * базы. Портал без домена (null) получает дефолты кода.
+     */
+    async resolveManyWithStored<App extends EnumPortalAppCode>(
+        domains: readonly (string | null)[],
+        app: App,
+    ): Promise<PortalAppSettingsResolved<App>[]> {
+        const known = domains.filter((item): item is string => Boolean(item));
+        const records = await this.repository.findByDomains(
+            [...new Set(known)],
+            app,
+        );
+        // Без регистра — так же домены сравнивает сама база.
+        const byDomain = new Map(
+            records.map(record => [record.domain.toLowerCase(), record]),
+        );
+        return domains.map(domain =>
+            this.merge(
+                app,
+                (domain && byDomain.get(domain.toLowerCase())) || null,
+            ),
+        );
+    }
+
+    /**
      * То же, что `resolveWithStored`, но без ключей «только для админки»
      * (`adminOnly`): для публичных ручек фреймов, которые отвечают без
      * входа по одному домену.

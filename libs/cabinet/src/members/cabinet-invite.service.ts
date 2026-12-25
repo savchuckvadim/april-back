@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { User } from 'generated/prisma';
 import { CabinetContext } from '../domain/cabinet-context';
 import { PasswordHasher } from '../infrastructure/password-hasher';
 import {
@@ -13,11 +14,7 @@ import { CabinetMemberView } from './cabinet-member.view';
 
 export interface InviteResult {
     member: CabinetMemberView;
-    /**
-     * Ссылка установки пароля — только для учётки БЕЗ пароля (новой или
-     * ещё не входившей). Учётке с паролем ссылку не выпускаем: иначе
-     * владелец портала мог бы сменить пароль чужой действующей учётки.
-     */
+    /** Ссылка установки пароля; null — пароль у учётки уже есть. */
     passwordLink: IssuedPasswordLink | null;
 }
 
@@ -38,9 +35,17 @@ export class CabinetInviteService {
         input: AddMemberInput,
     ): Promise<InviteResult> {
         const { member, user } = await this.memberships.add(ctx, input);
-        const passwordLink = this.hasher.isUsable(user.password)
+        return { member, passwordLink: await this.passwordLinkFor(user) };
+    }
+
+    /**
+     * Ссылка установки пароля — только для учётки БЕЗ пароля (новой или
+     * ещё не входившей). Учётке с паролем ссылку не выпускаем: пароль
+     * действующей учётки меняет только её владелец.
+     */
+    async passwordLinkFor(user: User): Promise<IssuedPasswordLink | null> {
+        return this.hasher.isUsable(user.password)
             ? null
-            : await this.passwords.issueLink(user, 'setup');
-        return { member, passwordLink };
+            : this.passwords.issueLink(user, 'setup');
     }
 }

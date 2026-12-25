@@ -1,17 +1,27 @@
 import {
+    COMPONENT_REASON_AWAITING_APPROVAL,
+    MARKETPLACE_INSTALL_ERROR_STEPS,
+} from '@lib/marketplace-core';
+import {
     authModeStep,
     entitiesStep,
     widgetsStep,
 } from '../connection-flow-app.steps';
-import { moscowDateTime } from '../connection-flow.format';
+import {
+    clientStep,
+    employeesStep,
+    ownerStep,
+} from '../connection-flow-people.steps';
 import {
     appKeysStep,
     installStep,
-    organizationStep,
     webhookStep,
 } from '../connection-flow-portal.steps';
+import { InstallFacts } from '../connection-flow.facts';
+import { moscowDateTime } from '../connection-flow.format';
 
 const AT = new Date('2026-12-15T07:05:00Z');
+const CLIENT = { id: 6, name: 'ООО Ромашка' };
 
 describe('шаги мастера подключения портала', () => {
     it('время — по Москве, без ICU', () => {
@@ -21,16 +31,70 @@ describe('шаги мастера подключения портала', () => 
         );
     });
 
-    it('вебхук: нет — сделать; не похож на вебхук — оговорка; есть — сделано', () => {
-        expect(
-            webhookStep({ set: false, looksLikeWebhook: false }).status,
-        ).toBe('todo');
-        const odd = webhookStep({ set: true, looksLikeWebhook: false });
-        expect(odd.status).toBe('warn');
-        expect(odd.hint).toContain('rest/1/код');
-        expect(webhookStep({ set: true, looksLikeWebhook: true }).status).toBe(
-            'done',
-        );
+    describe('клиент и портал', () => {
+        it('не привязан — сделать', () => {
+            const step = clientStep(null);
+            expect(step.status).toBe('todo');
+            expect(step.hint).toContain('в этом шаге');
+        });
+
+        it('привязан — сделано, с названием организации', () => {
+            const step = clientStep(CLIENT);
+            expect(step.status).toBe('done');
+            expect(step.summary).toBe(
+                'Портал привязан к организации «ООО Ромашка».',
+            );
+        });
+    });
+
+    describe('владелец кабинета', () => {
+        it('нет организации — пока нельзя, отсылка к шагу «Клиент и портал»', () => {
+            const step = ownerStep(null, null);
+            expect(step.status).toBe('blocked');
+            expect(step.hint).toContain('«Клиент и портал»');
+        });
+
+        it('владелец не назначен — сделать', () => {
+            expect(ownerStep(CLIENT, null).status).toBe('todo');
+        });
+
+        it('назначен — сделано, с именем', () => {
+            const step = ownerStep(CLIENT, 'Петрова Анна');
+            expect(step.status).toBe('done');
+            expect(step.summary).toBe('Владелец кабинета — Петрова Анна.');
+        });
+    });
+
+    describe('вебхук', () => {
+        const none = { set: false, looksLikeWebhook: false };
+
+        it('нет — сделать: вставить в этом шаге и проверить', () => {
+            const step = webhookStep(none, false);
+            expect(step.status).toBe('todo');
+            expect(step.hint).toContain('в этом шаге');
+            expect(step.hint).toContain('«Проверить вебхук»');
+        });
+
+        it('нет, но бэкенд уже на приложении — оговорка про события и открытые линии', () => {
+            const step = webhookStep(none, true);
+            expect(step.status).toBe('warn');
+            expect(step.summary).toContain('события CRM и открытые линии');
+        });
+
+        it('не похож на вебхук — оговорка с образцом адреса', () => {
+            const step = webhookStep(
+                { set: true, looksLikeWebhook: false },
+                false,
+            );
+            expect(step.status).toBe('warn');
+            expect(step.hint).toContain('rest/1/код');
+        });
+
+        it.each([false, true])('задан — сделано (на приложении: %s)', app => {
+            expect(
+                webhookStep({ set: true, looksLikeWebhook: true }, app).status,
+            ).toBe('done');
+        });
     });
 
     it('ключи: дата внесения по Москве', () => {
@@ -43,78 +107,215 @@ describe('шаги мастера подключения портала', () => 
         );
     });
 
-    it('установка: удалено, не установлено, токен ещё не обновлялся', () => {
-        const base = {
+    describe('установка', () => {
+        const none: InstallFacts = {
             active: false,
             installedAt: null,
             uninstalledAt: null,
+            failure: null,
             lastRefresh: null,
         };
-        expect(installStep({ ...base, uninstalledAt: AT }).summary).toBe(
-            'Приложение April удалено с портала 15.12.2026 10:05.',
-        );
-        expect(installStep(base).summary).toBe(
-            'Приложение April на портале не установлено.',
-        );
-        const fresh = installStep({ ...base, active: true, installedAt: AT });
-        expect(fresh.status).toBe('done');
-        expect(fresh.summary).toBe(
-            'Установлено 15.12.2026 10:05, токен ещё не обновлялся.',
-        );
-        const failed = installStep({
-            ...base,
+        const active: InstallFacts = {
+            ...none,
             active: true,
-            lastRefresh: { at: AT, ok: false },
+            installedAt: AT,
+        };
+
+        it('не ставили и удалено — сделать', () => {
+            expect(installStep(none)).toMatchObject({
+                status: 'todo',
+                summary: 'Приложение April на портале не установлено.',
+            });
+            expect(installStep({ ...none, uninstalledAt: AT })).toMatchObject({
+                status: 'todo',
+                summary: 'Приложение April удалено с портала 15.12.2026 10:05.',
+            });
         });
-        expect(failed.status).toBe('warn');
-        expect(failed.summary).toBe(
-            'Установлено, но последнее обновление токена 15.12.2026 10:05 не удалось.',
+
+        it('стоит — сделано; видно, обновлялся ли токен', () => {
+            expect(installStep(active)).toMatchObject({
+                status: 'done',
+                summary:
+                    'Установлено 15.12.2026 10:05, токен ещё не обновлялся.',
+            });
+            expect(
+                installStep({ ...active, lastRefresh: { at: AT, ok: true } }),
+            ).toMatchObject({
+                status: 'done',
+                summary:
+                    'Установлено 15.12.2026 10:05, токен обновлён 15.12.2026 10:05.',
+            });
+        });
+
+        it('токен не обновился — оговорка', () => {
+            expect(
+                installStep({
+                    ...active,
+                    installedAt: null,
+                    lastRefresh: { at: AT, ok: false },
+                }),
+            ).toMatchObject({
+                status: 'warn',
+                summary:
+                    'Установлено, но последнее обновление токена 15.12.2026 10:05 не удалось.',
+            });
+        });
+
+        it.each(MARKETPLACE_INSTALL_ERROR_STEPS)(
+            'установка упала на «%s» — оговорка с этапом по-русски, без кода',
+            code => {
+                const step = installStep({
+                    ...active,
+                    failure: { step: code },
+                    lastRefresh: { at: AT, ok: true },
+                });
+                expect(step.status).toBe('warn');
+                expect(step.summary).toContain('этап — ');
+                expect(`${step.summary} ${step.hint}`).not.toContain(code);
+            },
         );
+
+        it.each([null, 'unknown_step'])(
+            'этап неизвестен (%s) — общая фраза без кода',
+            code => {
+                const step = installStep({
+                    ...active,
+                    failure: { step: code },
+                });
+                expect(step.status).toBe('warn');
+                expect(step.summary).toBe(
+                    'Установка приложения April остановилась с ошибкой.',
+                );
+            },
+        );
+
+        it('ошибка удалённой установки не важна — нужно ставить заново', () => {
+            expect(
+                installStep({
+                    ...none,
+                    uninstalledAt: AT,
+                    failure: { step: 'events' },
+                }).status,
+            ).toBe('todo');
+        });
     });
 
-    it('организация без владельца — оговорка', () => {
-        const step = organizationStep({ name: 'ООО Ромашка', ownerName: null });
-        expect(step.status).toBe('warn');
-        expect(step.summary).toBe(
-            'Организация «ООО Ромашка», владелец кабинета не назначен.',
-        );
+    describe('сотрудники', () => {
+        it.each([
+            [{ total: 0, unlinked: 0, besidesOwner: false }],
+            [{ total: 1, unlinked: 1, besidesOwner: false }],
+        ])('никого, кроме владельца, — сделать, но необязательно', facts => {
+            const step = employeesStep(facts);
+            expect(step.status).toBe('todo');
+            expect(step.hint).toContain('необязательный');
+            expect(step.hint).toContain('вкладку портала «Сотрудники»');
+        });
+
+        it('есть несвязанные — оговорка со счётом', () => {
+            const step = employeesStep({
+                total: 4,
+                unlinked: 1,
+                besidesOwner: true,
+            });
+            expect(step.status).toBe('warn');
+            expect(step.summary).toBe(
+                'Участников кабинета: 4, без связи с пользователем Битрикс24: 1.',
+            );
+            expect(step.hint).toContain('необязательный');
+            expect(step.hint).toContain('вкладке портала «Сотрудники»');
+        });
+
+        it('все связаны — сделано со счётом', () => {
+            const step = employeesStep({
+                total: 4,
+                unlinked: 0,
+                besidesOwner: true,
+            });
+            expect(step.status).toBe('done');
+            expect(step.summary).toContain('Участников кабинета: 4');
+        });
     });
 
-    it('виджеты: ни одна пара не стоит — сделать; все стоят — сделано', () => {
+    describe('виджеты', () => {
         const facts = {
             selected: 1,
-            expected: ['LEFT_MENU:report-sales'],
+            expected: ['LEFT_MENU:report-sales', 'TASK_VIEW_TAB:report-sales'],
             installed: [] as string[],
         };
-        expect(widgetsStep(facts, true).status).toBe('todo');
-        expect(
-            widgetsStep({ ...facts, installed: facts.expected }, true).status,
-        ).toBe('done');
-        expect(widgetsStep(facts, false).status).toBe('blocked');
+
+        it('не выбраны — сделать, где выбрать — вкладка «Настройки»', () => {
+            const step = widgetsStep({ ...facts, selected: 0 }, true);
+            expect(step.status).toBe('todo');
+            expect(step.hint).toContain(
+                '«Настройки» → «Приложение April на портале»',
+            );
+        });
+
+        it('приложения нет — пока нельзя', () => {
+            const step = widgetsStep(facts, false);
+            expect(step.status).toBe('blocked');
+            expect(step.hint).toContain('«Приложение April установлено»');
+        });
+
+        it('ни одно место не стоит — сделать, часть — оговорка, все — сделано', () => {
+            expect(widgetsStep(facts, true).status).toBe('todo');
+            const partial = widgetsStep(
+                { ...facts, installed: facts.expected.slice(0, 1) },
+                true,
+            );
+            expect(partial.status).toBe('warn');
+            expect(partial.summary).toBe(
+                'Виджетов выбрано: 1, мест встройки стоит: 1 из 2.',
+            );
+            const done = widgetsStep(
+                { ...facts, installed: facts.expected },
+                true,
+            );
+            expect(done.status).toBe('done');
+            expect(done.hint).toContain('«Подключение» → «Виджеты приложения»');
+        });
     });
 
-    it('сущности: идёт установка, ошибка, портал отключён', () => {
-        expect(
-            entitiesStep({
-                kind: 'component',
-                status: 'installing',
-                reasonCode: null,
-            }).status,
-        ).toBe('todo');
-        expect(
-            entitiesStep({
-                kind: 'component',
-                status: 'error',
-                reasonCode: 'step_failed',
-            }).status,
-        ).toBe('warn');
-        expect(
-            entitiesStep({ kind: 'component', status: null, reasonCode: null })
-                .status,
-        ).toBe('blocked');
-        expect(entitiesStep({ kind: 'blocked' }).summary).toBe(
-            'Портал отключён от сервиса April.',
-        );
+    describe('поля и смарт-процессы', () => {
+        const component = (status: string | null, reasonCode: string | null) =>
+            entitiesStep({ kind: 'component', status, reasonCode });
+
+        it('портал заведён вручную: решает отметка', () => {
+            const marked = entitiesStep({ kind: 'legacy', marked: true });
+            expect(marked.status).toBe('done');
+            expect(marked.summary).toContain('отмечено вручную');
+
+            const unmarked = entitiesStep({ kind: 'legacy', marked: false });
+            expect(unmarked.status).toBe('todo');
+            expect(unmarked.hint).toContain('«Поля и сущности»');
+            expect(unmarked.hint).toContain('в этом шаге');
+        });
+
+        it('приложения нет или портал отключён — пока нельзя', () => {
+            expect(entitiesStep({ kind: 'not_installed' }).status).toBe(
+                'blocked',
+            );
+            const blocked = entitiesStep({ kind: 'blocked' });
+            expect(blocked.status).toBe('blocked');
+            expect(blocked.hint).toContain('«Подключение» → «Заявки»');
+        });
+
+        it('ждёт одобрения — пока нельзя', () => {
+            expect(component(null, null).status).toBe('blocked');
+            const waiting = component(
+                'pending',
+                COMPONENT_REASON_AWAITING_APPROVAL,
+            );
+            expect(waiting.status).toBe('blocked');
+            expect(waiting.hint).toContain('«Подключение» → «Заявки»');
+        });
+
+        it('идёт установка — ждать; стоит — сделано; упала — оговорка', () => {
+            expect(component('pending', null).status).toBe('todo');
+            expect(component('installing', null).status).toBe('todo');
+            expect(component('installed', null).status).toBe('done');
+            expect(component('error', 'step_failed').status).toBe('warn');
+        });
     });
 
     it('режим авторизации: вебхук — сделать; авто — по установке; OAuth без установки — оговорка', () => {

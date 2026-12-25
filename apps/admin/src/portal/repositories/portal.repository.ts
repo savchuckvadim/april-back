@@ -2,7 +2,6 @@ import { Portal } from 'generated/prisma';
 import { AdminPortalRow } from '../type/admin-portal.type';
 
 export abstract class AdminPortalRepository {
-    abstract create(portal: Partial<Portal>): Promise<Portal | null>;
     /** Одна строка портала для карточки, без связанных таблиц. */
     abstract findById(id: number): Promise<AdminPortalRow | null>;
     /** Есть ли портал — для проверок перед изменением и удалением. */

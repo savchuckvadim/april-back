@@ -4,10 +4,11 @@ import { MailerModule, MailerOptions } from '@nestjs-modules/mailer';
 import { getMailerConfig } from '@lib/core/config/mail/mailer.config';
 
 /**
- * SMTP-транспорт писем кабинета для приложений, где его ещё нет (pbx).
+ * SMTP-транспорт писем кабинета для приложений, где его ещё нет (cabinet,
+ * pbx).
  *
  * Почему не MailModule из @lib/mail: тот глобальный и открывает публичный
- * MailController с Bull-процессором — в API pbx (Swagger, роуты) это лишнее
+ * MailController с Bull-процессором — в их API (Swagger, роуты) это лишнее
  * (правило ai/rules/app-api-surface.md). Здесь — только транспорт.
  *
  * Без MAIL_HOST транспорт «пустой» (jsonTransport — письма никуда не

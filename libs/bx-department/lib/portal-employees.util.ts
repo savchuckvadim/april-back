@@ -11,6 +11,11 @@ export interface PortalEmployee {
     position: string | null;
     /** Названия отделов сотрудника в порядке UF_DEPARTMENT. */
     departments: string[];
+    /**
+     * Рабочий email из профиля; null — не заполнен. Только для админки:
+     * прикладные приложения отбирают поля явно и email не отдают.
+     */
+    email: string | null;
 }
 
 /** Типы пользователей Битрикса, которых в списке нет: внешние и служебные. */
@@ -62,6 +67,7 @@ function toEmployee(
         .filter(Boolean)
         .join(' ');
     const position = (user.WORK_POSITION ?? '').trim();
+    const email = (user.EMAIL ?? '').trim();
     return {
         id,
         name: name || `Сотрудник ${id}`,
@@ -70,5 +76,6 @@ function toEmployee(
             const title = departmentNames.get(Number(departmentId));
             return title ? [title] : [];
         }),
+        email: email || null,
     };
 }

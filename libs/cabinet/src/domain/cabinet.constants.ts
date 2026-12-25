@@ -10,15 +10,54 @@
  * Роль учётной записи в портале (`portal_users.role`):
  * - `owner` — корневой пользователь организации: раздаёт доступы,
  *   передаёт права владельца;
+ * - `director`, `dept_head`, `group_head` — должность в организации
+ *   (директор, руководитель отдела, руководитель группы): говорит, кто это
+ *   такой, права в кабинете — как у сотрудника;
  * - `member` — сотрудник с доступом в кабинет;
  * - `pending` — заявка из фрейма, ждёт подтверждения владельцем или
  *   платформой; прав не даёт.
  */
-export const CABINET_ROLES = ['owner', 'member', 'pending'] as const;
+export const CABINET_ROLES = [
+    'owner',
+    'director',
+    'dept_head',
+    'group_head',
+    'member',
+    'pending',
+] as const;
 export type CabinetRole = (typeof CABINET_ROLES)[number];
+
+/**
+ * Роли, которые выбирают в списке. Владельца назначают передачей прав,
+ * заявку подают из фрейма — выбрать их нельзя.
+ */
+export const CABINET_ASSIGNABLE_ROLES = [
+    'director',
+    'dept_head',
+    'group_head',
+    'member',
+] as const satisfies readonly CabinetRole[];
+export type CabinetAssignableRole = (typeof CABINET_ASSIGNABLE_ROLES)[number];
+
+/** Роли по-русски — для экранов и сообщений. */
+export const CABINET_ROLE_LABELS: Record<CabinetRole, string> = {
+    owner: 'владелец',
+    director: 'директор',
+    dept_head: 'руководитель отдела',
+    group_head: 'руководитель группы',
+    member: 'сотрудник',
+    pending: 'заявка',
+};
 
 export function isCabinetRole(value: string): value is CabinetRole {
     return (CABINET_ROLES as readonly string[]).includes(value);
+}
+
+/** Участник кабинета: любая действующая роль, кроме владельца и заявки. */
+export function isCabinetMemberRole(
+    role: CabinetRole,
+): role is CabinetAssignableRole {
+    return role !== 'owner' && role !== 'pending';
 }
 
 /**
@@ -48,18 +87,28 @@ export function hasCabinetLevel(
     );
 }
 
+/**
+ * Какой уровень доступа даёт роль: владелец — как владелец, заявка прав не
+ * даёт, все остальные роли — как участник.
+ */
+export function cabinetLevelOfRole(role: CabinetRole): CabinetAccessLevel {
+    if (isCabinetMemberRole(role)) return 'member';
+    return role === 'owner' ? 'owner' : 'frame';
+}
+
 /** Префикс `sub` токена входа с сайта: `user:<users.id>`. */
 export const CABINET_ACCOUNT_SUB_PREFIX = 'user:';
 
 /**
  * Имена строк `personal_access_tokens` кабинета. Свои, а не легаси
- * (`refresh_token`/`password_reset` из apps/bitrix-app-client): таблица
- * общая, смешивать токены двух систем нельзя.
+ * (`refresh_token`/`password_reset`): таблица общая, смешивать токены
+ * двух систем нельзя.
  */
 export const CABINET_TOKEN_NAMES = {
     refresh: 'cabinet_refresh',
     passwordReset: 'cabinet_password_reset',
     passwordSetup: 'cabinet_password_setup',
+    emailConfirm: 'cabinet_email_confirm',
 } as const;
 
 /** `tokenable_type` строк `personal_access_tokens` (как у Laravel). */
@@ -105,9 +154,13 @@ export const CABINET_DEFAULTS = {
     refreshTtlDays: 30,
     passwordResetTtlMinutes: 60,
     passwordSetupTtlDays: 7,
+    /** Ссылка подтверждения почты живёт 7 дней. */
+    emailConfirmTtlDays: 7,
     siteUrl: 'https://bitrix.april-app.ru',
     /** Telegram-код привязки живёт 10 минут. */
     telegramCodeTtlSeconds: 600,
+    /** Ссылка для Telegram, которую выдаёт администратор April, — 7 дней. */
+    telegramInviteTtlDays: 7,
     refreshCookieName: 'april_cabinet_refresh',
     /** Путь cookie = префикс ручек входа (`/api` — глобальный префикс). */
     refreshCookiePath: '/api/cabinet/auth',

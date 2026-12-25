@@ -7,6 +7,7 @@ import {
     IsString,
     MaxLength,
 } from 'class-validator';
+import { CABINET_ROLES } from '../domain/cabinet.constants';
 import type {
     CabinetOrganizationOverview,
     CabinetOrganizationOwner,
@@ -16,7 +17,7 @@ import type {
 } from '../admin/cabinet-organization.view';
 
 /** Пустая строка email из формы — «без email». */
-const emptyToNull = ({ value }: { value: unknown }): unknown =>
+export const emptyToNull = ({ value }: { value: unknown }): unknown =>
     typeof value === 'string' && !value.trim() ? null : value;
 
 export class CabinetCreateClientDto {
@@ -148,8 +149,10 @@ export class CabinetOrganizationPersonPortalDto
     domain!: string | null;
 
     @ApiProperty({
-        description: 'Роль: owner — владелец, member — участник.',
+        description:
+            'Роль: owner — владелец, director — директор, dept_head — руководитель отдела, group_head — руководитель группы, member — сотрудник.',
         type: String,
+        enum: CABINET_ROLES,
         example: 'owner',
     })
     role!: string;

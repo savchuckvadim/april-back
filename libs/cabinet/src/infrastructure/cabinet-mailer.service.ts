@@ -2,9 +2,11 @@ import { Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { MailerService } from '@nestjs-modules/mailer';
 import { render } from '@react-email/components';
+import { CabinetEmailConfirmTemplate } from '@lib/mail/templates/cabinet-email-confirm.template';
 import { CabinetPasswordLinkTemplate } from '@lib/mail/templates/cabinet-password-link.template';
 import {
     CabinetMailer,
+    EmailConfirmMail,
     MailTestResult,
     PasswordLinkMail,
 } from './cabinet-mailer.port';
@@ -12,6 +14,14 @@ import { smtpErrorInfo } from './smtp-error.explain';
 
 /** Отправитель писем по умолчанию — если в env нет SMTP_FROM. */
 const DEFAULT_FROM = 'manager@april-app.ru';
+
+/** Письмо к отправке: кому, о чём (для журнала), тема и вёрстка. */
+interface OutgoingMail {
+    to: string;
+    about: string;
+    subject: string;
+    template: Parameters<typeof render>[0];
+}
 
 /** Адрес отправителя писем кабинета: SMTP_FROM или адрес по умолчанию. */
 export function cabinetMailFrom(config: ConfigService): string {
@@ -38,40 +48,34 @@ export class CabinetMailerService extends CabinetMailer {
         super();
     }
 
-    async sendPasswordLink(mail: PasswordLinkMail): Promise<boolean> {
-        if (!this.mailer || !this.isConfigured()) {
-            this.logger.warn(
-                `Почта не настроена (MAIL_HOST) — письмо со ссылкой на пароль для ${mail.to} не отправлено`,
-            );
-            return false;
-        }
-        try {
-            const html = await render(
-                CabinetPasswordLinkTemplate({
-                    name: mail.name,
-                    url: mail.url,
-                    purpose: mail.purpose,
-                    expiresLabel: formatExpires(mail.expiresAt),
-                }),
-            );
-            await this.mailer.sendMail({
-                to: mail.to,
-                from: this.from(),
-                subject:
-                    mail.purpose === 'setup'
-                        ? 'Доступ в кабинет April'
-                        : 'Восстановление пароля к кабинету April',
-                html,
-            });
-            return true;
-        } catch (error) {
-            this.logger.warn(
-                `Письмо со ссылкой на пароль для ${mail.to} не отправлено: ${
-                    error instanceof Error ? error.message : String(error)
-                }`,
-            );
-            return false;
-        }
+    sendPasswordLink(mail: PasswordLinkMail): Promise<boolean> {
+        return this.deliver({
+            to: mail.to,
+            about: 'со ссылкой на пароль',
+            subject:
+                mail.purpose === 'setup'
+                    ? 'Доступ в кабинет April'
+                    : 'Восстановление пароля к кабинету April',
+            template: CabinetPasswordLinkTemplate({
+                name: mail.name,
+                url: mail.url,
+                purpose: mail.purpose,
+                expiresLabel: formatExpires(mail.expiresAt),
+            }),
+        });
+    }
+
+    sendEmailConfirm(mail: EmailConfirmMail): Promise<boolean> {
+        return this.deliver({
+            to: mail.to,
+            about: 'с подтверждением почты',
+            subject: 'Подтвердите почту для кабинета April',
+            template: CabinetEmailConfirmTemplate({
+                name: mail.name,
+                url: mail.url,
+                expiresLabel: formatExpires(mail.expiresAt),
+            }),
+        });
     }
 
     async sendTest(to: string): Promise<MailTestResult> {
@@ -92,6 +96,32 @@ export class CabinetMailerService extends CabinetMailer {
         } catch (error) {
             const smtp = smtpErrorInfo(error);
             return { ok: false, error: smtp.message, smtp };
+        }
+    }
+
+    /** Письмо не ушло — false и запись в журнал, без исключения. */
+    private async deliver(mail: OutgoingMail): Promise<boolean> {
+        if (!this.mailer || !this.isConfigured()) {
+            this.logger.warn(
+                `Почта не настроена (MAIL_HOST) — письмо ${mail.about} для ${mail.to} не отправлено`,
+            );
+            return false;
+        }
+        try {
+            await this.mailer.sendMail({
+                to: mail.to,
+                from: this.from(),
+                subject: mail.subject,
+                html: await render(mail.template),
+            });
+            return true;
+        } catch (error) {
+            this.logger.warn(
+                `Письмо ${mail.about} для ${mail.to} не отправлено: ${
+                    error instanceof Error ? error.message : String(error)
+                }`,
+            );
+            return false;
         }
     }
 

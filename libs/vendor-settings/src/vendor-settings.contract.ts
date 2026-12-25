@@ -33,6 +33,11 @@ export interface VendorSettingsReader {
     get(key: string): Promise<string | null>;
     /** То же для набора ключей одним обращением (одна выборка из БД). */
     getMany(keys: readonly string[]): Promise<Record<string, string | null>>;
+    /**
+     * Следующее чтение — из базы, а не из кэша: значение только что могли
+     * сменить в другом процессе. У читателей без кэша метода нет.
+     */
+    refresh?(): void;
 }
 
 /**

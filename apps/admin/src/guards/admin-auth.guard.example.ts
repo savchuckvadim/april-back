@@ -14,8 +14,8 @@
 // } from '@nestjs/common';
 // import { JwtService } from '@nestjs/jwt';
 // import { Request } from 'express';
-// import { jwtConstants } from '@/apps/bitrix-app-client/auth/constants/jwt.constants';
-// import { UserService } from '@/apps/bitrix-app-client/user/services/user.service';
+// import { jwtConstants } from '@/apps/cabinet/auth/constants/jwt.constants';
+// import { UserService } from '@/apps/cabinet/user/services/user.service';
 
 // @Injectable()
 // export class AdminAuthGuard implements CanActivate {

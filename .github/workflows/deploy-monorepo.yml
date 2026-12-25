@@ -94,7 +94,7 @@ jobs:
                       rq: ['apps/rq/**']
                       pbx: ['apps/pbx/**']
                       bot: ['apps/bot/**']
-                      bitrix-app-client: ['apps/bitrix-app-client/**']
+                      cabinet: ['apps/cabinet/**']
 
             - name: Вычислить список приложений для сборки
               id: set
@@ -106,7 +106,7 @@ jobs:
                   # (10.11.2026, первый деплой, где собиралось не всё сразу).
                   CHANGED_APPS: ${{ steps.filter.outputs.changes }}
               run: |
-                  ALL='["back","kpi-report-sales","pbx-install","kpi-report-service","admin","event-sales","event-service","konstructor","rq","pbx","bot","bitrix-app-client"]'
+                  ALL='["back","kpi-report-sales","pbx-install","kpi-report-service","admin","event-sales","event-service","konstructor","rq","pbx","bot","cabinet"]'
                   if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
                     # Ручной запуск: "all"/пусто -> все; иначе список через пробел/запятую -> JSON.
                     if [ -z "$MANUAL_APPS" ] || [ "$MANUAL_APPS" = "all" ]; then
@@ -286,6 +286,11 @@ jobs:
                         echo "📦 pull + up: $app ($(date +%T))"
                         $COMPOSE pull "$app"
                         t1=$(date +%s)
+                        # cabinet до 25.12.2026 назывался bitrix-app-client: старый контейнер
+                        # compose сам не уберёт, а порт у них общий.
+                        if [ "$app" = cabinet ]; then
+                          docker rm -f app-bitrix-app-client 2>/dev/null || true
+                        fi
                         $COMPOSE up -d --no-deps "$app"
                         wait_healthy "$app"
                         t2=$(date +%s)

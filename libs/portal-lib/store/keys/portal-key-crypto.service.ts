@@ -18,10 +18,22 @@ export class PortalKeyCryptoService {
     private readonly algorithm = 'aes-256-cbc';
     private readonly ivLength = 16;
     private readonly salt = 'portal-keys-salt';
+    private derived: { secret: string; key: Buffer } | null = null;
 
+    /**
+     * Вывод ключа (scrypt) намеренно медленный и блокирует процесс, а секрет
+     * один на всё приложение — считаем его один раз на секрет: сводка по всем
+     * порталам расшифровывает десятки ключей подряд.
+     */
     private deriveKey(): Buffer {
         const secret = process.env.APP_SECRET_KEY ?? 'default-secret-key';
-        return crypto.scryptSync(secret, this.salt, 32);
+        if (this.derived?.secret !== secret) {
+            this.derived = {
+                secret,
+                key: crypto.scryptSync(secret, this.salt, 32),
+            };
+        }
+        return this.derived.key;
     }
 
     /** Шифрует открытое значение ключа. */

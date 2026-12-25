@@ -12,7 +12,7 @@ import { CallTypeRegistryService } from './services/call-type-registry.service';
  */
 @Module({
     // Ядро без контроллеров: /ai-rag/* роуты не протекают в приложения,
-    // которым нужен только реестр (например, bitrix-app-client).
+    // которым нужен только реестр (например, cabinet).
     imports: [AiRagCoreModule],
     providers: [CallTypeRegistryService],
     exports: [CallTypeRegistryService],

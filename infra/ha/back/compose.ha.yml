@@ -85,7 +85,7 @@ x-ha-env-small: &ha-env-small
 # Порт приложения публикуется ещё и на адресе WireGuard узла (в прод-файле — только 127.0.0.1;
 # списки ports складываются). Снаружи он не виден, а nginx соседнего узла ходит на него как на
 # запасной: пока приложение здесь перезапускается при выкладке, запрос обслуживает сосед
-# (infra/ha/nginx). У rq и bitrix-app-client имён снаружи нет — им это не нужно.
+# (infra/ha/nginx). У rq и cabinet имён снаружи нет — им это не нужно.
 services:
   back:
     <<: *mem-small
@@ -152,7 +152,7 @@ services:
     depends_on: !reset {}
     networks: [app-network, april]
     environment: *ha-env-small
-  bitrix-app-client:
+  cabinet:
     <<: *mem-small
     depends_on: !reset {}
     networks: [app-network, april]

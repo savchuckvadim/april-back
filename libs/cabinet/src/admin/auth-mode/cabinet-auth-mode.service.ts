@@ -8,7 +8,8 @@ import {
     EnumPortalAppCode,
     PortalAppSettingsService,
 } from '@lib/portal-lib/store/app-settings';
-import { BitrixAuthMode, parseBitrixAuthMode, PBXService } from '@lib/pbx';
+import { BitrixAuthMode, PBXService } from '@lib/pbx';
+import { AuthModeState, authModeStateOf } from './auth-mode-state';
 import {
     AUTH_MODE_STEP_TITLES,
     AuthModeCheckStatus,
@@ -31,12 +32,6 @@ export interface AuthModeCheck {
     /** Можно переводить на OAuth: ни одного шага `fail`. */
     ready: boolean;
     steps: AuthModeStepResult[];
-}
-
-export interface AuthModeState {
-    mode: BitrixAuthMode;
-    /** Режим выбран явно (иначе действует умолчание `auto`). */
-    stored: boolean;
 }
 
 /** Модель портала, видимая через приложение (нужное для шагов проверки). */
@@ -63,14 +58,12 @@ export class CabinetAuthModeService {
 
     async state(portal: AuthModePortal): Promise<AuthModeState> {
         const domain = this.domainOf(portal);
-        const { values, storedKeys } = await this.settings.resolveWithStored(
-            domain,
-            EnumPortalAppCode.portal,
+        return authModeStateOf(
+            await this.settings.resolveWithStored(
+                domain,
+                EnumPortalAppCode.portal,
+            ),
         );
-        return {
-            mode: parseBitrixAuthMode(values.bitrixAuthMode),
-            stored: storedKeys.includes('bitrixAuthMode'),
-        };
     }
 
     async check(portal: AuthModePortal): Promise<AuthModeCheck> {

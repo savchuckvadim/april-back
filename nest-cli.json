@@ -160,13 +160,13 @@
         "tsConfigPath": "libs/ai-rag/tsconfig.lib.json"
       }
     },
-    "bitrix-app-client": {
+    "cabinet": {
       "type": "application",
-      "root": "apps/bitrix-app-client",
+      "root": "apps/cabinet",
       "entryFile": "main",
-      "sourceRoot": "apps/bitrix-app-client/src",
+      "sourceRoot": "apps/cabinet/src",
       "compilerOptions": {
-        "tsConfigPath": "apps/bitrix-app-client/tsconfig.app.json"
+        "tsConfigPath": "apps/cabinet/tsconfig.app.json"
       }
     },
     "mail": {
@@ -484,7 +484,7 @@
         "tsConfigPath": "libs/renewal-offer/tsconfig.lib.json"
       }
     },
-    "cabinet": {
+    "cabinet-lib": {
       "type": "library",
       "root": "libs/cabinet",
       "entryFile": "index",

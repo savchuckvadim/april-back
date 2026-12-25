@@ -21,7 +21,6 @@ import type {
 } from './cabinet-guide.types';
 
 const OWNER: CabinetRole = 'owner';
-const MEMBER: CabinetRole = 'member';
 const PENDING: CabinetRole = 'pending';
 
 /** Таблицы нет — миграция не применена (Prisma P2021). */
@@ -99,7 +98,7 @@ export class CabinetGuideService {
                     where: { ...active, role: OWNER },
                 }),
                 this.prisma.portalUser.count({
-                    where: { ...active, role: { in: [OWNER, MEMBER] } },
+                    where: { ...active, role: { not: PENDING } },
                 }),
                 this.prisma.portalUser.count({
                     where: { ...active, role: PENDING },

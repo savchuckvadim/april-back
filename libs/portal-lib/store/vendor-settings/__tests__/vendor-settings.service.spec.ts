@@ -1,69 +1,11 @@
 import { BadRequestException, Logger } from '@nestjs/common';
 import { VENDOR_SECRET_MASK, VENDOR_SETTINGS } from '@lib/vendor-settings';
-import {
-    VendorSettingRow,
-    VendorSettingsRepository,
-    VendorSettingUpsert,
-} from '../vendor-settings.repository';
+import type { VendorSettingRow } from '../vendor-settings.repository';
 import {
     VENDOR_SETTINGS_CACHE_TTL_MS,
     VENDOR_SETTINGS_RETRY_MS,
-    VendorSettingsService,
 } from '../vendor-settings.service';
-
-/** Память вместо Prisma; `failing` — таблицы нет (миграция не применена). */
-class MemoryRepository extends VendorSettingsRepository {
-    rows = new Map<string, VendorSettingRow>();
-    reads = 0;
-    failing = false;
-
-    findAll(): Promise<VendorSettingRow[]> {
-        this.reads += 1;
-        if (this.failing) {
-            return Promise.reject(
-                new Error("Table 'vendor_settings' doesn't exist"),
-            );
-        }
-        return Promise.resolve([...this.rows.values()]);
-    }
-
-    upsert(row: VendorSettingUpsert): Promise<void> {
-        this.rows.set(row.key, {
-            key: row.key,
-            value: row.value,
-            isSecret: row.isSecret,
-            updatedAt: new Date('2026-10-29T15:00:00Z'),
-            updatedBy: row.updatedBy,
-        });
-        return Promise.resolve();
-    }
-
-    remove(key: string): Promise<void> {
-        this.rows.delete(key);
-        return Promise.resolve();
-    }
-}
-
-/** «Шифрование» наоборот — достаточно, чтобы отличить хранимое от открытого. */
-const crypto = {
-    encrypt: (plain: string) => `enc(${plain})`,
-    decrypt: (payload: string) => {
-        const match = /^enc\((.*)\)$/.exec(payload);
-        if (!match) throw new Error('bad payload');
-        return match[1];
-    },
-};
-
-const setup = (env: Record<string, string> = {}) => {
-    const repository = new MemoryRepository();
-    const config = { get: (key: string) => env[key] };
-    const service = new VendorSettingsService(
-        repository,
-        crypto as never,
-        config as never,
-    );
-    return { service, repository };
-};
+import { memoryVendorSettings as setup } from './memory-vendor-settings.fixture';
 
 describe('VendorSettingsService', () => {
     beforeEach(() => {
@@ -180,6 +122,107 @@ describe('VendorSettingsService', () => {
         );
         await service.get('GROQ_API_KEY');
         expect(repository.reads).toBe(3);
+    });
+
+    it('views: только указанные настройки, в порядке ключей, с источником и автором', async () => {
+        const { service } = setup({
+            MARKETPLACE_WIDGET_TITLE_KONSTRUCTOR: 'КП',
+        });
+        await service.save(
+            'MARKETPLACE_WIDGET_TITLE_EVENT_SALES',
+            'Звонки',
+            'vadim',
+        );
+
+        const views = await service.views([
+            'MARKETPLACE_WIDGET_TITLE_KONSTRUCTOR',
+            'MARKETPLACE_WIDGET_TITLE_EVENT_SALES',
+        ]);
+
+        expect(views).toEqual([
+            expect.objectContaining({
+                key: 'MARKETPLACE_WIDGET_TITLE_KONSTRUCTOR',
+                source: 'env',
+                value: null,
+                updatedAt: null,
+            }),
+            expect.objectContaining({
+                key: 'MARKETPLACE_WIDGET_TITLE_EVENT_SALES',
+                source: 'admin',
+                value: 'Звонки',
+                updatedBy: 'vadim',
+            }),
+        ]);
+    });
+
+    /**
+     * Админ меняет места виджета и сразу обновляет виджеты портала: пишет
+     * один процесс, читает другой, и чтение у него уже могло идти.
+     */
+    describe('сброс кэша во время чтения', () => {
+        const KEY = 'EGRESS_PROXY_URL';
+
+        /** Чтение начато, пока оно идёт — значение сменил другой процесс. */
+        const staleRead = async () => {
+            const world = setup();
+            let finish: (rows: VendorSettingRow[]) => void = () => undefined;
+            let fail: (error: Error) => void = () => undefined;
+            jest.spyOn(world.repository, 'findAll').mockImplementationOnce(
+                () =>
+                    new Promise<VendorSettingRow[]>((resolve, reject) => {
+                        finish = resolve;
+                        fail = reject;
+                    }),
+            );
+            const old = world.service.get(KEY);
+            await world.repository.upsert({
+                key: KEY,
+                value: 'https://new/p',
+                isSecret: false,
+                updatedBy: null,
+            });
+            world.service.refresh();
+            return {
+                ...world,
+                old,
+                finish: () => finish([]),
+                fail: () => fail(new Error('timeout')),
+            };
+        };
+
+        it('следующее чтение начинается заново, а не ждёт устаревшее', async () => {
+            const { service, repository, old, finish } = await staleRead();
+
+            expect(await service.get(KEY)).toBe('https://new/p');
+            finish();
+            expect(await old).toBeNull();
+            expect(repository.reads).toBe(1);
+        });
+
+        it('устаревший результат в кэш не ложится — ни до нового чтения, ни после', async () => {
+            const before = await staleRead();
+            before.finish();
+            await before.old;
+            expect(await before.service.get(KEY)).toBe('https://new/p');
+
+            const after = await staleRead();
+            await after.service.get(KEY);
+            after.finish();
+            await after.old;
+            expect(await after.service.get(KEY)).toBe('https://new/p');
+            expect(after.repository.reads).toBe(1);
+        });
+
+        it('сбой устаревшего чтения свежий кэш не портит', async () => {
+            const { service, repository, old, fail } = await staleRead();
+            await service.get(KEY);
+
+            fail();
+            await old;
+
+            expect(await service.get(KEY)).toBe('https://new/p');
+            expect(repository.reads).toBe(1);
+        });
     });
 
     it('таблицы ещё нет — работаем по env, предупреждение одно, базу не долбим', async () => {

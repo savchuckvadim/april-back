@@ -29,7 +29,7 @@ export interface CabinetOrganizationPortal {
 export interface CabinetOrganizationPersonPortal {
     portalId: number;
     domain: string | null;
-    /** owner | member. */
+    /** Роль из CABINET_ROLES (заявки сюда не попадают). */
     role: string;
 }
 
@@ -54,7 +54,9 @@ export interface CabinetOrganizationOverview {
 }
 
 /** «Фамилия Имя» учётки; пусто — email. */
-export function personName(user: User): string {
+export function personName(
+    user: Pick<User, 'id' | 'name' | 'surname' | 'email'>,
+): string {
     const full = [user.surname, user.name].filter(Boolean).join(' ').trim();
     return full || user.email || `учётка #${user.id}`;
 }
