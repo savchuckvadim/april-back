@@ -113,7 +113,7 @@ if [ "$MODE" = first ]; then
         fi
         mysqlsh_js "$(admin_conn "$WG_IP")
             dba.createCluster('april', {consistency: 'BEFORE_ON_PRIMARY_FAILOVER',
-                expelTimeout: 0, autoRejoinTries: 3, exitStateAction: 'OFFLINE_MODE'${WEIGHT:+, memberWeight: $WEIGHT}});"
+                expelTimeout: 20, autoRejoinTries: 3, exitStateAction: 'OFFLINE_MODE'${WEIGHT:+, memberWeight: $WEIGHT}});"
         echo "Кластер april создан"
     fi
 else
