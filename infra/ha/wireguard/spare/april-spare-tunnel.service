@@ -1,0 +1,20 @@
+# Запасной туннель закрытой сети (AmneziaWG). Включают и выключают через april-tunnel, не напрямую.
+[Unit]
+Description=April: запасной туннель закрытой сети (AmneziaWG)
+After=network-online.target wg-quick@wg0.service
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Environment=LOG_LEVEL=error
+ExecStart=/usr/local/sbin/amneziawg-go -f awg0
+ExecStartPost=/usr/local/sbin/april-tunnel _configure
+Restart=always
+RestartSec=2
+MemoryMax=400M
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -71,6 +71,7 @@ GRANT INSERT, SELECT, DELETE ON drill.* TO 'drill'@'%';
 | Упал MySQL главного | `docker kill cluster-mysql-1` на главном; через минуту `docker start cluster-mysql-1` | пауза ≈ 15 с, потерь 0, вернувшийся догнал группу |
 | Упал сервер целиком | выключить сервер в панели хостера (жёстко, не `reboot`) | то же; плюс выпали Router и Redis этого узла — клиентов уводят DNS-сторожа |
 | Разрыв сети между хостерами | `ip link set wg0 down`, через 60 с `ip link set wg0 up` (SSH идёт по внешнему адресу и не рвётся) | отрезанный узел не принял ни одной записи; остальные выбрали главного; вернулся сам |
+| WireGuard заглушили между всеми | на всех серверах: `systemd-run --collect --on-active=60 --timer-property=AccuracySec=1s iptables -D INPUT -p udp --dport 51820 -j DROP`, затем `iptables -I INPUT -p udp --dport 51820 -j DROP`; через 20 с — `wireguard/tunnel.sh spare`. Без `AccuracySec` таймер опаздывает до минуты | через 11 с после команды узлы видят друг друга, через 40 с работает база; `tunnel.sh main` не возвращает, пока основной заглушён. После пробы проверить, кто главный |
 | Плохая сеть | `tc qdisc add dev wg0 root netem delay 50ms loss 5%`, потом `tc qdisc del dev wg0 root` | группа не разваливается; если узлы исключаются — поднять `expelTimeout` |
 | Упал главный Redis | `docker kill cluster-redis-1` на главном; потом `docker start` | смена главного ≈ 6 с, вернувшийся стал репликой |
 | Упал Router | убить процесс `mysqlrouter` внутри контейнера, как в `test-router-down` | меньше секунды, Docker поднимает сам |

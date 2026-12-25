@@ -43,6 +43,7 @@ files/                        Syncthing для папки storage: setup.sh (с 
                               node-join.sh, status.sh
 wireguard/
   wg0.conf.template, README   закрытая сеть узлов 10.10.0.0/24
+  tunnel.sh, spare/           запасной туннель AmneziaWG: проверить, перейти, вернуться
 provision.sh                  разложить файлы на узел (ничего не запускает)
 monitoring/                   общие с продом: правила записи Prometheus, тревоги, дашборд «Сбои и переключения»
 TESTING.md                    проверки на настоящих узлах и на проде
