@@ -22,8 +22,10 @@ const KEYS = {
 function setup(env: Record<string, string> = {}) {
     const keys = {
         findKeysMeta: jest.fn().mockResolvedValue(null),
+        findKeysMetaMany: jest.fn().mockResolvedValue([]),
         saveKeys: jest.fn().mockResolvedValue(undefined),
         lastTokenEvent: jest.fn().mockResolvedValue(null),
+        lastTokenEvents: jest.fn().mockResolvedValue([]),
     };
     const installs = { findActiveInstall: jest.fn().mockResolvedValue(null) };
     const tokens = { forceRefresh: jest.fn().mockResolvedValue(undefined) };
@@ -150,6 +152,35 @@ describe('LocalAppConnectionService', () => {
         const check = await service.check(PORTAL);
         expect(check.result).toBe(result);
         expect(check.message.length).toBeGreaterThan(10);
+    });
+
+    it('сводка по многим порталам: в том же порядке, портал без домена не ломает её', async () => {
+        const { service, keys } = setup();
+        const updatedAt = new Date('2026-11-08T10:00:00Z');
+        const lastRefresh = { at: updatedAt, ok: false };
+        keys.findKeysMetaMany.mockResolvedValue([
+            { code: 'x', clientId: KEYS.clientId, updatedAt },
+            null,
+        ]);
+        keys.lastTokenEvents.mockResolvedValue([lastRefresh, null]);
+
+        const summaries = await service.summaries([
+            PORTAL,
+            { domain: null, memberId: null },
+        ]);
+
+        expect(summaries).toEqual([
+            { keys: { set: true, updatedAt }, lastRefresh },
+            { keys: { set: false, updatedAt: null }, lastRefresh: null },
+        ]);
+        expect(keys.findKeysMetaMany).toHaveBeenCalledWith([
+            ['garant_local:mid:mid-1', 'garant_local:client.bitrix24.ru'],
+            [],
+        ]);
+        expect(keys.lastTokenEvents).toHaveBeenCalledWith([
+            { memberId: 'mid-1', domain: 'client.bitrix24.ru' },
+            { memberId: null, domain: null },
+        ]);
     });
 
     it('проверка: ключи подошли', async () => {

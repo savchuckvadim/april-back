@@ -4,6 +4,7 @@ import {
     BadRequestException,
 } from '@nestjs/common';
 import { Portal } from 'generated/prisma';
+import { PortalRegistrationService } from '@lib/portal-lib/store/registration';
 import { AdminPortalRepository } from '../repositories/portal.repository';
 import { CreatePortalDto } from '../dto/create-portal.dto';
 import { UpdatePortalDto } from '../dto/update-portal.dto';
@@ -12,34 +13,27 @@ import { AdminPortalRow } from '../type/admin-portal.type';
 
 @Injectable()
 export class AdminPortalService {
-    constructor(private readonly repository: AdminPortalRepository) {}
+    constructor(
+        private readonly repository: AdminPortalRepository,
+        private readonly registration: PortalRegistrationService,
+    ) {}
 
+    /**
+     * Новый портал. Домен приводится к виду «company.bitrix24.ru»; второй
+     * портал с тем же доменом не заводится (409) — правила общие с кнопкой
+     * «Начать подключение», см. {@link PortalRegistrationService}.
+     */
     async create(dto: CreatePortalDto): Promise<AdminPortalResponseDto> {
-        try {
-            const portal = await this.repository.create({
-                domain: dto.domain,
-                key: dto.key,
-                C_REST_CLIENT_ID: dto.C_REST_CLIENT_ID,
-                C_REST_CLIENT_SECRET: dto.C_REST_CLIENT_SECRET,
-                C_REST_WEB_HOOK_URL: dto.C_REST_WEB_HOOK_URL,
-                number: dto.number ?? 0,
-                client_id: dto.client_id ? BigInt(dto.client_id) : null,
-            });
-
-            if (!portal) {
-                throw new BadRequestException('Failed to create portal');
-            }
-
-            return this.mapToResponseDto(portal);
-        } catch (error: unknown) {
-            const e = error as { code?: string };
-            if (e.code === 'P2002') {
-                throw new BadRequestException(
-                    'Portal with this domain already exists',
-                );
-            }
-            throw error;
-        }
+        const portal = await this.registration.create({
+            domain: dto.domain,
+            key: dto.key,
+            cRestClientId: dto.C_REST_CLIENT_ID,
+            cRestClientSecret: dto.C_REST_CLIENT_SECRET,
+            cRestWebHookUrl: dto.C_REST_WEB_HOOK_URL,
+            number: dto.number,
+            clientId: dto.client_id ? BigInt(dto.client_id) : null,
+        });
+        return this.mapToResponseDto(portal);
     }
 
     /** Карточка портала: только строка портала, без связанных таблиц. */

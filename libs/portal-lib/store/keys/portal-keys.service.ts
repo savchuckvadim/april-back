@@ -39,6 +39,20 @@ export class PortalKeysService {
         return this.safeDecrypt(stored[key]);
     }
 
+    /**
+     * Вебхук бэкенда (`nestKey`) многих порталов в расшифрованном виде,
+     * одним запросом: id портала → адрес или `null` (не задан, повреждён
+     * или портала нет).
+     */
+    async nestKeysOf(
+        portalIds: readonly number[],
+    ): Promise<Map<number, string | null>> {
+        const stored = await this.portalRepository.findNestKeysByIds(portalIds);
+        return new Map(
+            portalIds.map(id => [id, this.safeDecrypt(stored.get(id) ?? null)]),
+        );
+    }
+
     /** Задаёт/обновляет ключ: значение шифруется перед записью. */
     async set(
         portalId: number,

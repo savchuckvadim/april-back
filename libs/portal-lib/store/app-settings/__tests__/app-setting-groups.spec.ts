@@ -259,6 +259,12 @@ describe('категории настроек приложений', () => {
         ).toBe('support_monitor');
         expect(
             resolveAppSettingGroup(
+                EnumPortalAppCode.portal,
+                'entities_installed_manually',
+            ),
+        ).toBe('portal_app');
+        expect(
+            resolveAppSettingGroup(
                 EnumPortalAppCode.kpiSales,
                 'ai_analytics_levels',
             ),

@@ -1,151 +1,107 @@
 import { Injectable } from '@nestjs/common';
 import {
-    ActiveInstall,
     LocalAppConnectionService,
-    MarketplaceAuthRepository,
     MarketplaceComponentStateRepository,
     MarketplaceComponentType,
-    MarketplaceProduct,
-    placementComponentCode,
     WidgetCatalogService,
 } from '@lib/marketplace-core';
+import {
+    EnumPortalAppCode,
+    PortalAppSettingsService,
+} from '@lib/portal-lib/store/app-settings';
 import { PortalKeysService } from '@lib/portal-lib/store/keys/portal-keys.service';
-import { isBitrixWebhookKey } from '@lib/portal-lib/store/keys/portal-webhook-key.util';
-import { CabinetContext } from '../../domain/cabinet-context';
-import { CabinetMemberView } from '../../members/cabinet-member.view';
-import { requirePortal } from '../../members/cabinet-membership.service';
-import { CabinetAuthModeService } from '../auth-mode/cabinet-auth-mode.service';
-import { CabinetAdminService } from '../cabinet-admin.service';
-import { ConnectionFlowFacts, EntitiesFacts } from './connection-flow.facts';
+import { CabinetMembershipRepository } from '../../persistence/cabinet-membership.repository';
+import { CabinetPortalRepository } from '../../persistence/cabinet-portal.repository';
+import { toConnectionFlowFacts } from './connection-flow-facts.builder';
+import { ConnectionFlowFacts } from './connection-flow.facts';
 
-type InstallComponent = Awaited<
-    ReturnType<MarketplaceComponentStateRepository['findComponents']>
->[number];
+/** Компоненты установки, по которым считаются шаги. */
+const STEP_COMPONENTS = [
+    MarketplaceComponentType.PLACEMENT,
+    MarketplaceComponentType.PBX_ENTITIES,
+] as const;
 
 /**
- * Собирает факты для мастера подключения портала из уже существующих
- * сервисов: ключи портала, подключение локального приложения, карточка
- * кабинета, установка и её компоненты, каталог виджетов, режим
- * авторизации. Только чтение, без вызовов Битрикс24.
+ * Читает базу для шагов подключения — одного портала (карточка) или всех
+ * (доска). Число запросов не зависит от числа порталов: каждая таблица
+ * читается один раз и только нужными колонками. Раскладку строк по фактам
+ * делает чистая функция {@link toConnectionFlowFacts}. Только чтение, без
+ * вызовов Битрикс24.
  */
 @Injectable()
 export class ConnectionFlowFactsReader {
     constructor(
+        private readonly portals: CabinetPortalRepository,
+        private readonly memberships: CabinetMembershipRepository,
         private readonly keys: PortalKeysService,
-        private readonly connection: LocalAppConnectionService,
-        private readonly cabinet: CabinetAdminService,
-        private readonly installs: MarketplaceAuthRepository,
+        private readonly localApp: LocalAppConnectionService,
         private readonly components: MarketplaceComponentStateRepository,
+        private readonly settings: PortalAppSettingsService,
         private readonly widgets: WidgetCatalogService,
-        private readonly authMode: CabinetAuthModeService,
     ) {}
 
-    async read(ctx: CabinetContext): Promise<ConnectionFlowFacts> {
-        const portal = requirePortal(ctx);
-        const ref = { domain: portal.domain, memberId: portal.memberId };
-        const portalId = Number(portal.id);
-        const [nestKey, connection, card, install, authMode] =
+    /** Факты указанных порталов (не указаны — всех), по возрастанию id. */
+    async read(portalIds?: readonly bigint[]): Promise<ConnectionFlowFacts[]> {
+        const portals = await this.portals.listConnectionPortals(portalIds);
+        if (!portals.length) return [];
+        const ids = portals.map(portal => portal.id);
+        const [installs, members, nestKeys, apps, settings, catalog] =
             await Promise.all([
-                this.keys.get(portalId, 'nestKey'),
-                this.connection.status(ref),
-                this.cabinet.portalCard(ctx),
-                this.installs.findActiveInstall(
-                    portal.memberId
-                        ? { memberId: portal.memberId }
-                        : { domain: portal.domain ?? undefined },
+                this.portals.listAppInstalls(ids),
+                this.memberships.listActiveByPortals(ids),
+                this.keys.nestKeysOf(ids.map(Number)),
+                this.localApp.summaries(
+                    portals.map(portal => ({
+                        domain: portal.domain,
+                        memberId: portal.member_id,
+                    })),
                 ),
-                this.authMode.state({ ...ref, portalId }),
+                this.settings.resolveManyWithStored(
+                    portals.map(portal => portal.domain),
+                    EnumPortalAppCode.portal,
+                ),
+                this.widgets.catalog(),
             ]);
-        const [components, desired] = await Promise.all([
-            install
-                ? this.components.findComponents({ installId: install.id })
-                : Promise.resolve([]),
-            this.widgets.desiredBindingsForWidgets(card.app.widgets),
-        ]);
-        const uninstalledAt = card.app.uninstalledAt
-            ? new Date(card.app.uninstalledAt)
-            : null;
+        const components = groupBy(
+            await this.components.findComponentsOfInstalls(
+                installs.map(install => install.id),
+                STEP_COMPONENTS,
+            ),
+            component => component.marketplace_install_id,
+        );
+        const installByPortal = new Map(
+            installs.map(install => [install.portal_id, install]),
+        );
+        const membersByPortal = groupBy(members, member => member.portalId);
 
-        return {
-            webhook: {
-                set: Boolean(nestKey),
-                looksLikeWebhook: isBitrixWebhookKey(nestKey),
-            },
-            appKeys: {
-                set: connection.keys.set,
-                updatedAt: connection.keys.updatedAt,
-            },
-            install: {
-                active: connection.install.installed,
-                installedAt: connection.install.installedAt,
-                uninstalledAt,
-                lastRefresh: connection.lastRefresh,
-            },
-            organization: {
-                name: card.organization,
-                ownerName: ownerName(card.members),
-            },
-            widgets: {
-                selected: card.app.widgets.length,
-                expected: desired.map(item =>
-                    placementComponentCode(item.place, item.widget.code),
-                ),
-                installed: components
-                    .filter(
-                        item =>
-                            item.component_type ===
-                                (MarketplaceComponentType.PLACEMENT as string) &&
-                            item.status === 'installed',
-                    )
-                    .map(item => item.component_code),
-            },
-            entities: entitiesOf(install, components, uninstalledAt !== null),
-            authMode,
-        };
+        return portals.map((portal, index) => {
+            const install = installByPortal.get(portal.id) ?? null;
+            return toConnectionFlowFacts(
+                {
+                    portal,
+                    install,
+                    components: (install && components.get(install.id)) ?? [],
+                    members: membersByPortal.get(portal.id) ?? [],
+                    nestKey: nestKeys.get(Number(portal.id)) ?? null,
+                    app: apps[index],
+                    settings: settings[index],
+                },
+                catalog,
+            );
+        });
     }
 }
 
-/** «Фамилия Имя» действующего владельца; нет имени — email. */
-function ownerName(members: readonly CabinetMemberView[]): string | null {
-    const owner = members.find(
-        member => member.role === 'owner' && !member.revoked,
-    );
-    if (!owner) return null;
-    const name = [owner.lastName, owner.firstName]
-        .filter(Boolean)
-        .join(' ')
-        .trim();
-    return name || owner.email || 'без имени';
-}
-
-/**
- * Сущности отдела продаж — по тем же правилам, что readiness-гейт роутера:
- * портал без установки или старого мира (не marketplace, без статуса
- * одобрения) — сущности ставились по-старому.
- */
-function entitiesOf(
-    install: ActiveInstall | null,
-    components: readonly InstallComponent[],
-    uninstalled: boolean,
-): EntitiesFacts {
-    if (!install) {
-        return uninstalled ? { kind: 'uninstalled' } : { kind: 'legacy' };
+function groupBy<Row, Key>(
+    rows: readonly Row[],
+    keyOf: (row: Row) => Key,
+): Map<Key, Row[]> {
+    const groups = new Map<Key, Row[]>();
+    for (const row of rows) {
+        const key = keyOf(row);
+        const group = groups.get(key);
+        if (group) group.push(row);
+        else groups.set(key, [row]);
     }
-    const portal = install.portals;
-    if (portal.source !== 'marketplace' || portal.approval_status === null) {
-        return { kind: 'legacy' };
-    }
-    if (portal.approval_status === 'blocked') return { kind: 'blocked' };
-    const aggregate = components.find(
-        item =>
-            item.component_type ===
-                (MarketplaceComponentType.PBX_ENTITIES as string) &&
-            item.product_code === (MarketplaceProduct.SALES as string) &&
-            item.component_code === '',
-    );
-    return {
-        kind: 'component',
-        status: aggregate?.status ?? null,
-        reasonCode: aggregate?.reason_code ?? null,
-    };
+    return groups;
 }

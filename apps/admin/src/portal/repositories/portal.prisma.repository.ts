@@ -12,23 +12,6 @@ import { convertToBigint } from '@lib/shared';
 export class AdminPortalPrismaRepository implements AdminPortalRepository {
     constructor(private readonly prisma: PrismaService) {}
 
-    async create(portal: Partial<Portal>): Promise<Portal | null> {
-        const result = await this.prisma.portal.create({
-            data: {
-                domain: portal.domain,
-                key: portal.key,
-                C_REST_CLIENT_ID: portal.C_REST_CLIENT_ID,
-                C_REST_CLIENT_SECRET: portal.C_REST_CLIENT_SECRET,
-                C_REST_WEB_HOOK_URL: portal.C_REST_WEB_HOOK_URL,
-                number: portal.number ?? 0,
-                client_id: portal.client_id
-                    ? convertToBigint(portal.client_id)
-                    : null,
-            },
-        });
-        return result;
-    }
-
     /**
      * Карточка портала: одна строка `portals`, только колонки ответа.
      * Связанные таблицы не читаются — у каждой своя ручка в админке.

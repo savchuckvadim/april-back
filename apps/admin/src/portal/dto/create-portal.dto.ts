@@ -3,7 +3,9 @@ import { IsString, IsOptional, IsNumber, IsNotEmpty } from 'class-validator';
 
 export class CreatePortalDto {
     @ApiProperty({
-        description: 'Portal domain',
+        description:
+            'Домен портала Битрикс24 в любом виде — с https://, с путём или без; сохраняется как «company.bitrix24.ru».',
+        type: String,
         example: 'example.bitrix24.ru',
     })
     @IsString()

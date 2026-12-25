@@ -377,3 +377,69 @@ describe('PortalAppSettingsService.resolvePublic: ключи «только дл
         ]);
     });
 });
+
+describe('PortalAppSettingsService.resolveManyWithStored: много порталов одним запросом', () => {
+    const setup = (rows: { domain: string; settings: object }[]) => {
+        const findByDomains = jest.fn((domains: readonly string[]) =>
+            Promise.resolve(
+                rows
+                    .filter(row =>
+                        domains.some(
+                            domain =>
+                                domain.toLowerCase() ===
+                                row.domain.toLowerCase(),
+                        ),
+                    )
+                    .map(row => ({
+                        portalId: PORTAL_ID,
+                        appCode: EnumPortalAppCode.portal,
+                        updatedAt: null,
+                        ...row,
+                    })),
+            ),
+        );
+        const redis = { get: jest.fn(), set: jest.fn(), del: jest.fn() };
+        const service = new PortalAppSettingsService(
+            { findByDomains } as never,
+            {} as never,
+            { getClient: () => redis } as never,
+        );
+        return { service, findByDomains, redis };
+    };
+
+    it('ответ в порядке доменов; у портала без строки и без домена — умолчания', async () => {
+        const { service, findByDomains, redis } = setup([
+            {
+                domain: 'b.bitrix24.ru',
+                settings: {
+                    bitrix_auth_mode: 'app',
+                    entities_installed_manually: true,
+                },
+            },
+        ]);
+
+        const [first, unknown, noDomain] = await service.resolveManyWithStored(
+            ['B.bitrix24.ru', 'c.bitrix24.ru', null],
+            EnumPortalAppCode.portal,
+        );
+
+        expect(first.values.bitrixAuthMode).toBe('app');
+        expect(first.values.entitiesInstalledManually).toBe(true);
+        expect(first.storedKeys).toEqual(
+            expect.arrayContaining([
+                'bitrixAuthMode',
+                'entitiesInstalledManually',
+            ]),
+        );
+        for (const resolved of [unknown, noDomain]) {
+            expect(resolved).toEqual({
+                values: getPortalAppDefaults(EnumPortalAppCode.portal),
+                storedKeys: [],
+            });
+        }
+        expect(findByDomains).toHaveBeenCalledTimes(1);
+        // Сводка админки показывает базу, а не короткий кэш приложений.
+        expect(redis.get).not.toHaveBeenCalled();
+        expect(redis.set).not.toHaveBeenCalled();
+    });
+});

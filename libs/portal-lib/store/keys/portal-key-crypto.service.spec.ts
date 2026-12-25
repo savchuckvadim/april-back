@@ -49,4 +49,16 @@ describe('PortalKeyCryptoService', () => {
 
         expect(() => other.decrypt(encrypted)).toThrow();
     });
+
+    it('запомненный ключ не переживает смену секрета', () => {
+        const first = service.encrypt('value');
+
+        process.env.APP_SECRET_KEY = 'another-secret';
+        const second = service.encrypt('value');
+        // Новый экземпляр ничего не помнит — значит, шифровали новым секретом.
+        expect(new PortalKeyCryptoService().decrypt(second)).toBe('value');
+
+        process.env.APP_SECRET_KEY = 'test-secret-key';
+        expect(service.decrypt(first)).toBe('value');
+    });
 });

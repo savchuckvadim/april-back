@@ -16,7 +16,7 @@ import type {
 } from '../admin/cabinet-organization.view';
 
 /** Пустая строка email из формы — «без email». */
-const emptyToNull = ({ value }: { value: unknown }): unknown =>
+export const emptyToNull = ({ value }: { value: unknown }): unknown =>
     typeof value === 'string' && !value.trim() ? null : value;
 
 export class CabinetCreateClientDto {

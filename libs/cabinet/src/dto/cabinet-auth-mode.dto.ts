@@ -7,9 +7,9 @@ import {
     type AuthModeCheckStatus,
     type AuthModeCheckStep,
 } from '../admin/auth-mode/cabinet-auth-mode.constants';
+import type { AuthModeState } from '../admin/auth-mode/auth-mode-state';
 import type {
     AuthModeCheck,
-    AuthModeState,
     AuthModeStepResult,
 } from '../admin/auth-mode/cabinet-auth-mode.service';
 

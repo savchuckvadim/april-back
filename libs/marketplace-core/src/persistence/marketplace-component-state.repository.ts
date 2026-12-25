@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
+import { Prisma } from 'generated/prisma';
 import { PrismaService } from '@/core';
 
 /**
@@ -23,6 +24,21 @@ export type ComponentStatus =
     | 'error'
     | 'unavailable'
     | 'skipped';
+
+const INSTALL_COMPONENT_STATE_SELECT = {
+    marketplace_install_id: true,
+    product_code: true,
+    component_type: true,
+    component_code: true,
+    status: true,
+    reason_code: true,
+} as const satisfies Prisma.marketplace_install_componentsSelect;
+
+/** Состояние компонента установки без журнальных колонок. */
+export type InstallComponentState =
+    Prisma.marketplace_install_componentsGetPayload<{
+        select: typeof INSTALL_COMPONENT_STATE_SELECT;
+    }>;
 
 export interface ComponentStateInput {
     productCode: string;
@@ -125,6 +141,24 @@ export class MarketplaceComponentStateRepository {
                     : {}),
             },
             orderBy: { component_code: 'asc' },
+        });
+    }
+
+    /**
+     * Состояния компонентов многих установок одним запросом — без журнальных
+     * колонок (тексты ошибок, попытки): для сводки по всем порталам.
+     */
+    async findComponentsOfInstalls(
+        installIds: readonly string[],
+        componentTypes: readonly MarketplaceComponentType[],
+    ): Promise<InstallComponentState[]> {
+        if (!installIds.length) return [];
+        return this.prisma.marketplace_install_components.findMany({
+            where: {
+                marketplace_install_id: { in: [...installIds] },
+                component_type: { in: [...componentTypes] },
+            },
+            select: INSTALL_COMPONENT_STATE_SELECT,
         });
     }
 }

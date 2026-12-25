@@ -17,6 +17,12 @@ export abstract class PortalAppSettingsRepository {
         appCode: EnumPortalAppCode,
     ): Promise<PortalAppSettingsRecord | null>;
 
+    /** Строки одного приложения на перечисленных доменах — одним запросом. */
+    abstract findByDomains(
+        domains: readonly string[],
+        appCode: EnumPortalAppCode,
+    ): Promise<PortalAppSettingsRecord[]>;
+
     abstract findByPortalId(
         portalId: number,
     ): Promise<PortalAppSettingsRecord[]>;

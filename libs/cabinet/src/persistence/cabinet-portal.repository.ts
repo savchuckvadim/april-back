@@ -1,9 +1,50 @@
 import { Injectable } from '@nestjs/common';
-import { Client, marketplace_installs, Portal } from 'generated/prisma';
+import { Client, marketplace_installs, Portal, Prisma } from 'generated/prisma';
 import { PrismaService } from '@lib/core/prisma/prisma.service';
 import { BITRIX_APP_CODES } from '@lib/bitrix-setup/app/enums/bitrix-app.enum';
 import { CabinetPortalLookup } from '../domain/cabinet-subject';
 import { CabinetPortalRef } from '../domain/cabinet-context';
+
+const CONNECTION_PORTAL_SELECT = {
+    id: true,
+    domain: true,
+    member_id: true,
+    source: true,
+    approval_status: true,
+    updated_at: true,
+    clients: { select: { id: true, name: true } },
+} as const satisfies Prisma.PortalSelect;
+
+/** Портал для сводок подключения: без ключей и связанных таблиц. */
+export type ConnectionPortalRow = Prisma.PortalGetPayload<{
+    select: typeof CONNECTION_PORTAL_SELECT;
+}>;
+
+const CONNECTION_INSTALL_SELECT = {
+    id: true,
+    portal_id: true,
+    install_status: true,
+    error_step: true,
+    installed_at: true,
+    uninstalled_at: true,
+} as const satisfies Prisma.marketplace_installsSelect;
+
+/** Установка для сводок подключения: без токенов и текстов ошибок. */
+export type ConnectionInstallRow = Prisma.marketplace_installsGetPayload<{
+    select: typeof CONNECTION_INSTALL_SELECT;
+}>;
+
+const CONNECTION_CLIENT_SELECT = {
+    id: true,
+    name: true,
+    email: true,
+    created_at: true,
+} as const satisfies Prisma.ClientSelect;
+
+/** Организация для доски подключений. */
+export type ConnectionClientRow = Prisma.ClientGetPayload<{
+    select: typeof CONNECTION_CLIENT_SELECT;
+}>;
 
 /**
  * Порталы и организации-клиенты для кабинета. Портал — только чтение и
@@ -81,6 +122,40 @@ export class CabinetPortalRepository {
                     app_code: BITRIX_APP_CODES.GARANT,
                 },
             },
+        });
+    }
+
+    /** Порталы для сводки подключения: указанные или все. */
+    listConnectionPortals(
+        ids?: readonly bigint[],
+    ): Promise<ConnectionPortalRow[]> {
+        return this.prisma.portal.findMany({
+            where: ids ? { id: { in: [...ids] } } : {},
+            select: CONNECTION_PORTAL_SELECT,
+            orderBy: { id: 'asc' },
+        });
+    }
+
+    /** То же, что {@link findAppInstall}, для многих порталов сразу. */
+    async listAppInstalls(
+        portalIds: readonly bigint[],
+    ): Promise<ConnectionInstallRow[]> {
+        if (!portalIds.length) return [];
+        return this.prisma.marketplace_installs.findMany({
+            where: {
+                portal_id: { in: [...portalIds] },
+                app_code: BITRIX_APP_CODES.GARANT,
+            },
+            select: CONNECTION_INSTALL_SELECT,
+        });
+    }
+
+    /** Организации, у которых нет ни одного портала; новые сверху. */
+    listClientsWithoutPortal(): Promise<ConnectionClientRow[]> {
+        return this.prisma.client.findMany({
+            where: { portals: { none: {} } },
+            select: CONNECTION_CLIENT_SELECT,
+            orderBy: { id: 'desc' },
         });
     }
 

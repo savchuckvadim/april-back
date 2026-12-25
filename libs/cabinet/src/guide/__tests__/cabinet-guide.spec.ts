@@ -3,8 +3,16 @@ import { Prisma } from 'generated/prisma';
 import { PrismaService } from '@lib/core/prisma/prisma.service';
 import { CabinetConfig } from '../../config/cabinet.config';
 import { ClientTelegramBotClient } from '../../telegram/client-telegram-bot.client';
-import { buildCabinetChecklist } from '../cabinet-guide.checklist';
+import {
+    CONNECTION_FLOW_STEP_TITLES,
+    CONNECTION_FLOW_STEPS,
+} from '../../admin/connection-flow/connection-flow.constants';
+import {
+    buildCabinetChecklist,
+    CABINET_GUIDE_PAGES,
+} from '../cabinet-guide.checklist';
 import { CABINET_GUIDE_SECTIONS } from '../cabinet-guide.content';
+import { LOCAL_APP_GUIDE } from '../cabinet-guide.local-app';
 import { CabinetCorsProbe } from '../cabinet-cors.probe';
 import { CabinetGuideService } from '../cabinet-guide.service';
 import type { CabinetGuideFacts } from '../cabinet-guide.types';
@@ -85,6 +93,27 @@ describe('чек-лист кабинета', () => {
         for (const section of CABINET_GUIDE_SECTIONS) {
             expect(section.markdown.length).toBeGreaterThan(100);
         }
+    });
+
+    it('старых названий разделов админки в текстах нет', () => {
+        const texts = [
+            ...CABINET_GUIDE_SECTIONS.map(section => section.markdown),
+            JSON.stringify(buildCabinetChecklist(READY)),
+            JSON.stringify(CABINET_GUIDE_PAGES),
+        ];
+        for (const text of texts) {
+            expect(text).not.toMatch(
+                /Секреты приложений|«Маркетплейс»|«Marketplace»|«Settings»|«Сущности»|«PBX»/,
+            );
+        }
+    });
+
+    it('таблица шагов совпадает с мастером: те же номера и названия', () => {
+        const lines = LOCAL_APP_GUIDE.split('\n');
+        CONNECTION_FLOW_STEPS.forEach((code, index) => {
+            const row = lines.find(line => line.startsWith(`| ${index + 1} |`));
+            expect(row).toContain(`**${CONNECTION_FLOW_STEP_TITLES[code]}`);
+        });
     });
 });
 

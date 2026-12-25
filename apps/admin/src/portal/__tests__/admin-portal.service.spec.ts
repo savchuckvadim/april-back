@@ -1,5 +1,6 @@
-import { NotFoundException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import { Portal } from 'generated/prisma';
+import { PortalRegistrationService } from '@lib/portal-lib/store/registration';
 import { AdminPortalRepository } from '../repositories/portal.repository';
 import { AdminPortalService } from '../services/portal.service';
 import { AdminPortalRow } from '../type/admin-portal.type';
@@ -16,13 +17,69 @@ function setup(found: AdminPortalRow | null, exists = found !== null) {
             ),
         delete: jest.fn().mockResolvedValue(true),
     };
+    const registration = {
+        create: jest.fn().mockResolvedValue({
+            ...portalRow({ member_id: null, approval_status: null }),
+            nestKey: 'лишняя колонка строки портала',
+        }),
+    };
     const service = new AdminPortalService(
         repository as unknown as AdminPortalRepository,
+        registration as unknown as PortalRegistrationService,
     );
-    return { service, repository };
+    return { service, repository, registration };
 }
 
 describe('AdminPortalService', () => {
+    describe('create', () => {
+        it('заводит портал общей регистрацией, поля формы передаются как есть', async () => {
+            const { service, registration } = setup(null);
+
+            const result = await service.create({
+                domain: 'https://April.bitrix24.ru/',
+                key: 'legacy-key',
+                client_id: 3,
+                C_REST_CLIENT_ID: 'local.abc',
+                C_REST_CLIENT_SECRET: 'secret',
+                C_REST_WEB_HOOK_URL: 'https://april.bitrix24.ru/rest/1/hook/',
+                number: 12,
+            });
+
+            expect(registration.create).toHaveBeenCalledWith({
+                domain: 'https://April.bitrix24.ru/',
+                key: 'legacy-key',
+                clientId: 3n,
+                cRestClientId: 'local.abc',
+                cRestClientSecret: 'secret',
+                cRestWebHookUrl: 'https://april.bitrix24.ru/rest/1/hook/',
+                number: 12,
+            });
+            expect(Object.keys(result).sort()).toEqual(
+                [...FRONT_PORTAL_FIELDS].sort(),
+            );
+        });
+
+        it('без организации — client_id null', async () => {
+            const { service, registration } = setup(null);
+
+            await service.create({ domain: 'april.bitrix24.ru' });
+
+            expect(registration.create).toHaveBeenCalledWith(
+                expect.objectContaining({ clientId: null }),
+            );
+        });
+
+        it('дубль домена — отказ регистрации доходит до ручки как есть', async () => {
+            const { service, registration } = setup(null);
+            const conflict = new ConflictException('Портал уже заведён');
+            registration.create.mockRejectedValue(conflict);
+
+            await expect(
+                service.create({ domain: 'april.bitrix24.ru' }),
+            ).rejects.toBe(conflict);
+        });
+    });
+
     describe('findById', () => {
         it('отдаёт ровно поля карточки, которые читает фронт', async () => {
             const { service } = setup(portalRow());

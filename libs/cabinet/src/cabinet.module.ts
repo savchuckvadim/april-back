@@ -89,6 +89,10 @@ import { CabinetAppStatusService } from './admin/cabinet-app-status.service';
     ],
     exports: [
         CabinetConfig,
+        // Сводки подключения в админке (CabinetAdminModule) читают порталы,
+        // установки и участников пачкой.
+        CabinetPortalRepository,
+        CabinetMembershipRepository,
         CabinetAccessService,
         CabinetAccessGuard,
         CabinetMembershipService,

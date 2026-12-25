@@ -22,6 +22,7 @@ import {
     CabinetAdminService,
 } from './cabinet-admin.service';
 import { CabinetAppStatusService } from './cabinet-app-status.service';
+import { normalizeClientEmail } from './client-email.util';
 import {
     CabinetOrganizationOverview,
     CabinetOrganizationPerson,
@@ -67,7 +68,7 @@ export class CabinetOrganizationService {
             );
         }
         const name = input.name.trim();
-        const email = input.email?.trim().toLowerCase() || null;
+        const email = normalizeClientEmail(input.email);
         if (email) {
             const taken = await this.portals.findClientByEmail(email);
             if (taken) {

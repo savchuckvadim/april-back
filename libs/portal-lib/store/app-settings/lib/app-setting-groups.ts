@@ -114,8 +114,9 @@ export const PORTAL_APP_SETTING_GROUPS = {
         title: 'Приложение April на портале',
         description:
             'Локальное приложение Битрикс24: как бэкенд ходит в портал ' +
-            '(вебхук или токен приложения), какие части включены и какие ' +
-            'виджеты должны стоять.',
+            '(вебхук или токен приложения), какие части включены, какие ' +
+            'виджеты должны стоять и отмечены ли поля и смарт-процессы ' +
+            'установленными вручную.',
         links: [],
     },
     portal_bitrix_limits: {
@@ -540,7 +541,12 @@ const GROUP_RULES: Record<EnumPortalAppCode, readonly GroupRule[]> = {
         // приложение, а не про лимиты.
         {
             group: 'portal_app',
-            codes: ['bitrix_auth_mode', 'enabled_parts', 'app_widgets'],
+            codes: [
+                'bitrix_auth_mode',
+                'enabled_parts',
+                'app_widgets',
+                'entities_installed_manually',
+            ],
         },
         { group: 'portal_bitrix_limits', prefixes: ['bitrix_'] },
         { group: 'support_monitor', prefixes: ['support_monitor_'] },

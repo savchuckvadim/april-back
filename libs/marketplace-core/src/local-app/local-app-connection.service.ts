@@ -13,6 +13,7 @@ import { MarketplaceAuthRepository } from '../persistence/marketplace-auth.repos
 import {
     LocalAppKeysRepository,
     LocalAppTokenEvent,
+    LocalAppTokenState,
 } from '../persistence/local-app-keys.repository';
 import { MarketplaceAppSecretsResolver } from '../refresh/marketplace-app-secrets.resolver';
 import { MarketplaceTokenService } from '../refresh/marketplace-token.service';
@@ -50,6 +51,12 @@ export interface LocalAppConnection {
         tokenExpiresAt: Date | null;
     };
     lastRefresh: LocalAppTokenEvent | null;
+}
+
+/** Краткое состояние подключения — для сводки по многим порталам. */
+export interface LocalAppSummary {
+    keys: { set: boolean; updatedAt: Date | null };
+    lastRefresh: LocalAppTokenState | null;
 }
 
 export interface LocalAppKeysInput {
@@ -138,6 +145,33 @@ export class LocalAppConnectionService {
         };
     }
 
+    /**
+     * Ключи и последнее обновление токена многих порталов — в том же
+     * порядке и постоянным числом запросов. Портал без домена — не ошибка:
+     * ключи ищутся только по member_id.
+     */
+    async summaries(
+        portals: readonly LocalAppPortalRef[],
+    ): Promise<LocalAppSummary[]> {
+        const refs = portals.map(portal => ({
+            memberId: portal.memberId,
+            domain: normalizedDomainOf(portal),
+        }));
+        const [keys, events] = await Promise.all([
+            this.keys.findKeysMetaMany(
+                refs.map(ref => codesOf(ref, ref.domain)),
+            ),
+            this.keys.lastTokenEvents(refs),
+        ]);
+        return refs.map((_, index) => ({
+            keys: {
+                set: keys[index] !== null,
+                updatedAt: keys[index]?.updatedAt ?? null,
+            },
+            lastRefresh: events[index],
+        }));
+    }
+
     /** @throws BadRequestException — ключи не похожи на ключи локального приложения */
     async saveKeys(
         portal: LocalAppPortalRef,
@@ -182,9 +216,7 @@ export class LocalAppConnectionService {
     }
 
     private domainOf(portal: LocalAppPortalRef): string {
-        const domain = portal.domain
-            ? normalizePortalDomain(portal.domain)
-            : '';
+        const domain = normalizedDomainOf(portal);
         if (!domain) {
             throw new BadRequestException(
                 'У портала не указан домен Битрикс24 — подключение невозможно',
@@ -194,10 +226,14 @@ export class LocalAppConnectionService {
     }
 }
 
-/** Коды строк ключей: по member_id (если уже известен) и по домену. */
-function codesOf(portal: LocalAppPortalRef, domain: string): string[] {
+function normalizedDomainOf(portal: LocalAppPortalRef): string | null {
+    return portal.domain ? normalizePortalDomain(portal.domain) || null : null;
+}
+
+/** Коды строк ключей: по member_id и по домену — что из них известно. */
+function codesOf(portal: LocalAppPortalRef, domain: string | null): string[] {
     return [
         portal.memberId ? localAppSecretCodeByMemberId(portal.memberId) : null,
-        localAppSecretCodeByDomain(domain),
+        domain ? localAppSecretCodeByDomain(domain) : null,
     ].filter((code): code is string => code !== null);
 }
