@@ -13,6 +13,7 @@ import {
 } from '../constants/day-store.const';
 import { describeUnreadyDays } from '../lib/day-store-readiness.util';
 import type { StoredReportFacts } from '../lib/stored-report.util';
+import { DAY_STORE_GATE_REASON, observeDayStoreGate } from '../metrics';
 import { DayStoreModeReader } from '../services/day-store-mode.reader';
 import {
     DAY_STORE_REPORT_KIND,
@@ -25,6 +26,7 @@ import type {
     DayStoreEventsQuery,
     DayStoreReportQuery,
 } from './day-store-report-query.type';
+import { DayStoreReportVisit } from './day-store-report-visit';
 import {
     DayStoreRereadScheduler,
     type DayStoreRereadQuery,
@@ -63,7 +65,8 @@ const numericIds = (
  * отметка «идёт перечитка»). Отчёт по частям (1б плана первой загрузки) —
  * ранний ответ ворот: записи на момент последней удачной дочитки уходят
  * слушателю запроса, итог ждёт дочитку (досылка — в памяти процесса,
- * `earlyGateAnswer`). Без bitrix-состояния.
+ * `earlyGateAnswer`). Журнал и метрики прохода — `DayStoreReportVisit`.
+ * Без bitrix-состояния.
  */
 @Injectable()
 export class DayStoreReportSource {
@@ -98,15 +101,14 @@ export class DayStoreReportSource {
     async eventFacts(
         query: DayStoreEventsQuery,
     ): Promise<StoredReportFacts | null> {
-        const kind = DAY_STORE_REPORT_KIND.events;
+        const visit = this.visit(query, DAY_STORE_REPORT_KIND.events);
         // Ранний ответ — только отчёту по частям из очереди (HTTP ждёт итог).
         const early =
             query.onProvisional !== undefined &&
             query.topUpWait === DAY_STORE_GATE_WAIT.long;
-        return this.safely(query, kind, async () => {
+        return visit.run(async () => {
             const ready = await this.open(
-                query,
-                kind,
+                visit,
                 query.dueActionCodes ? DAY_STORE_CHECK_DUE_HISTORY_DAYS : 0,
                 early,
             );
@@ -115,16 +117,20 @@ export class DayStoreReportSource {
             const read = (): Promise<StoredReportFacts> =>
                 this.readEvents(query, portalId, unreadyHistory.length === 0);
             if (provisional) {
-                await this.sendProvisional(query, read, provisional.asOf);
+                await this.sendProvisional(
+                    visit,
+                    query.onProvisional,
+                    read,
+                    provisional.asOf,
+                );
                 const settled = await provisional.settled;
-                if (!settled.ready) {
-                    this.notTrusted(query, kind, settled.reason);
-                    return null;
-                }
+                if (!settled.ready) return visit.refused(settled.reason);
             }
+            visit.decided();
             if (unreadyHistory.length) {
-                this.logger.log(
-                    `${head(query, kind)}: события из хранилища, «К исполнению» из Битрикса — нет готовых дней до периода: ${describeUnreadyDays(unreadyHistory)}`,
+                visit.because(DAY_STORE_GATE_REASON.historyNotReady);
+                visit.log(
+                    `события из хранилища, «К исполнению» из Битрикса — нет готовых дней до периода: ${describeUnreadyDays(unreadyHistory)}`,
                 );
             }
             return read();
@@ -136,19 +142,20 @@ export class DayStoreReportSource {
      * Сбой здесь только в журнал: итог всё равно ждёт дочитку.
      */
     private async sendProvisional(
-        query: DayStoreEventsQuery,
+        visit: DayStoreReportVisit,
+        onProvisional: DayStoreEventsQuery['onProvisional'],
         read: () => Promise<StoredReportFacts>,
         asOf: Date,
     ): Promise<void> {
-        if (!query.onProvisional) return;
+        if (!onProvisional) return;
         try {
-            await query.onProvisional(await read(), asOf);
-            this.logger.log(
-                `${head(query, DAY_STORE_REPORT_KIND.events)}: предварительно из хранилища на ${asOf.toISOString()} — ждём дочитку`,
+            await onProvisional(await read(), asOf);
+            visit.log(
+                `предварительно из хранилища на ${asOf.toISOString()} — ждём дочитку`,
             );
         } catch (error) {
-            this.logger.warn(
-                `${head(query, DAY_STORE_REPORT_KIND.events)}: предварительные цифры не отданы — ${(error as Error).message}`,
+            visit.warn(
+                `предварительные цифры не отданы — ${(error as Error).message}`,
             );
         }
     }
@@ -180,12 +187,9 @@ export class DayStoreReportSource {
     async callCounts(
         query: DayStoreReportQuery,
     ): Promise<Map<number, KpiCallCounts> | null> {
-        return this.safely(query, DAY_STORE_REPORT_KIND.calls, async () => {
-            const portalId = await this.ready(
-                query,
-                DAY_STORE_REPORT_KIND.calls,
-                0,
-            );
+        const visit = this.visit(query, DAY_STORE_REPORT_KIND.calls);
+        return visit.run(async () => {
+            const portalId = await this.ready(visit);
             if (portalId === null) return null;
             return this.calls.sumByUsers({
                 portalId,
@@ -204,22 +208,15 @@ export class DayStoreReportSource {
     async callHoursOfDay(
         query: DayStoreDayQuery,
     ): Promise<KpiCallHourInput[] | null> {
-        const period: DayStoreReportQuery = {
-            domain: query.domain,
-            from: query.day,
-            to: query.day,
-            userIds: [],
-            now: query.now,
-            label: query.label,
-        };
-        return this.safely(period, DAY_STORE_REPORT_KIND.calls, async () => {
-            const portalId = await this.ready(
-                period,
-                DAY_STORE_REPORT_KIND.calls,
-                0,
-            );
+        const { domain, day, now, label } = query;
+        const visit = this.visit(
+            { domain, from: day, to: day, userIds: [], now, label },
+            DAY_STORE_REPORT_KIND.calls,
+        );
+        return visit.run(async () => {
+            const portalId = await this.ready(visit);
             if (portalId === null) return null;
-            return this.calls.findDayHours(portalId, query.day);
+            return this.calls.findDayHours(portalId, day);
         });
     }
 
@@ -231,51 +228,36 @@ export class DayStoreReportSource {
         query: DayStoreRereadQuery,
         kind: DayStoreReportKind,
     ): Promise<void> {
+        observeDayStoreGate(query.domain, kind, DAY_STORE_GATE_REASON.force);
         return this.rereads.request(query, kind);
     }
 
     /** Перечитка периода по «Пересчитать» ещё идёт — хранилищу не верим. */
-    rereading(
+    async rereading(
         query: DayStoreRereadQuery,
         kind: DayStoreReportKind,
     ): Promise<boolean> {
-        return this.rereads.inProgress(query, kind);
-    }
-
-    /**
-     * Любое исключение пути хранилища — warn с причиной и null (из
-     * Битрикса). Посчитано из хранилища — одна строка info со временем
-     * (доля «из хранилища» видна рядом со строками «считаем из Битрикса»).
-     */
-    private async safely<T>(
-        query: DayStoreReportQuery,
-        kind: DayStoreReportKind,
-        work: () => Promise<T | null>,
-    ): Promise<T | null> {
-        const startedAt = Date.now();
-        try {
-            const result = await work();
-            if (result !== null) {
-                this.logger.log(
-                    `${head(query, kind)}: из хранилища за ${Date.now() - startedAt} мс`,
-                );
-            }
-            return result;
-        } catch (error) {
-            this.logger.warn(
-                `${head(query, kind)}: считаем из Битрикса — сбой хранилища: ${(error as Error).message}`,
-            );
-            return null;
+        const running = await this.rereads.inProgress(query, kind);
+        if (running) {
+            const { rereading } = DAY_STORE_GATE_REASON;
+            observeDayStoreGate(query.domain, kind, rereading);
         }
+        return running;
     }
 
-    /** Ворота без раннего ответа: id портала или null. */
-    private async ready(
+    /** Проход отчёта через хранилище: журнал и метрики ворот. */
+    private visit(
         query: DayStoreReportQuery,
         kind: DayStoreReportKind,
-        historyDays: number,
-    ): Promise<bigint | null> {
-        return (await this.open(query, kind, historyDays))?.portalId ?? null;
+    ): DayStoreReportVisit {
+        return new DayStoreReportVisit(query, kind, this.logger);
+    }
+
+    /** Ворота без истории и раннего ответа: id портала или null. */
+    private async ready(visit: DayStoreReportVisit): Promise<bigint | null> {
+        const ready = await this.open(visit, 0);
+        visit.decided();
+        return ready?.portalId ?? null;
     }
 
     /**
@@ -283,14 +265,14 @@ export class DayStoreReportSource {
      * причиной в журнал.
      */
     private async open(
-        query: DayStoreReportQuery,
-        kind: DayStoreReportKind,
+        visit: DayStoreReportVisit,
         historyDays: number,
         early = false,
     ): Promise<DayStoreGateReady | null> {
+        const { query, kind, because } = visit;
         if (await this.rereads.inProgress(query, kind)) {
-            this.notTrusted(query, kind, REREADING_REASON);
-            return null;
+            because(DAY_STORE_GATE_REASON.rereading);
+            return visit.refused(REREADING_REASON);
         }
         const result = await this.gate.prepare({
             domain: query.domain,
@@ -300,27 +282,12 @@ export class DayStoreReportSource {
             historyDays,
             now: query.now ?? new Date(),
             wait: query.topUpWait ?? DAY_STORE_GATE_WAIT.short,
+            onReason: because,
             ...(early ? { early } : {}),
         });
-        if (result.ready) return result;
-        this.notTrusted(query, kind, result.reason);
-        return null;
-    }
-
-    private notTrusted(
-        query: DayStoreReportQuery,
-        kind: DayStoreReportKind,
-        reason: string,
-    ): void {
-        this.logger.log(
-            `${head(query, kind)}: считаем из Битрикса — ${reason}`,
-        );
+        return result.ready ? result : visit.refused(result.reason);
     }
 }
 
 /** Ответ ворот «верим» (может быть ранним). */
 type DayStoreGateReady = Extract<DayStoreGateResult, { ready: true }>;
-
-/** Начало строки журнала отчёта: тег, портал, кто спрашивает, период. */
-const head = (query: DayStoreReportQuery, kind: DayStoreReportKind): string =>
-    `${DAY_STORE_REPORT_LOG_TAG} ${query.domain} ${query.label ?? kind} ${query.from}…${query.to}`;

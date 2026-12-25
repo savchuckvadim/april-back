@@ -1,6 +1,7 @@
 import type { KpiDigestPresentationsMode } from '../constants/digest-presentations-mode.const';
 import type { KpiDigestReportDto } from '../dto/digest-response.dto';
 import type { DigestCheckpoint } from '../lib/digest-superseded.error';
+import type { DigestTimings } from './digest-timings.type';
 
 export interface DigestGenerateOptions {
     /** Обойти чтение партиций и конверта (запись — всегда, write-through). */
@@ -46,4 +47,6 @@ export interface DigestGenerateOptions {
      * «Пересчитать» считает их при любом значении.
      */
     presentations?: KpiDigestPresentationsMode;
+    /** Замер готового дайджеста по частям (метрики воркера). */
+    onTimings?: (timings: DigestTimings) => void;
 }

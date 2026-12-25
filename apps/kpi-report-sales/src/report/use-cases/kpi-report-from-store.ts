@@ -10,6 +10,7 @@ import {
 } from '../../day-store/lib/stored-report.util';
 import type { ReportData } from '../../shared/dto/kpi.dto';
 import type { NormalizedReportPeriod } from '../../shared/lib/date-util';
+import { KPI_SOURCE, kpiSourceOf, type KpiSource } from '../../shared/metrics';
 import type { BXUserDto } from '../dto/kpi-report-request.dto';
 import type { ReportColumnsPlan } from '../lib/report-columns-plan.util';
 import type { KpiDueCounts } from './kpi-due.calculator';
@@ -73,6 +74,12 @@ export interface KpiReportFromStoreResult {
     /** «К исполнению» пришло из Битрикса: истории до периода нет. */
     dueFromBitrix: boolean;
 }
+
+/** Источник этапа хранилища: отказало — Битрикс, часть колонок оттуда — оба. */
+export const storePhaseSource = (
+    stored: KpiReportFromStoreResult | null,
+): KpiSource =>
+    stored?.dueFromBitrix ? KPI_SOURCE.mixed : kpiSourceOf(stored !== null);
 
 /**
  * KPI-отчёт из хранилища (режим `on`): та же строка `buildReportRow` по

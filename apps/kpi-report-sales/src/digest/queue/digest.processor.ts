@@ -14,7 +14,7 @@ import {
     ReportRecountMarkService,
     ReportResultCacheService,
     ReportWaitersNotifier,
-    type ReportWaitKey,
+    reportWaitKeyOf,
 } from '../../report';
 import { DigestPartitionCacheService } from '../cache/digest-partition-cache.service';
 import {
@@ -38,13 +38,14 @@ import { DigestRefreshSettingsReader } from '../services/digest-refresh-settings
 import { DigestTasksSettingsReader } from '../services/digest-tasks-settings.reader';
 import { DigestUseCase } from '../use-cases/digest.use-case';
 import { KpiTaskStoreSource } from '../../task-store/source';
-
-/** Чей результат ждут сокеты: дайджест портала по ключу результата. */
-const waitKeyOf = (job: Job<KpiDigestJob>): ReportWaitKey => ({
-    app: KPI_DIGEST_CACHE_APP,
-    domain: job.data.domain,
-    resultKey: job.data.resultKey,
-});
+import {
+    KPI_JOB,
+    KPI_SOURCE,
+    type KpiJobRun,
+    type KpiSource,
+    trackKpiJob,
+} from '../../shared/metrics';
+import { observeDigestTimings } from '../lib/digest-metrics.util';
 
 /**
  * Воркер дневного дайджеста (очередь SALES_KPI_REPORT, паттерн —
@@ -93,22 +94,29 @@ export class KpiDigestQueueProcessor {
     @Process(JobNames.SALES_DIGEST_GENERATE)
     handleDigest(job: Job<KpiDigestJob>): Promise<void> {
         const auto = job.data.autoRefresh === true;
-        const { run, source } = auto
+        const { run, source, kind } = auto
             ? {
                   run: runAsCallSource,
                   source: KPI_DIGEST_CALL_SOURCES.autoRefresh,
+                  kind: KPI_JOB.digestAuto,
               }
             : {
                   run: runAsAwaitedCallSource,
                   source: KPI_DIGEST_CALL_SOURCES.person,
+                  kind: KPI_JOB.digest,
               };
         return run(source, KPI_DIGEST_CALL_OPERATION, () => {
             annotateCallContext({ domain: job.data.domain });
-            return this.generateDigest(job);
+            return trackKpiJob(kind, job, metrics =>
+                this.generateDigest(job, metrics),
+            );
         });
     }
 
-    private async generateDigest(job: Job<KpiDigestJob>): Promise<void> {
+    private async generateDigest(
+        job: Job<KpiDigestJob>,
+        metrics: KpiJobRun,
+    ): Promise<void> {
         const { domain, filters, socketId, requestKey, forceRefresh } =
             job.data;
         const attempt = job.attemptsMade + 1;
@@ -123,6 +131,7 @@ export class KpiDigestQueueProcessor {
                 ),
         );
         const recount = this.recountOf(job);
+        const at = reportWaitKeyOf(job, KPI_DIGEST_CACHE_APP);
         try {
             await recount.start();
             // «Пересчитать»: отметка по порталу и дню — фон, начавший проход
@@ -158,6 +167,7 @@ export class KpiDigestQueueProcessor {
                 this.buildLocks,
                 this.taskStore,
             );
+            let source: KpiSource = KPI_SOURCE.cache;
             const data = await useCase.generate(filters, {
                 forceRefresh,
                 attempt,
@@ -177,7 +187,7 @@ export class KpiDigestQueueProcessor {
                 // задачи клиенту не уходит.
                 onPartial: async report => {
                     if (await recount.supersedes()) return;
-                    await this.waiters.progress(waitKeyOf(job), socketId, {
+                    await this.waiters.progress(at, socketId, {
                         event: KPI_DIGEST_WS_EVENTS.PARTIAL,
                         data: {
                             requestKey,
@@ -185,14 +195,22 @@ export class KpiDigestQueueProcessor {
                             data: report,
                         },
                     });
+                    metrics.firstNumbers();
                 },
+                // Автообновление человек не ждёт — в замер частей не идёт.
+                onTimings: job.data.autoRefresh
+                    ? undefined
+                    : timings => {
+                          source = observeDigestTimings(timings);
+                      },
             });
             if (await recount.superseded()) return;
             await recount.finish();
-            await this.waiters.finish(waitKeyOf(job), socketId, {
+            await this.waiters.finish(at, socketId, {
                 event: KPI_DIGEST_WS_EVENTS.DONE,
                 data: { requestKey, data },
             });
+            metrics.done(source);
         } catch (error) {
             // Остановлена «Пересчитать»: не сбой — без ретрая и error-конверта.
             if (error instanceof DigestSupersededError) return;
@@ -240,9 +258,13 @@ export class KpiDigestQueueProcessor {
             message,
             KPI_DIGEST_RESULT_ERROR_TTL_SECONDS,
         );
-        await this.waiters.finish(waitKeyOf(job), socketId, {
-            event: KPI_DIGEST_WS_EVENTS.ERROR,
-            data: { requestKey, message },
-        });
+        await this.waiters.finish(
+            reportWaitKeyOf(job, KPI_DIGEST_CACHE_APP),
+            socketId,
+            {
+                event: KPI_DIGEST_WS_EVENTS.ERROR,
+                data: { requestKey, message },
+            },
+        );
     }
 }

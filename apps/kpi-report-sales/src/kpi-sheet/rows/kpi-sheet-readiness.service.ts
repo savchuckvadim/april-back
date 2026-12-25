@@ -28,6 +28,7 @@ import {
     topUpVerdict,
     type DayStoreTopUpKind,
 } from '../../day-store/lib/day-store-top-up-trust.util';
+import { DAY_STORE_TOP_UP_TRIGGER } from '../../day-store/metrics';
 import { DayStoreLockService } from '../../day-store/services/day-store-lock.service';
 import { DayStoreTopUpRegistry } from '../../day-store/services/day-store-top-up-registry.service';
 import { KpiSheetDeferredError } from '../lib/kpi-sheet-deferred.error';
@@ -171,7 +172,9 @@ export class KpiSheetReadinessService {
             portalId,
             today,
             DAY_STORE_TOP_UP_KIND.events,
-            await this.topUps.of(DAY_STORE_TOP_UP_KIND.events).start(domain),
+            await this.topUps
+                .of(DAY_STORE_TOP_UP_KIND.events)
+                .start(domain, DAY_STORE_TOP_UP_TRIGGER.sheet),
         );
         const callsToday = days.includes(today)
             ? (await this.distrust(

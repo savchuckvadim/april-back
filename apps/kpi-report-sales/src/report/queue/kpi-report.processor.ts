@@ -25,29 +25,24 @@ import {
 } from '../constants/report-queue.const';
 import { CallingStatisticJob, ReportKpiJob } from '../dto/report-kpi.job.dto';
 import { resolveReportViewOptions } from '../lib/report-view-options';
-import {
-    DayStoreCheckDispatcher,
-    type DayStoreReportForCheck,
-} from '../../day-store/services/day-store-check-dispatcher.service';
+import { DayStoreCheckDispatcher } from '../../day-store/services/day-store-check-dispatcher.service';
 import { DAY_STORE_GATE_WAIT } from '../../day-store/constants/day-store-gate.const';
 import { DayStoreReportSource } from '../../day-store/report-source/day-store-report.source';
 import { ReportPlansAttacher } from '../services/report-plans.attacher';
 import { ReportWaitersNotifier } from '../services/report-waiters.notifier';
-import type { ReportWaitKey } from '../services/report-waiters.store';
+import { reportWaitKeyOf } from '../lib/report-wait-key.util';
 import type { KpiReportPartialListener } from '../types/kpi-report-partial.type';
+import { enqueueDayStoreCheck } from './day-store-check.enqueue';
 import { KpiReportJobEvents } from './kpi-report-job.events';
 import { KpiReportJobTimings } from './kpi-report-job.timings';
 import { KpiTaskStoreSource } from '../../task-store/source';
-
-/** Чей результат ждут сокеты: пространство кэша, портал, ключ результата. */
-const waitKeyOf = (
-    job: Job<ReportKpiJob | CallingStatisticJob>,
-    app: string,
-): ReportWaitKey => ({
-    app,
-    domain: job.data.domain,
-    resultKey: job.data.resultKey,
-});
+import {
+    KPI_JOB,
+    type KpiJobRun,
+    KpiReportPhases,
+    kpiSourceOf,
+    trackKpiJob,
+} from '../../shared/metrics';
 
 /**
  * Воркер KPI-отчёта и статистики звонков (очередь SALES_KPI_REPORT,
@@ -78,7 +73,7 @@ const waitKeyOf = (
  * конвертом `partial` (use-case, под той же защитой «Пересчитать») и уходят
  * WS `kpi-report:partial` (тело как у done, с планами); `done` — только итог.
  * На итоге — строка журнала «первые цифры за N мс (…), итог за M мс»
- * (`KpiReportJobTimings`).
+ * (`KpiReportJobTimings`); метрики — `trackKpiJob`.
  */
 @Processor(QueueNames.SALES_KPI_REPORT)
 export class SalesKpiReportQueueProcessor {
@@ -103,16 +98,21 @@ export class SalesKpiReportQueueProcessor {
             KPI_REPORT_CALL_OPERATIONS.report,
             () => {
                 annotateCallContext({ domain: job.data.domain });
-                return this.generateReport(job);
+                return trackKpiJob(KPI_JOB.report, job, run =>
+                    this.generateReport(job, run),
+                );
             },
         );
     }
 
-    private async generateReport(job: Job<ReportKpiJob>): Promise<void> {
+    private async generateReport(
+        job: Job<ReportKpiJob>,
+        run: KpiJobRun,
+    ): Promise<void> {
         const { domain, filters, socketId } = job.data;
         this.logger.log(`SALES_KPI_REPORT_GENERATE: ${domain}`);
         const recount = this.recountOf(job, KPI_REPORT_CACHE_APP);
-        const at = waitKeyOf(job, KPI_REPORT_CACHE_APP);
+        const at = reportWaitKeyOf(job, KPI_REPORT_CACHE_APP);
         try {
             // filters уже нормализованы контроллером (dateTo — ISO
             // включительно); повторная нормализация идемпотентна.
@@ -121,6 +121,7 @@ export class SalesKpiReportQueueProcessor {
                 filters.dateTo,
             );
             const timings = new KpiReportJobTimings(domain, period);
+            const phases = new KpiReportPhases();
             await recount.start();
             const useCase = new ReportKpiUseCase();
             // Флаги вида отчёта — из задачи: контроллер прочитал настройки
@@ -149,27 +150,31 @@ export class SalesKpiReportQueueProcessor {
                     socketId,
                     await events.partial(partial, generatedAt),
                 );
+                run.firstNumbers();
             };
             const data = await useCase.generateKpiReport(filters, new Date(), {
                 forceRefresh: job.data.forceRefresh === true,
                 dayStore: job.data.dayStore === true,
                 topUpWait: DAY_STORE_GATE_WAIT.long,
+                onPhase: phases.listener,
                 ...(job.data.progressive === true ? { onPartial } : {}),
             });
             if (await recount.superseded()) return;
             await recount.finish();
             await this.waiters.finish(at, socketId, await events.done(data));
+            const fromStore = useCase.computedFromStore();
+            run.done(phases.source(fromStore));
             this.logger.log(timings.line());
             // Результат уже записан и отправлен — сверка отдельной джобой
             // (отчёт из хранилища сверять не с чем).
-            if (useCase.computedFromStore()) return;
-            await this.enqueueDayStoreCheck(domain, () => ({
+            if (fromStore) return;
+            await enqueueDayStoreCheck(this.dayStoreChecks, this.logger, {
                 domain,
                 filters,
                 report: data,
                 view,
                 truncated: useCase.truncatedCells(),
-            }));
+            });
         } catch (error) {
             await this.handleFailure(
                 job,
@@ -189,13 +194,16 @@ export class SalesKpiReportQueueProcessor {
             KPI_REPORT_CALL_OPERATIONS.calling,
             () => {
                 annotateCallContext({ domain: job.data.domain });
-                return this.generateCallingStatistic(job);
+                return trackKpiJob(KPI_JOB.calling, job, run =>
+                    this.generateCallingStatistic(job, run),
+                );
             },
         );
     }
 
     private async generateCallingStatistic(
         job: Job<CallingStatisticJob>,
+        run: KpiJobRun,
     ): Promise<void> {
         const { domain, filters, socketId, requestKey } = job.data;
         this.logger.log(`SALES_CALLING_STATISTIC: ${domain}`);
@@ -203,11 +211,12 @@ export class SalesKpiReportQueueProcessor {
         try {
             await recount.start();
             const { bitrix } = await this.pbx.init(domain);
-            const data = await new CallingStatisticUseCase(
+            const useCase = new CallingStatisticUseCase(
                 bitrix.api,
                 recount.cache(this.resultCache),
                 this.dayStore,
-            ).get(
+            );
+            const data = await useCase.get(
                 { domain, filters },
                 {
                     forceRefresh: job.data.forceRefresh === true,
@@ -218,7 +227,7 @@ export class SalesKpiReportQueueProcessor {
             if (await recount.superseded()) return;
             await recount.finish();
             await this.waiters.finish(
-                waitKeyOf(job, CALLING_STAT_CACHE_APP),
+                reportWaitKeyOf(job, CALLING_STAT_CACHE_APP),
                 socketId,
                 {
                     event: KPI_REPORT_WS_EVENTS.CALLING_DONE,
@@ -231,6 +240,7 @@ export class SalesKpiReportQueueProcessor {
                     ),
                 },
             );
+            run.done(kpiSourceOf(useCase.computedFromStore()));
         } catch (error) {
             await this.handleFailure(
                 job,
@@ -239,20 +249,6 @@ export class SalesKpiReportQueueProcessor {
                 error,
             );
             throw error;
-        }
-    }
-
-    /** Постановка сверки с хранилищем; сбой — только в журнал. */
-    private async enqueueDayStoreCheck(
-        domain: string,
-        input: () => DayStoreReportForCheck,
-    ): Promise<void> {
-        try {
-            await this.dayStoreChecks.enqueueFromReport(input());
-        } catch (error) {
-            this.logger.warn(
-                `[${domain}] сверка с хранилищем не поставлена: ${(error as Error).message}`,
-            );
         }
     }
 
@@ -291,7 +287,7 @@ export class SalesKpiReportQueueProcessor {
             message,
             KPI_RESULT_ERROR_TTL_SECONDS,
         );
-        await this.waiters.finish(waitKeyOf(job, cacheApp), socketId, {
+        await this.waiters.finish(reportWaitKeyOf(job, cacheApp), socketId, {
             event: errorEvent,
             data: { requestKey, message },
         });

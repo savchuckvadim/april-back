@@ -34,6 +34,7 @@ import {
     stopwatch,
 } from '../lib/digest-timings.util';
 import type { DigestGenerateOptions } from '../types/digest-generate-options.type';
+import type { DigestTimings } from '../types/digest-timings.type';
 import {
     withDigestPresentations,
     type DigestDayPartitionsLoader,
@@ -161,28 +162,25 @@ export class DigestGeneration {
             KPI_DIGEST_RESULT_TTL_SECONDS,
         );
         const parts = withDigestPresentations(base, presentations);
+        const timings: DigestTimings = {
+            ...parts.timings,
+            ...tasks.timings,
+            totalMs: totalMs(),
+            copy: digestCopyInfo({
+                parts,
+                tasks: tasks.tasks,
+                startedAt: now.getTime(),
+                nowMs: Date.now(),
+            }),
+            partialsMs: progress.sentAtMs,
+        };
         this.ctx.logger.log(
-            formatDigestTimings(
-                this.ctx.domain,
-                date,
-                {
-                    ...parts.timings,
-                    ...tasks.timings,
-                    totalMs: totalMs(),
-                    copy: digestCopyInfo({
-                        parts,
-                        tasks: tasks.tasks,
-                        startedAt: now.getTime(),
-                        nowMs: Date.now(),
-                    }),
-                    partialsMs: progress.sentAtMs,
-                },
-                {
-                    ...digestRunOf(filters.departament, force, options.attempt),
-                    tasksUsers: tasks.userCount,
-                },
-            ),
+            formatDigestTimings(this.ctx.domain, date, timings, {
+                ...digestRunOf(filters.departament, force, options.attempt),
+                tasksUsers: tasks.userCount,
+            }),
         );
+        options.onTimings?.(timings);
         return report;
     }
 

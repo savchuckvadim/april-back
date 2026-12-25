@@ -62,6 +62,8 @@ export interface KpiTasksOverdueReadsInput {
     /** Ячейки расчёта, посчитанные по неполной выборке (сюда добавляются). */
     truncated: ReportTruncatedCells;
     logger: Pick<Logger, 'log'>;
+    /** Колонка прочитана: откуда и за сколько мс (метрики). */
+    onRead?: (source: KpiTaskStoreValueSource, ms: number) => void;
 }
 
 /**
@@ -128,7 +130,7 @@ export class KpiTasksOverdueReads {
                   ),
                   source: KPI_TASK_STORE_VALUE_SOURCE.bitrix,
               };
-        if (this.enabled) this.logLine(Date.now() - startedAt, source);
+        if (this.enabled) this.report(Date.now() - startedAt, source);
         return value;
     }
 
@@ -225,7 +227,8 @@ export class KpiTasksOverdueReads {
         return this.run;
     }
 
-    private logLine(ms: number, source: KpiTaskStoreValueSource): void {
+    private report(ms: number, source: KpiTaskStoreValueSource): void {
+        this.input.onRead?.(source, ms);
         this.input.logger.log(
             `${KPI_REPORT_LOG_TAG} ${this.input.portal.domain} просрочки задач ${ms} мс (${source})`,
         );

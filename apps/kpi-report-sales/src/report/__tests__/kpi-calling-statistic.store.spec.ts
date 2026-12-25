@@ -78,6 +78,24 @@ describe('CallingStatisticUseCase: режим хранилища показат�
         expect(without[0].topUpWait).toBeUndefined();
     });
 
+    it('computedFromStore: откуда счётчики последнего расчёта (метрики)', async () => {
+        const fromStoreWith = async (
+            counts: Map<number, typeof COUNTS> | null,
+        ) => {
+            const { api, cache, store } = setup(true, counts);
+            const useCase = new CallingStatisticUseCase(
+                api as never,
+                cache as never,
+                store,
+            );
+            expect(useCase.computedFromStore()).toBe(false);
+            await useCase.get(dto());
+            return useCase.computedFromStore();
+        };
+        expect(await fromStoreWith(new Map([[1, COUNTS]]))).toBe(true);
+        expect(await fromStoreWith(null)).toBe(false);
+    });
+
     it('on и дни готовы — бакеты из часов хранилища той же формы, батча нет; ключ ds, TTL буфера', async () => {
         const { api, cache, store } = setup(true, new Map([[1, COUNTS]]));
         const result = await new CallingStatisticUseCase(

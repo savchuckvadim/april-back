@@ -74,7 +74,7 @@ describe('DayStoreScheduledTopUpService (дочитка записей по ра
         });
         expect(await service.runDue(NOW)).toEqual([DOMAIN]);
         expect(registry.of).toHaveBeenCalledWith('events');
-        expect(start).toHaveBeenCalledWith(DOMAIN);
+        expect(start).toHaveBeenCalledWith(DOMAIN, 'schedule');
     });
 
     it('попыток за сегодня ещё не было — запускаем', async () => {

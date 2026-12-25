@@ -9,7 +9,7 @@ import { AprilConnectHealthModule } from './modules/april-connect-health';
 import { VendorSettingsModule } from '@lib/portal-lib/store/vendor-settings/vendor-settings.module';
 import { ConfigModule } from '@nestjs/config';
 import { LoggerModule } from '@lib/logger';
-import { MetricsModule } from '@lib/metrics';
+import { FirstLoadMetricsHttpModule, MetricsModule } from '@lib/metrics';
 import { GlobalExceptionFilter, HealthModule } from '@lib/core';
 import { PrismaModule } from '@lib/core/prisma/prisma.module';
 import { TelegramModule } from '@lib/telegram/telegram.module';
@@ -92,6 +92,8 @@ import { DocumentTemplatePublicModule } from '@lib/portal-lib/konstructor/docume
         }),
         LoggerModule.forRoot({ appName: 'konstructor' }),
         MetricsModule.forRoot({ appName: 'konstructor' }),
+        // Замеры первой загрузки с фронта: POST telemetry/first-load.
+        FirstLoadMetricsHttpModule,
         PrismaModule,
         TelegramModule,
         HealthModule,

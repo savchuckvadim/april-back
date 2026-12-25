@@ -79,6 +79,7 @@ describe('DayStoreReportSource', () => {
             now: NOW,
             // Без явного выбора очереди ждём коротко (HTTP).
             wait: 'short',
+            onReason: expect.any(Function) as unknown,
         });
         const query = {
             portalId: 1n,
@@ -370,6 +371,7 @@ describe('DayStoreReportSource', () => {
                 now: NOW,
                 // Дайджест ждёт дочитку коротко.
                 wait: 'short',
+                onReason: expect.any(Function) as unknown,
             });
             expect(calls.findDayHours).toHaveBeenCalledWith(1n, '2026-12-14');
             expect(hours).toEqual([{ day: '2026-12-14', hour: 10, userId: 7 }]);
