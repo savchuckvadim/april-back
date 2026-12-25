@@ -1,0 +1,128 @@
+#!/usr/bin/env bash
+# Каким туннелем этот сервер ходит к соседям по закрытой сети 10.10.0.0/24. Ставится в /usr/local/sbin
+# (../tunnel.sh install). На всех серверах сразу — ../tunnel.sh; здесь — один сервер.
+#
+#   april-tunnel status   по какому туннелю идёт связь и жив ли каждый
+#   april-tunnel ready    поднять запасной, трафик пока по основному — чтобы проверить его
+#   april-tunnel spare    перевести трафик на запасной; переживает перезагрузку
+#   april-tunnel main     вернуться на основной, запасной выключить
+#
+# Основной — WireGuard (wg0). Запасной — AmneziaWG (awg0): тот же WireGuard, но снаружи пакеты на него не похожи.
+# Адреса соседей не меняются: запасной лишь забирает маршрут к каждому из них. Служба запасного упала —
+# маршруты исчезли вместе с awg0, и трафик сам вернулся на основной.
+# Ключи и соседи берутся из wg0.conf, маскировка — из /etc/april-tunnel/spare.env, одинакового на всех серверах.
+set -euo pipefail
+
+WG_CONF=/etc/wireguard/wg0.conf
+DIR=/etc/april-tunnel
+UNIT=april-spare-tunnel
+IF=awg0
+# Пакет запасного длиннее на S4 байт маскировки (README рядом)
+MTU=1380
+
+fail() { echo "$*" >&2; exit 1; }
+[ -r "$WG_CONF" ] || fail "нет $WG_CONF — сначала основной туннель"
+SELF="$(sed -nE 's/^Address *= *10\.10\.0\.([0-9]+).*/\1/p' "$WG_CONF")"
+[ -n "$SELF" ] || fail "в $WG_CONF не найден адрес 10.10.0.N"
+# Номера соседей: последнее число адреса
+peers() { sed -nE 's/^AllowedIPs *= *10\.10\.0\.([0-9]+).*/\1/p' "$WG_CONF"; }
+# Открытый ключ соседа по его номеру
+peer_key() { awk -v a="10.10.0.$1/32" '/^PublicKey/{k=$3} /^AllowedIPs/&&$3==a{print k}' "$WG_CONF"; }
+running() { systemctl is-active --quiet "$UNIT"; }
+
+# Настройка для awg из wg0.conf: порт и маскировка свои, у соседей добавлен адрес внутри запасного
+spare_conf() {
+    . "$DIR/spare.env"
+    printf '[Interface]\nListenPort = %s\n' "$PORT"
+    sed -n '/^PrivateKey/p' "$WG_CONF"
+    sed -n 's/^AWG_\([A-Za-z0-9]*\)=/\1 = /p' "$DIR/spare.env"
+    sed -nE -e '/^\[Peer\]|^PublicKey|^PersistentKeepalive/p' \
+        -e "s/^(Endpoint *= *[^:]+):[0-9]+.*/\1:$PORT/p" \
+        -e 's/^AllowedIPs *= *10\.10\.0\.([0-9]+).*/AllowedIPs = 10.10.0.\1\/32, 10.10.1.\1\/32/p' "$WG_CONF"
+}
+
+take_routes() { for n in $(peers); do ip route replace "10.10.0.$n/32" dev "$IF" src "10.10.0.$SELF"; done; }
+drop_routes() { for n in $(peers); do ip route del "10.10.0.$n/32" dev "$IF" 2>/dev/null || true; done; }
+
+# Вызывает служба сразу после запуска программы туннеля
+configure() {
+    for _ in $(seq 50); do awg show "$IF" >/dev/null 2>&1 && break; sleep 0.1; done
+    awg setconf "$IF" <(spare_conf)
+    ip address replace "10.10.1.$SELF/24" dev "$IF"
+    ip link set "$IF" mtu "$MTU" up
+    [ "$(cat "$DIR/mode" 2>/dev/null)" != spare ] || take_routes
+}
+
+on_spare() { running && [ "$(cat "$DIR/mode" 2>/dev/null)" = spare ]; }
+set_mode() { echo "$1" >"$DIR/.mode.new" && mv "$DIR/.mode.new" "$DIR/mode"; }
+start() { running || systemctl start "$UNIT" || fail "запасной туннель не запустился: journalctl -u $UNIT"; }
+
+# Секунд с последнего рукопожатия с соседом; «нет» — не было
+handshake_age() {
+    local tool="$1" dev="$2" key="$3" at
+    at="$("$tool" show "$dev" latest-handshakes 2>/dev/null | awk -v k="$key" '$1==k{print $2}')"
+    [ "${at:-0}" -gt 0 ] && echo "$(($(date +%s) - at)) с" || echo нет
+}
+answers() { ping -c 3 -i 0.3 -W 1 -q "$1" 2>/dev/null | sed -nE 's/^rtt [^=]*= [0-9.]+\/([0-9.]+).*/\1 мс/p'; }
+
+status() {
+    local n key via code=0 answer spare_answer
+    for n in $(peers); do
+        key="$(peer_key "$n")"
+        via="$(ip route get "10.10.0.$n" | grep -q "dev $IF" && echo запасной || echo основной)"
+        answer="$(answers "10.10.0.$n")"
+        [ -n "$answer" ] || code=1
+        printf '10.10.0.%s → 10.10.0.%s  идёт по: %s, ответ: %s | рукопожатие основного: %s' \
+            "$SELF" "$n" "$via" "${answer:-НЕ ОТВЕЧАЕТ}" "$(handshake_age wg wg0 "$key")"
+        if running; then
+            spare_answer="$(answers "10.10.1.$n")"
+            [ -n "$spare_answer" ] || code=1
+            printf ' | запасной: %s, рукопожатие: %s' "${spare_answer:-НЕ ОТВЕЧАЕТ}" "$(handshake_age awg "$IF" "$key")"
+        else
+            printf ' | запасной выключен'
+        fi
+        echo
+    done
+    return $code
+}
+
+# Отвечает ли каждый сосед внутри запасного; что с основным — не важно
+spare_alive() {
+    local n code=0
+    for n in $(peers); do
+        [ -n "$(answers "10.10.1.$n")" ] || { echo "запасной до 10.10.0.$n НЕ ОТВЕЧАЕТ"; code=1; }
+    done
+    return $code
+}
+
+# Доходит ли что-нибудь от каждого соседа по основному, пока трафик идёт по запасному. Ответ на ping вернулся бы
+# по запасному, поэтому считаем принятое самим wg0: команду запускают на всех серверах сразу, и все шлют друг другу
+main_received() { wg show wg0 transfer | awk -v k="$1" '$1==k{print $2}'; }
+main_alive() {
+    local n key code=0
+    declare -A before
+    for n in $(peers); do before[$n]="$(main_received "$(peer_key "$n")")"; done
+    for n in $(peers); do ping -I wg0 -c 14 -i 0.5 -W 1 -q "10.10.0.$n" >/dev/null 2>&1 & done
+    wait
+    for n in $(peers); do
+        key="$(peer_key "$n")"
+        # Меньше четырёх пакетов из четырнадцати — это не связь; одни напоминания о себе сюда не дотянут
+        [ $(($(main_received "$key") - before[$n])) -ge 500 ] || { echo "по основному от 10.10.0.$n НИЧЕГО НЕ ПРИХОДИТ"; code=1; }
+    done
+    return $code
+}
+
+case "${1:-}" in
+    status) status ;;
+    spare-alive) spare_alive ;;
+    main-alive) main_alive ;;
+    ready)
+        # Трафик уже идёт по запасному — не трогать: поднимать нечего, а основной может быть мёртв
+        on_spare || { set_mode ready; start; drop_routes; }
+        ;;
+    on-spare) on_spare ;;
+    spare) set_mode spare; start; take_routes; systemctl --quiet enable "$UNIT" ;;
+    main) set_mode main; drop_routes; systemctl --quiet disable --now "$UNIT" ;;
+    _configure) configure ;;
+    *) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+esac

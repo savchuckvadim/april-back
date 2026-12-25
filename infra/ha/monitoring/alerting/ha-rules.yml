@@ -224,6 +224,41 @@ groups:
             Ответ «не готов» (503) или нет ответа. Проверка готовности смотрит базу (главный и состав группы) и Redis. Узел, который
             не готов, DNS-сторож убирает из выдачи.
 
+      # Ни один сборщик метрик узла не отвечает по закрытой сети, а по обычной узел на связи:
+      # туннель глушат или он сломан. Трафик на запасном — сборщики снова видны, тревога проходит
+      - uid: ha-tunnel-silent
+        title: Закрытая сеть — туннель до узла молчит
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: >-
+                max by (node) (up{job=~"node|mysql|redis|cadvisor", node=~"node."})
+                + on (node) (max by (node) (probe_http_status_code{job="ready"}) == bool 0)
+              instant: true
+              range: false
+          - refId: B
+            relativeTimeRange: {from: 0, to: 0}
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: lt, params: [1]}
+        noDataState: OK
+        execErrState: KeepLast
+        for: 1m
+        labels: {kind: down}
+        annotations:
+          summary: 'до {{ $labels.node }} не проходит закрытая сеть, сам узел отвечает'
+          description: >-
+            База и Redis узлов видят друг друга только по этой сети. Перейти на запасной туннель — одна команда
+            с рабочей машины: infra/ha/wireguard/tunnel.sh spare (README рядом с ней)
+
       - uid: ha-mysql-apply-lag
         title: MySQL — реплика отстаёт
         condition: B
