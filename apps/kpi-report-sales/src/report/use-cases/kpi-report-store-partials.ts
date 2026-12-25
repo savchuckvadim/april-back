@@ -127,11 +127,7 @@ export class KpiReportStorePartials {
 
     /** 1б: строки на момент последней удачной дочитки (`asOf`). */
     async provisional(facts: StoredReportFacts, asOf: Date): Promise<void> {
-        await this.publish(
-            facts,
-            await this.knownOverdue(),
-            asOf,
-        );
+        await this.publish(facts, await this.knownOverdue(), asOf);
     }
 
     /** Строки свежие, а колонки ещё нет (или она прежняя) — первые цифры. */
