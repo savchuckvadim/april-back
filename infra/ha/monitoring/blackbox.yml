@@ -1,0 +1,19 @@
+# Проверки blackbox сервера мониторинга. Модуль выбирает задание Prometheus (params) или цель (__param_module).
+# Только IPv4: у ya.ru и vk.com есть IPv6-адреса, а в сети Docker его нет — по умолчанию blackbox
+# пошёл бы по IPv6 и показывал ложные сбои.
+modules:
+  # Готовность приложений: нужен ответ 200 по https (targets/ready.yml)
+  http_2xx:
+    prober: http
+    timeout: 3s
+    http: {preferred_ip_protocol: ip4, ip_protocol_fallback: false}
+  # Связь: открылось ли соединение (targets/links.yml)
+  tcp:
+    prober: tcp
+    timeout: 3s
+    tcp: {preferred_ip_protocol: ip4, ip_protocol_fallback: false}
+  # Связь с серверами, где открыт только ssh: ping не оставляет записей в их журнале входов
+  icmp:
+    prober: icmp
+    timeout: 3s
+    icmp: {preferred_ip_protocol: ip4, ip_protocol_fallback: false}

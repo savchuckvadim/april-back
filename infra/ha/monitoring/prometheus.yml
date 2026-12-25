@@ -25,9 +25,10 @@ scrape_configs:
       - {targets: ['10.10.0.2:9121'], labels: {node: node2}}
       - {targets: ['10.10.0.3:9121'], labels: {node: node3}}
 
-  # Сервер целиком: процессор, память, диск (node-exporter, проект back)
+  # Сервер целиком: процессор, память, диск (node-exporter, проект back; monitor — сам сервер мониторинга)
   - job_name: node
     static_configs:
+      - {targets: ['node-exporter:9100'], labels: {node: monitor}}
       - {targets: ['10.10.0.1:9100'], labels: {node: node1}}
       - {targets: ['10.10.0.2:9100'], labels: {node: node2}}
       - {targets: ['10.10.0.3:9100'], labels: {node: node3}}
@@ -57,6 +58,32 @@ scrape_configs:
         target_label: target
       - target_label: __address__
         replacement: blackbox:9115
+
+  # Постоянный замер связи: открывается ли соединение (targets/links.yml, дашборд «Связь»).
+  # Метрики переименованы в link_*: probe_success — это готовность приложений, на ней стоят
+  # тревога «Приложение не готово» и подсчёт простоя, сбой ya.ru туда попадать не должен.
+  - job_name: links
+    scrape_interval: 5s
+    scrape_timeout: 4s
+    metrics_path: /probe
+    params: {module: [tcp]}
+    file_sd_configs:
+      - files: ['/etc/prometheus/targets/links*.yml']
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - target_label: __address__
+        replacement: blackbox:9115
+      - target_label: instance
+        replacement: blackbox
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        regex: probe_(success|duration_seconds)
+        action: keep
+      - source_labels: [__name__]
+        regex: probe_(success|duration_seconds)
+        target_label: __name__
+        replacement: link_$1
 
   - job_name: prometheus
     static_configs:

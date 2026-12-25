@@ -5,8 +5,3 @@ providers:
     type: file
     disableDeletion: true
     options: {path: /etc/grafana/dashboards-ha}
-  - name: Узлы
-    folder: Узлы
-    type: file
-    disableDeletion: true
-    options: {path: /etc/grafana/dashboards-node}

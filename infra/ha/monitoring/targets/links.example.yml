@@ -1,0 +1,10 @@
+# Образец целей постоянного замера связи (дашборд «Связь»). На сервере мониторинга —
+# /opt/april/monitoring/targets/links.yml (в репозиторий не попадает: в нём публичные адреса).
+# Адреса ya.ru и vk.com нужны для сравнения: сбоит всё сразу — связь потерял сам сервер мониторинга.
+# Метка link — имя на графике. Без __param_module проверяется соединение (tcp), icmp — ping.
+- {targets: ['<ПУБЛИЧНЫЙ_IP_УЗЛА_1>:443'], labels: {link: 'узел 1'}}
+- {targets: ['<ПУБЛИЧНЫЙ_IP_УЗЛА_2>:443'], labels: {link: 'узел 2'}}
+- {targets: ['<ПУБЛИЧНЫЙ_IP_УЗЛА_3>:443'], labels: {link: 'узел 3'}}
+- {targets: ['<IP_СТОРОЖА_A>'], labels: {link: 'сторож A', __param_module: icmp}}
+- {targets: ['ya.ru:443'], labels: {link: 'ya.ru'}}
+- {targets: ['vk.com:443'], labels: {link: 'vk.com'}}
