@@ -1,13 +1,15 @@
+import { createInMemoryLockRedis } from '@lib/core/redis/testing/in-memory-lock-redis';
+import {
+    SALES_HOOK_DEDUPE_TTL_SECONDS,
+    SALES_HOOK_LOCK_TTL_MS,
+} from '../constants/sales-hook.const';
 import { SalesHookIdempotencyService } from '../services/sales-hook-idempotency.service';
 import { EnumSalesHookCode } from '../constants/sales-hook-code.enum';
 
 describe('SalesHookIdempotencyService', () => {
     const makeService = () => {
-        const redisSet = jest.fn().mockResolvedValue('OK');
-        const redisDel = jest.fn().mockResolvedValue(1);
-        const redisService = {
-            getClient: () => ({ set: redisSet, del: redisDel }),
-        };
+        const redis = createInMemoryLockRedis();
+        const redisService = { getClient: () => redis.client };
         const cacheGet = jest.fn().mockResolvedValue(null);
         const cacheSet = jest.fn().mockResolvedValue({});
         const appCache = { get: cacheGet, set: cacheSet };
@@ -15,7 +17,7 @@ describe('SalesHookIdempotencyService', () => {
             redisService as never,
             appCache as never,
         );
-        return { service, redisSet, redisDel, cacheGet, cacheSet };
+        return { service, redis, cacheGet, cacheSet };
     };
 
     it('fingerprint детерминирован и не зависит от порядка ключей параметров', () => {
@@ -57,40 +59,53 @@ describe('SalesHookIdempotencyService', () => {
         ).not.toBe(base);
     });
 
-    it('замок берётся через SET NX PX и снимается через DEL', async () => {
-        const { service, redisSet, redisDel } = makeService();
+    describe('замок сущностей', () => {
+        const DOMAIN = 'example.bitrix24.ru';
+        const HOOK = EnumSalesHookCode.LEAD_TO_WORK;
+        const keyOf = (entityKey: string) =>
+            `sales_hook_lock:${DOMAIN}:${HOOK}:${entityKey}`;
 
-        const acquired = await service.acquireLock(
-            'example.bitrix24.ru',
-            EnumSalesHookCode.MERGE_DUPLICATES,
-            'merge:COMPANY_1+COMPANY_2',
-        );
-        expect(acquired).toBe(true);
-        expect(redisSet).toHaveBeenCalledWith(
-            'sales_hook_lock:example.bitrix24.ru:merge-duplicates:merge:COMPANY_1+COMPANY_2',
-            '1',
-            'PX',
-            expect.any(Number),
-            'NX',
-        );
+        it('взят на каждую сущность, повторно не берётся, снимается весь', async () => {
+            const { service, redis } = makeService();
 
-        await service.releaseLock(
-            'example.bitrix24.ru',
-            EnumSalesHookCode.MERGE_DUPLICATES,
-            'merge:COMPANY_1+COMPANY_2',
-        );
-        expect(redisDel).toHaveBeenCalled();
-    });
+            const lock = await service.lockEntities(DOMAIN, HOOK, [
+                'lead:42',
+                'lead:43',
+            ]);
+            expect(redis.valueOf(keyOf('lead:42'))).not.toBeNull();
+            expect(redis.valueOf(keyOf('lead:43'))).not.toBeNull();
+            expect(
+                await service.lockEntities(DOMAIN, HOOK, ['lead:43']),
+            ).toBeNull();
 
-    it('занятый замок возвращает false', async () => {
-        const { service, redisSet } = makeService();
-        redisSet.mockResolvedValueOnce(null);
-        const acquired = await service.acquireLock(
-            'example.bitrix24.ru',
-            EnumSalesHookCode.LEAD_TO_WORK,
-            'lead:42',
-        );
-        expect(acquired).toBe(false);
+            await lock?.release();
+            expect(redis.valueOf(keyOf('lead:42'))).toBeNull();
+            expect(redis.valueOf(keyOf('lead:43'))).toBeNull();
+        });
+
+        it('одна сущность занята — остальные не остаются запертыми', async () => {
+            const { service, redis } = makeService();
+            redis.put(keyOf('lead:43'), 'other', SALES_HOOK_LOCK_TTL_MS);
+
+            const lock = await service.lockEntities(DOMAIN, HOOK, [
+                'lead:43',
+                'lead:42',
+            ]);
+
+            expect(lock).toBeNull();
+            expect(redis.valueOf(keyOf('lead:42'))).toBeNull();
+            expect(redis.valueOf(keyOf('lead:43'))).toBe('other');
+        });
+
+        it('повтор сущности в пачке сам себя не запирает', async () => {
+            const { service } = makeService();
+            const lock = await service.lockEntities(DOMAIN, HOOK, [
+                'lead:42',
+                'lead:42',
+            ]);
+            expect(lock).not.toBeNull();
+            await lock?.release();
+        });
     });
 
     it('seen-маркер пишется с operationId и читается обратно', async () => {
@@ -99,13 +114,29 @@ describe('SalesHookIdempotencyService', () => {
         expect(cacheSet).toHaveBeenCalledWith(
             expect.objectContaining({
                 key: 'seen:fp1',
-                data: { operationId: 'op-1' },
+                data: { operationId: 'op-1', at: expect.any(Number) as number },
             }),
         );
 
+        cacheGet.mockResolvedValueOnce({ operationId: 'op-1', at: Date.now() });
+        await expect(
+            service.getSeen('example.bitrix24.ru', 'fp1'),
+        ).resolves.toEqual({ operationId: 'op-1', recent: true });
+    });
+
+    it('маркер старше окна повтора — не недавний, а прошлой версии (без времени) — недавний', async () => {
+        const { service, cacheGet } = makeService();
+        cacheGet.mockResolvedValueOnce({
+            operationId: 'op-1',
+            at: Date.now() - SALES_HOOK_DEDUPE_TTL_SECONDS * 1000,
+        });
+        await expect(
+            service.getSeen('example.bitrix24.ru', 'fp1'),
+        ).resolves.toEqual({ operationId: 'op-1', recent: false });
+
         cacheGet.mockResolvedValueOnce({ operationId: 'op-1' });
         await expect(
-            service.getSeenOperationId('example.bitrix24.ru', 'fp1'),
-        ).resolves.toBe('op-1');
+            service.getSeen('example.bitrix24.ru', 'fp1'),
+        ).resolves.toEqual({ operationId: 'op-1', recent: true });
     });
 });

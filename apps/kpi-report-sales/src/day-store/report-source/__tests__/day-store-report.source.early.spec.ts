@@ -27,7 +27,9 @@ const deferred = <T>(): Deferred<T> => {
     return { promise, resolve };
 };
 
-const setup = (options: { rereading?: boolean } = {}) => {
+const setup = (
+    options: { rereading?: boolean; unreadyHistory?: string[] } = {},
+) => {
     const settled = deferred<DayStoreGateSettled>();
     const gate = {
         prepare: jest.fn(() =>
@@ -35,6 +37,9 @@ const setup = (options: { rereading?: boolean } = {}) => {
                 ready: true as const,
                 portalId: 1n,
                 provisional: { asOf: AS_OF, settled: settled.promise },
+                ...(options.unreadyHistory
+                    ? { unreadyHistory: options.unreadyHistory }
+                    : {}),
             }),
         ),
     };
@@ -110,6 +115,26 @@ describe('DayStoreReportSource: ранний ответ отчёту по час
             planned: [],
         });
         expect(facts.findByEventDays).toHaveBeenCalledTimes(2);
+    });
+
+    it('истории до периода нет — «К исполнению» null и в раннем ответе, и в итоге', async () => {
+        const { source, facts, settled, onProvisional, query } = setup({
+            unreadyHistory: ['2026-11-30'],
+        });
+
+        const pending = source.eventFacts(query({ dueActionCodes: ['plan'] }));
+        await flush();
+        expect(onProvisional).toHaveBeenCalledWith(
+            { events: [{ elementId: 1 }], planned: null },
+            AS_OF,
+        );
+
+        settled.resolve({ ready: true, portalId: 1n });
+        expect(await pending).toEqual({
+            events: [{ elementId: 2 }],
+            planned: null,
+        });
+        expect(facts.findByPlanDays).not.toHaveBeenCalled();
     });
 
     it('после дочитки ей не верим — null (отчёт из Битрикса) с причиной в журнал', async () => {

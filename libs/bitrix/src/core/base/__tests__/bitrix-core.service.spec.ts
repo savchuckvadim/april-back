@@ -1,5 +1,9 @@
 import { TelegramService } from '@lib/telegram/telegram.service';
-import { runAsAwaitedCallSource } from '@lib/core/call-context';
+import {
+    runAsAwaitedCallSource,
+    runAsCallSource,
+    runAsManagerAction,
+} from '@lib/core/call-context';
 import {
     BITRIX_CALL_CLASS,
     getBitrixCallContext,
@@ -721,6 +725,16 @@ describe('BitrixCore.request: пауза после тяжёлого ответ�
 
     it('ждёт человек, лимит близко (operating >= 240): пауза', async () => {
         expect(await finishesWithoutPause(asAwaited, 240)).toBe(false);
+    });
+
+    it('действие менеджера: без паузы, пока лимит далеко; близко — пауза', async () => {
+        const asManager = (work: () => Promise<unknown>) =>
+            runAsCallSource('queue:hook', undefined, () =>
+                runAsManagerAction(work),
+            );
+
+        expect(await finishesWithoutPause(asManager, 133)).toBe(true);
+        expect(await finishesWithoutPause(asManager, 240)).toBe(false);
     });
 
     it('ждёт человек: класс остаётся фоновым — слот ограничителя фоновый', async () => {

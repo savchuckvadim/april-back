@@ -8,9 +8,12 @@ import { QueueConcurrencyService } from '../queue-concurrency.service';
 const makeRedis = () => {
     const counters = new Map<string, number>();
     const locks = new Map<string, string>();
+    /** Что продлевалось, по порядку: ключи лока и счётчика домена. */
+    const renewed: string[] = [];
     return {
         counters,
         locks,
+        renewed,
         client: {
             incr: (key: string) => {
                 const next = (counters.get(key) ?? 0) + 1;
@@ -22,7 +25,10 @@ const makeRedis = () => {
                 counters.set(key, next);
                 return Promise.resolve(next);
             },
-            expire: () => Promise.resolve(1),
+            expire: (key: string) => {
+                renewed.push(key);
+                return Promise.resolve(counters.has(key) ? 1 : 0);
+            },
             get: (key: string) => Promise.resolve(locks.get(key) ?? null),
             set: (key: string, value: string) => {
                 if (locks.has(key)) return Promise.resolve(null);
@@ -34,8 +40,9 @@ const makeRedis = () => {
                 counters.delete(key);
                 return Promise.resolve(1);
             },
-            // Оба Lua-скрипта сравнивают значение лока с ARGV[1]: перехват
-            // (в скрипте есть "set") подменяет его на ARGV[2], снятие — удаляет.
+            // Все Lua-скрипты сравнивают значение лока с ARGV[1]: перехват
+            // (в скрипте есть "set") подменяет его на ARGV[2], продление
+            // (pexpire) оставляет как есть, снятие — удаляет.
             eval: (
                 script: string,
                 _n: number,
@@ -43,7 +50,8 @@ const makeRedis = () => {
                 ...args: string[]
             ) => {
                 if (locks.get(key) !== args[0]) return Promise.resolve(0);
-                if (script.includes('"set"')) locks.set(key, args[1]);
+                if (script.includes('pexpire')) renewed.push(key);
+                else if (script.includes('"set"')) locks.set(key, args[1]);
                 else locks.delete(key);
                 return Promise.resolve(1);
             },
@@ -179,9 +187,9 @@ describe('QueueConcurrencyService', () => {
 
     /*
      * Выкладка обрывает отчёт посреди работы: лок клиента и место домена
-     * остаются в Redis на 10 минут, а повторная доставка перекладывается
-     * только 7,5 минуты — и отчёт падал с «очередь перегружена». Поэтому
-     * операция узнаёт свой лок по id и забирает его.
+     * остаются в Redis на 10 минут, и повторная доставка ждала бы их срока,
+     * а менеджер — своего отчёта. Поэтому операция узнаёт свой лок по id и
+     * забирает его.
      */
     describe('перехват своего лока после перезапуска', () => {
         const OWNED = { ...REQUEST, ownerId: 'op-1' };
@@ -291,6 +299,73 @@ describe('QueueConcurrencyService', () => {
             await slot.release();
 
             expect(redis.locks.get(LOCK_KEY)).toBe(lockOfDeadProcess('op-9'));
+        });
+    });
+
+    /*
+     * Пауза ядра Битрикса при лимите времени метода — до 10 минут, срок лока
+     * столько же: без продления второй отчёт клиента пошёл бы параллельно.
+     */
+    describe('продление, пока джоб жив', () => {
+        const MINUTE_MS = 60_000;
+        const timesRenewed = (
+            redis: ReturnType<typeof makeRedis>,
+            key: string,
+        ) => redis.renewed.filter(renewedKey => renewedKey === key).length;
+
+        beforeEach(() => jest.useFakeTimers());
+        afterEach(() => jest.useRealTimers());
+
+        it('лок клиента и место домена продлеваются, после release — нет', async () => {
+            const redis = makeRedis();
+            const slot = await makeService(redis).acquire(REQUEST);
+            redis.renewed.length = 0;
+
+            await jest.advanceTimersByTimeAsync(11 * MINUTE_MS);
+            expect(timesRenewed(redis, LOCK_KEY)).toBe(22);
+            expect(timesRenewed(redis, DOMAIN_KEY)).toBe(2);
+
+            await slot.release();
+            redis.renewed.length = 0;
+            await jest.advanceTimersByTimeAsync(11 * MINUTE_MS);
+            expect(redis.renewed).toEqual([]);
+            expect(jest.getTimerCount()).toBe(0);
+        });
+
+        it('короткие джобы счётчик домена не продлевают: утёкшее место умрёт по сроку', async () => {
+            const redis = makeRedis();
+            const slot = await makeService(redis).acquire(REQUEST);
+            redis.renewed.length = 0;
+
+            await jest.advanceTimersByTimeAsync(4 * MINUTE_MS);
+            await slot.release();
+
+            expect(timesRenewed(redis, DOMAIN_KEY)).toBe(0);
+        });
+
+        it('перехваченный лок тоже продлевается', async () => {
+            const redis = makeRedis();
+            redis.locks.set(LOCK_KEY, lockOfDeadProcess('op-1'));
+            redis.counters.set(DOMAIN_KEY, 1);
+            const slot = await makeService(redis).acquire({
+                ...REQUEST,
+                ownerId: 'op-1',
+            });
+
+            await jest.advanceTimersByTimeAsync(MINUTE_MS);
+
+            expect(timesRenewed(redis, LOCK_KEY)).toBe(2);
+            await slot.release();
+        });
+
+        it('слот не получен — продлевать нечего', async () => {
+            const redis = makeRedis();
+            const service = makeService(redis);
+            const first = await service.acquire(REQUEST);
+            await service.acquire(REQUEST); // entity-busy
+            await first.release();
+
+            expect(jest.getTimerCount()).toBe(0);
         });
     });
 

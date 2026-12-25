@@ -5,7 +5,7 @@ import {
     type KpiReportPhase,
     type KpiSource,
 } from './kpi-metrics.const';
-import { combineKpiSources, kpiSourceOf } from './kpi-source.util';
+import { combineKpiSources } from './kpi-source.util';
 
 /** Этап расчёта отчёта закончен: какой, откуда числа, сколько мс. */
 export type KpiReportPhaseListener = (
@@ -30,14 +30,18 @@ export async function timedKpiPhase<T>(
 /** Этапы одного отчёта: метрики и общий источник его чисел. */
 export class KpiReportPhases {
     private overdue: KpiSource | null = null;
+    /** Числа пути хранилища: «К исполнению» могло прийти из Битрикса. */
+    private stored: KpiSource = KPI_SOURCE.store;
 
     readonly listener: KpiReportPhaseListener = (phase, source, ms) => {
         if (phase === KPI_REPORT_PHASE.tasksOverdue) this.overdue = source;
+        if (phase === KPI_REPORT_PHASE.store) this.stored = source;
         observeReportPhase(phase, source, ms);
     };
 
     /** Показатели — из хранилища или Битрикса, задачи — своим путём. */
     source(fromStore: boolean): KpiSource {
-        return combineKpiSources([kpiSourceOf(fromStore), this.overdue]);
+        const numbers = fromStore ? this.stored : KPI_SOURCE.bitrix;
+        return combineKpiSources([numbers, this.overdue]);
     }
 }

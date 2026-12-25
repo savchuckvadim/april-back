@@ -103,7 +103,13 @@ describe('контракт partial KPI-отчёта', () => {
         const ok = plainToInstance(KpiReportGetResponseDto, {
             status: 'partial',
             dataAsOf: null,
-            pending: ['tasks_overdue'],
+            pending: [
+                'result_communication_due',
+                'call_due',
+                'site_due',
+                'presentation_due',
+                'tasks_overdue',
+            ],
         });
         await expect(validate(ok)).resolves.toEqual([]);
 

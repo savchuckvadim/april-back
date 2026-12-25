@@ -600,6 +600,17 @@ describe('buildStoredReport: счёт из хранилища = счёт отч�
         expect(count('call_done__ct__other')).toBeUndefined();
     });
 
+    it('истории до периода нет (planned: null) — события посчитаны как обычно', () => {
+        const facts = storedFacts(RECORDS.map(record => listRow(record)));
+        const eventCells = (rows: ReportData[]) =>
+            rows.map(row => row.kpi.filter(kpi => !kpi.id.includes('_due')));
+        expect(
+            eventCells(
+                buildStoredReport(USER_IDS, plan, { ...facts, planned: null }),
+            ),
+        ).toEqual(eventCells(buildStoredReport(USER_IDS, plan, facts)));
+    });
+
     it('сотрудник без строк — нули по всем колонкам', () => {
         const [anna] = buildStoredReport(USER_IDS, plan, {
             events: [],

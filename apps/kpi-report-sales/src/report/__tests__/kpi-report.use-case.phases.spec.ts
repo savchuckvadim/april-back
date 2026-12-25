@@ -99,6 +99,18 @@ describe('ReportKpiUseCase: этапы расчёта для метрик', () =
         expect(onPhase.mock.calls.every(([, , ms]) => ms >= 0)).toBe(true);
     });
 
+    it('истории до периода нет: события из хранилища, «К исполнению» — этапом extras', async () => {
+        const { run } = await setup({
+            dayStore: true,
+            facts: { events: [], planned: null },
+        });
+        expect(await run()).toEqual([
+            'extras bitrix',
+            'store mixed',
+            'tasks_overdue bitrix',
+        ]);
+    });
+
     it('хранилище отказало: его время — с источником bitrix, дальше батчи', async () => {
         const { run } = await setup({ dayStore: true, facts: null });
         expect(await run()).toEqual([

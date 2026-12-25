@@ -1,4 +1,5 @@
 import { EnumEventFlowStatus } from '@lib/event-report-flow';
+import { MAX_SLOT_RETRIES } from '../constants/event-flow.const';
 import {
     EVENT_REPORT_BITRIX_MESSAGE,
     EVENT_REPORT_BITRIX_STAGE,
@@ -89,7 +90,7 @@ describe('EventFlowProcessor — журнал отчёта', () => {
             acquired: false,
         });
 
-        await harness.processor.handle(makeJob(150).job);
+        await harness.processor.handle(makeJob(MAX_SLOT_RETRIES).job);
 
         expect(harness.journal.markFailed).toHaveBeenCalledWith(
             DOMAIN,

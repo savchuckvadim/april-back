@@ -1,19 +1,33 @@
 import { createHash } from 'crypto';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { RedisService } from '@/core/redis/redis.service';
 import { AppCacheService } from '@lib/app-cache';
+import { acquireRedisLock, HeldRedisLock } from '@lib/core/redis/redis-lock';
 import {
     SALES_HOOK_ALIAS_TTL_SECONDS,
     SALES_HOOK_CACHE_APP,
     SALES_HOOK_DEDUPE_TTL_SECONDS,
     SALES_HOOK_LOCK_TTL_MS,
+    SALES_HOOK_UNFINISHED_TTL_SECONDS,
 } from '../constants/sales-hook.const';
 import { EnumSalesHookCode } from '../constants/sales-hook-code.enum';
 
+/** Замки всех сущностей операции: снимаются вместе. */
+export type SalesHookEntitiesLock = Pick<HeldRedisLock, 'release'>;
+
+/** Операция, уже принявшая такой же элемент. */
+export interface SalesHookSeenMark {
+    operationId: string;
+    /** Принят недавно: повтор, даже если та операция уже закончена. */
+    recent: boolean;
+}
+
 /**
  * Идемпотентность каркаса без новых таблиц:
- *  - Redis NX-lock — взаимное исключение (кнопка × робот по одной сущности);
- *  - `seen:{fingerprint}` в app-cache — повтор робота вне окна тишины;
+ *  - Redis NX-lock — взаимное исключение (кнопка × робот по одной сущности),
+ *    берёт обработчик джоба (queue/sales-hook-job.handler.ts);
+ *  - `seen:{fingerprint}` в app-cache — повтор робота вне окна тишины и
+ *    повторный клик, пока такая же операция не закончена;
  *  - `op-alias:...` в app-cache — схлопывание двойного клика без operationId.
  *
  * Это ВСПОМОГАТЕЛЬНЫЕ слои: главный слой — доменная идемпотентность в самих
@@ -21,6 +35,8 @@ import { EnumSalesHookCode } from '../constants/sales-hook-code.enum';
  */
 @Injectable()
 export class SalesHookIdempotencyService {
+    private readonly logger = new Logger(SalesHookIdempotencyService.name);
+
     constructor(
         private readonly redisService: RedisService,
         private readonly appCache: AppCacheService,
@@ -44,46 +60,67 @@ export class SalesHookIdempotencyService {
             .digest('hex');
     }
 
-    /** Redis NX-замок на сущность. true — замок взят, false — занят. */
-    async acquireLock(
+    /**
+     * Замки на все сущности операции: взяты все или ни одного (null — какая-то
+     * занята). Пока операция идёт, замки продлеваются. Сбой Redis —
+     * исключение.
+     */
+    async lockEntities(
         domain: string,
         hook: EnumSalesHookCode,
-        entityKey: string,
-    ): Promise<boolean> {
+        entityKeys: string[],
+    ): Promise<SalesHookEntitiesLock | null> {
         const redis = this.redisService.getClient();
-        const wasSet = await redis.set(
-            this.lockKey(domain, hook, entityKey),
-            '1',
-            'PX',
-            SALES_HOOK_LOCK_TTL_MS,
-            'NX',
-        );
-        return wasSet === 'OK';
-    }
-
-    async releaseLock(
-        domain: string,
-        hook: EnumSalesHookCode,
-        entityKey: string,
-    ): Promise<void> {
-        const redis = this.redisService.getClient();
-        await redis.del(this.lockKey(domain, hook, entityKey));
+        const held: HeldRedisLock[] = [];
+        const release = async (): Promise<void> => {
+            await Promise.all(held.map(lock => lock.release()));
+        };
+        try {
+            // Порядок один для всех: пачки с общими сущностями не мешают
+            // друг другу по кругу.
+            for (const entityKey of [...new Set(entityKeys)].sort()) {
+                const lock = await acquireRedisLock(redis, {
+                    key: this.lockKey(domain, hook, entityKey),
+                    ttlMs: SALES_HOOK_LOCK_TTL_MS,
+                    logger: this.logger,
+                });
+                if (!lock) {
+                    await release();
+                    return null;
+                }
+                held.push(lock);
+            }
+        } catch (error) {
+            await release();
+            throw error;
+        }
+        return { release };
     }
 
     /**
-     * Был ли элемент с таким отпечатком уже принят недавно (повтор робота).
-     * Возвращает operationId принявшей операции либо null.
+     * Операция, уже принявшая элемент с таким отпечатком; null — не было.
+     * Давняя (`recent: false`) — повтор, только если она ещё не закончена:
+     * это решает приёмка по статусу.
      */
-    async getSeenOperationId(
+    async getSeen(
         domain: string,
         fingerprint: string,
-    ): Promise<string | null> {
-        const seen = await this.appCache.get<{ operationId: string }>({
+    ): Promise<SalesHookSeenMark | null> {
+        const seen = await this.appCache.get<{
+            operationId: string;
+            at?: number;
+        }>({
             app: SALES_HOOK_CACHE_APP,
             domain,
             key: `seen:${fingerprint}`,
         });
-        return seen?.operationId ?? null;
+        if (!seen) return null;
+        // Без времени — метка прошлой версии: она живёт только окно повтора.
+        const ageMs = Date.now() - (seen.at ?? Date.now());
+        return {
+            operationId: seen.operationId,
+            recent: ageMs < SALES_HOOK_DEDUPE_TTL_SECONDS * 1000,
+        };
     }
 
     /** Помечает отпечаток принятым — вызывается ПОСЛЕ успешной постановки. */
@@ -97,8 +134,8 @@ export class SalesHookIdempotencyService {
             domain,
             key: `seen:${fingerprint}`,
             group: 'dedupe',
-            data: { operationId },
-            ttlSeconds: SALES_HOOK_DEDUPE_TTL_SECONDS,
+            data: { operationId, at: Date.now() },
+            ttlSeconds: SALES_HOOK_UNFINISHED_TTL_SECONDS,
         });
     }
 

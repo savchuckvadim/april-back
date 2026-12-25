@@ -35,10 +35,16 @@ export type ListElementsBatchApi = Pick<
 
 /** Страница пришла без массива `result` — дроп rate-limiter или обрыв. */
 export class ListPageDroppedError extends Error {
-    constructor(key: string, pageStart: number, context: string) {
+    constructor(
+        key: string,
+        /** Какая страница: `start=50` или `после ID 123`. */
+        page: string,
+        context: string,
+        reason = 'ответ без массива result',
+    ) {
         super(
-            `${LISTS_ELEMENT_GET_METHOD}: страница start=${pageStart} запроса ` +
-                `${key} (${context}) потеряна — ответ без массива result. ` +
+            `${LISTS_ELEMENT_GET_METHOD}: страница ${page} запроса ` +
+                `${key} (${context}) потеряна — ${reason}. ` +
                 'Данные были бы неполными, расчёт остановлен.',
         );
         this.name = 'ListPageDroppedError';
@@ -69,7 +75,8 @@ export interface ListElementsBatchResult {
 
 const pageKey = (key: string, start: number): string => `${key}__${start}`;
 
-function pageParams(
+/** Параметры страницы запроса: порядок по ID, смещение `start`. */
+export function pageParams(
     query: ListElementsBatchQuery,
     start: number,
 ): Record<string, unknown> {
@@ -84,21 +91,22 @@ function pageParams(
 }
 
 /** Строки команды батча; не массив — громкая ошибка дропа. */
-function pageRows(
+export function pageRows(
     merged: MergedBatchResults,
     cmdKey: string,
     queryKey: string,
-    start: number,
+    pageName: string,
     context: string,
 ): ListElementRow[] {
     const page = merged.result[cmdKey];
     if (!Array.isArray(page)) {
-        throw new ListPageDroppedError(queryKey, start, context);
+        throw new ListPageDroppedError(queryKey, pageName, context);
     }
     return page as ListElementRow[];
 }
 
-async function runStrictBatch(
+/** Накопленные команды — strict-батчем, чанки по одному; ответили ли все. */
+export async function runStrictBatch(
     api: ListElementsBatchApi,
     keys: readonly string[],
     context: string,
@@ -154,7 +162,13 @@ export async function loadListElementsBatch(
     const tail: { query: ListElementsBatchQuery; start: number }[] = [];
     for (const query of queries) {
         const rows = [
-            ...pageRows(first, query.key, query.key, 0, options.context),
+            ...pageRows(
+                first,
+                query.key,
+                query.key,
+                'start=0',
+                options.context,
+            ),
         ];
         const reportedTotal = Number(first.totals[query.key]);
         const total =
@@ -192,7 +206,7 @@ export async function loadListElementsBatch(
                 rest,
                 pageKey(query.key, start),
                 query.key,
-                start,
+                `start=${start}`,
                 options.context,
             ),
         );

@@ -1,3 +1,4 @@
+import { runAsManagerAction } from '@lib/core/call-context';
 import { LeadToWorkRepeatService } from '../services/lead-to-work-repeat.service';
 import { IRepeatJoinNotice } from '../lib/repeat-join-notice';
 import {
@@ -47,6 +48,38 @@ const setup = () => {
     } as never;
     return { service, ctx, call: addTimelineComment, send };
 };
+
+/*
+ * Передача основной сделки — продолжение хука «лид в работу»: начал его
+ * менеджер — и передача его действие; начал крон — фон.
+ */
+describe('LeadToWorkRepeatService.transferMainDeal', () => {
+    const optionsOf = async (
+        run: (work: () => Promise<unknown>) => unknown,
+    ) => {
+        const accept = jest.fn().mockResolvedValue({ operationId: 'op-1' });
+        const service = new LeadToWorkRepeatService(
+            {} as never,
+            {} as never,
+            { accept } as never,
+            { fingerprint: () => 'fp' } as never,
+            {} as never,
+        );
+        await run(() =>
+            service.transferMainDeal({ domain: DOMAIN } as never, 72000, 500),
+        );
+        return (accept.mock.calls[0] as unknown[])[4];
+    };
+
+    it('признак действия менеджера наследуется', async () => {
+        expect(await optionsOf(runAsManagerAction)).toEqual({
+            managerAction: true,
+        });
+        expect(await optionsOf(work => work())).toEqual({
+            managerAction: undefined,
+        });
+    });
+});
 
 describe('LeadToWorkRepeatService.writeNotes', () => {
     it('холостой ход: только комментарий в лид «присоединил бы к самой свежей», оповещений нет', async () => {

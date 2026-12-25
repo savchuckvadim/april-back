@@ -51,7 +51,18 @@ export interface DayStoreGateProvisional {
 
 /** Ответ ворот: решение или ранний ответ (только `early` и `long`). */
 export type DayStoreGateResult =
-    | { ready: true; portalId: bigint; provisional?: DayStoreGateProvisional }
+    | {
+          ready: true;
+          portalId: bigint;
+          provisional?: DayStoreGateProvisional;
+          /**
+           * Второй ответ ворот: периоду верим, но эти дни ДО его начала не
+           * готовы (просили историю, `historyDays`) — «К исполнению» из
+           * хранилища считать нельзя. Нет поля — история готова или не
+           * просили.
+           */
+          unreadyHistory?: readonly string[];
+      }
     | { ready: false; reason: string };
 
 /** Чей ранний ответ: портал, вид дочитки, сегодня портала, момент запроса. */

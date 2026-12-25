@@ -37,6 +37,12 @@ const AWAITED: BitrixCallContext = {
     source: 'queue:kpi-report',
     awaitedByPerson: true,
 };
+/** Действие менеджера из очереди: фон по классу, у экрана его не ждут. */
+const MANAGER_ACTION: BitrixCallContext = {
+    callClass: 'background',
+    source: 'queue:sales-hook-lead-to-work',
+    managerAction: true,
+};
 const TIMEOUT_MS = 30_000;
 
 const enterAs = (
@@ -176,6 +182,20 @@ describe('BitrixPortalLaneService', () => {
         await holder.release();
         await jest.advanceTimersByTimeAsync(400);
         expect(cron.done).toBe(true);
+    });
+
+    it('действие менеджера (managerAction) идёт сразу — мимо крона в очереди и при занятом месте', async () => {
+        await enterAs(lane, BACKGROUND);
+        const cron = tracked(enterAs(lane, BACKGROUND));
+        await jest.advanceTimersByTimeAsync(1_000);
+
+        const action = tracked(enterAs(lane, MANAGER_ACTION));
+        await jest.advanceTimersByTimeAsync(0);
+
+        expect(action.done).toBe(true);
+        expect(store.interactiveCount(DOMAIN)).toBe(1);
+        expect(cron.done).toBe(false);
+        expect(store.queueLength(DOMAIN)).toBe(1);
     });
 
     it('пока летит отчёт, которого ждёт человек, обычный фон не начинает', async () => {

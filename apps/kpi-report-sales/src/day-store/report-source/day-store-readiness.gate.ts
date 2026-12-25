@@ -21,11 +21,10 @@ import {
 } from '../constants/day-store.const';
 import { portalToday } from '../lib/day-store-clock.util';
 import { describeLockHolder } from '../lib/day-store-lock-value.util';
-import { unreadyDays } from '../lib/day-store-readiness.util';
+import { describeUnreadyDays } from '../lib/day-store-readiness.util';
 import type { DayStoreDayResult } from '../lib/day-store-sync.types';
 import {
     DAY_STORE_TOP_UP_KIND,
-    DAY_STORE_TOP_UP_SOURCES,
     DAY_STORE_TOP_UP_VERDICT,
     readTopUpAttempts,
     throttledTopUpTrusted,
@@ -33,6 +32,7 @@ import {
 } from '../lib/day-store-top-up-trust.util';
 import { DayStoreLockService } from '../services/day-store-lock.service';
 import { DayStoreTopUpRegistry } from '../services/day-store-top-up-registry.service';
+import { gateUnreadyDays } from './day-store-gate-days';
 import {
     earlyGateAnswer,
     type DayStoreGateResult,
@@ -56,7 +56,7 @@ export interface DayStoreGateInput {
     /** Период отчёта, дни включительно. */
     from: string;
     to: string;
-    /** Сколько дней ДО начала периода тоже должны быть готовы («К исполнению»). */
+    /** Дней ДО периода («К исполнению»): отдельный ответ `unreadyHistory`. */
     historyDays: number;
     now: Date;
     /** Сколько ждать дочитку: долго — только очередь отчёта, иначе коротко. */
@@ -85,15 +85,17 @@ const notReady = (reason: string): DayStoreGateSettled => ({
 /**
  * Готовность хранилища для отчёта (этап 2, режим `on`). Хранилищу верят,
  * когда:
- *  - каждый прошедший день периода (до вчерашнего включительно) и
- *    `historyDays` дней до начала — «готов» (полная загрузка без ошибки,
- *    начатая после конца дня; у телефонии — ещё + 2 часа на длину звонка);
+ *  - каждый прошедший день периода (до вчерашнего включительно) «готов»
+ *    (полная загрузка без ошибки, начатая после конца дня; у телефонии —
+ *    ещё + 2 часа на длину звонка);
  *  - есть свежая удачная дочитка: у записей — для любого периода (правки
  *    прошлых записей), у телефонии — если период задевает сегодня (её окно
  *    — только сегодня); правила свежести — `topUp`.
- * Иначе — причина словами (отчёт тогда считается из Битрикса). «Сегодня» —
- * по поясу портала. «Пересчитать» здесь не перечитывает — перечитка идёт
- * джобой очереди хранилища (`DayStoreReportSource.requestReread`).
+ * Иначе — причина словами (отчёт тогда считается из Битрикса). Дни истории
+ * до периода — отдельный ответ `unreadyHistory`: без них из Битрикса
+ * считается только «К исполнению» (`gateUnreadyDays`). «Сегодня» — по поясу
+ * портала. «Пересчитать» здесь не перечитывает — перечитка идёт джобой
+ * очереди хранилища (`DayStoreReportSource.requestReread`).
  */
 @Injectable()
 export class DayStoreReadinessGate {
@@ -108,35 +110,25 @@ export class DayStoreReadinessGate {
         const { domain, from, to, historyDays, now, kind } = input;
         const portalId = await this.portals.requirePortalId(domain);
         const today = portalToday(domain, now);
-        const sources = DAY_STORE_TOP_UP_SOURCES[kind];
-        const closedTo = to < today ? to : shiftIsoDay(today, -1);
-        const checkFrom = shiftIsoDay(from, -historyDays);
-        if (checkFrom <= closedTo) {
-            const states = await this.syncs.listRange(
-                portalId,
-                checkFrom,
-                closedTo,
-                kind,
-            );
-            const unready = unreadyDays(
-                domain,
-                states,
-                checkFrom,
-                closedTo,
-                sources.graceMs,
-            );
-            if (unready.length) {
-                return notReady(
-                    `не готово дней ${unready.length} (${unready.slice(0, 3).join(', ')}${unready.length > 3 ? ', …' : ''})`,
-                );
-            }
+        const { period, history } = await gateUnreadyDays(
+            this.syncs,
+            input,
+            portalId,
+            today,
+        );
+        if (period.length) {
+            return notReady(`не готово дней ${describeUnreadyDays(period)}`);
         }
         const needsTopUp =
             kind === DAY_STORE_REPORT_KIND.events ||
             to >= today ||
             (historyDays > 0 && shiftIsoDay(from, -1) >= today);
-        if (needsTopUp) return this.topUp(input, portalId, today);
-        return { ready: true, portalId };
+        const result: DayStoreGateResult = needsTopUp
+            ? await this.topUp(input, portalId, today)
+            : { ready: true, portalId };
+        return result.ready && history.length
+            ? { ...result, unreadyHistory: history }
+            : result;
     }
 
     /**

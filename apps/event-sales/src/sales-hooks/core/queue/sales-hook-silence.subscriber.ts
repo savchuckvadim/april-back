@@ -116,6 +116,8 @@ export class SalesHookSilenceSubscriber {
                 ),
                 data: envelope.data,
             })),
+            // Вебхук шлёт бизнес-процесс, который запустил менеджер кнопкой.
+            { managerAction: true },
         );
 
         this.logger.log(

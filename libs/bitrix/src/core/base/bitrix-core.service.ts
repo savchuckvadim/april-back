@@ -14,6 +14,7 @@ import {
     BITRIX_CALL_CLASS,
     BitrixCallContext,
     getBitrixCallContext,
+    goesAheadOfBackground,
 } from '../context/bitrix-call-context';
 import {
     BITRIX_REQUEST_RESULT,
@@ -168,8 +169,9 @@ export class BitrixCore {
      * одновременных повторов на одном экземпляре блокировали друг друга.
      *
      * Лимит времени метода (OPERATION_TIME_LIMIT, в том числе у всех команд
-     * пачки) — свой вид сбоя, см. core/operation-limit. Ждать сброса окна
-     * фон может только на портале с местом фона и один раз на вызов.
+     * пачки) — свой вид сбоя, см. core/operation-limit. Фон ждёт сброса окна
+     * на всех порталах, один раз на вызов; от места фона зависит только
+     * отказ пачки, которую ждать нельзя.
      */
     public async request<T = any>(
         method: string,
@@ -191,10 +193,10 @@ export class BitrixCore {
         const limitAttempt = (): BitrixOperationLimitAttempt => ({
             context,
             retriesLeft,
-            // Ждать сброса и отказывать пачке — только на портале с местом
-            // фона; без настройки поведение прежнее (задача 9).
-            enabled: this.rateLimit?.backgroundLaneEnabled === true,
             waitedForReset,
+            // Пачку, которую ждать нельзя, отказываем только на портале с
+            // местом фона; без настройки — ответ как есть (задача 13).
+            refuseBlockedBatch: this.rateLimit?.backgroundLaneEnabled === true,
         });
 
         for (;;) {
@@ -242,8 +244,9 @@ export class BitrixCore {
             if (response) {
                 this.operationLimit.noteResponse(method, data, response.data);
                 // Все команды пачки отказаны по лимиту времени метода: фон
-                // ждёт сброса окна и повторяет пачку целиком, нельзя ждать —
-                // отказ вместо тихого пустого ответа.
+                // ждёт сброса окна и повторяет пачку целиком; нельзя ждать —
+                // на портале с местом фона отказ вместо тихого пустого
+                // ответа, без настройки — ответ как есть.
                 const blocked = this.operationLimit.blockedBatch(
                     method,
                     data,
@@ -255,6 +258,15 @@ export class BitrixCore {
                         noteBitrixCallMethod(blocked.error, method);
                         throw blocked.error;
                     }
+                    // Тревога на каждую попытку с пометкой «повтор», как у
+                    // одиночного вызова (решение владельца 10.11.2026): без
+                    // неё пачка, ожившая после паузы, прошла бы бесследно.
+                    this.reportError(blocked.error, method, data, {
+                        attempt,
+                        total: totalAttempts,
+                        retryInMs: blocked.pauseMs,
+                        retryable: true,
+                    });
                     retriesLeft -= 1;
                     waitedForReset = true;
                     await delay(blocked.pauseMs);
@@ -263,9 +275,9 @@ export class BitrixCore {
                 // Слот семафора уже свободен: пауза тяжёлого фона не держит
                 // остальные запросы этого экземпляра.
                 if (context.callClass === BITRIX_CALL_CLASS.background) {
-                    // operating нужен только работе, которую ждёт человек:
-                    // остальной фон паузу берёт по processing.
-                    const awaitedByPerson = context.awaitedByPerson === true;
+                    // operating нужен только работе, которую ждёт человек или
+                    // начал менеджер: остальной фон паузу берёт по processing.
+                    const awaitedByPerson = goesAheadOfBackground(context);
                     const cooldown = backgroundPauseMs({
                         processingSec: readBitrixTime(
                             response.data,
@@ -327,14 +339,17 @@ export class BitrixCore {
                   );
             // Тревога — на каждую попытку, с пометкой «будет повтор» или
             // «попытки исчерпаны» (решение владельца 10.11.2026). Лимит
-            // времени без повтора — без пометки: текст ошибки сам говорит
-            // «повторите позже».
+            // времени с первой попытки без повтора (человек, ждать нельзя) —
+            // без пометки: повтора и не обещали. После обещанного повтора
+            // (пауза до сброса или иной) — «попытки исчерпаны»: в тревоге
+            // тело ответа Битрикса, и без пометки не видно, что запрос так
+            // и не выполнен.
             this.reportError(failure, method, data, {
                 attempt,
                 total: totalAttempts,
                 retryInMs: pauseMs,
                 retryable: busy
-                    ? pauseMs !== null
+                    ? pauseMs !== null || attempt > 1
                     : bitrixRetryKind(failure) !== null,
             });
             if (pauseMs === null) {

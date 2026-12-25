@@ -10,8 +10,10 @@ import {
 } from '../../day-store/lib/stored-report.util';
 import type { ReportData } from '../../shared/dto/kpi.dto';
 import type { NormalizedReportPeriod } from '../../shared/lib/date-util';
+import { KPI_SOURCE, kpiSourceOf, type KpiSource } from '../../shared/metrics';
 import type { BXUserDto } from '../dto/kpi-report-request.dto';
 import type { ReportColumnsPlan } from '../lib/report-columns-plan.util';
+import type { KpiDueCounts } from './kpi-due.calculator';
 import type { KpiReportPartials } from './kpi-report-partials';
 import {
     KpiReportStorePartials,
@@ -53,12 +55,31 @@ export interface KpiReportFromStoreInput {
      */
     tasksOverdueFromStore: () => Promise<boolean>;
     /**
+     * «К исполнению» из Битрикса — тот же счёт, что на его пути. Зовётся,
+     * только когда истории до периода в хранилище нет, и после задач:
+     * параллельных обращений к порталу нет.
+     */
+    due: () => Promise<KpiDueCounts>;
+    /**
      * Промежуточные ответы расчёта (контракт partial): предварительные
      * цифры — только через них, конвертом `partial`, никогда как итог.
      * Выключены (`enabled` false) у клиента без `progressive`.
      */
     partials?: KpiReportPartials;
 }
+
+/** Отчёт, посчитанный из хранилища. */
+export interface KpiReportFromStoreResult {
+    report: ReportData[];
+    /** «К исполнению» пришло из Битрикса: истории до периода нет. */
+    dueFromBitrix: boolean;
+}
+
+/** Источник этапа хранилища: отказало — Битрикс, часть колонок оттуда — оба. */
+export const storePhaseSource = (
+    stored: KpiReportFromStoreResult | null,
+): KpiSource =>
+    stored?.dueFromBitrix ? KPI_SOURCE.mixed : kpiSourceOf(stored !== null);
 
 /**
  * KPI-отчёт из хранилища (режим `on`): та же строка `buildReportRow` по
@@ -68,12 +89,16 @@ export interface KpiReportFromStoreInput {
  * Хранилищу нельзя верить — null сразу, не дожидаясь задач: их идущее
  * чтение берёт путь Битрикса. Любой сбой пути хранилища (и чтения задач)
  * — null с причиной в журнал: отчёт считается из Битрикса, как раньше.
+ * Период готов, а истории до него нет (`facts.planned === null`) — события
+ * из хранилища, из Битрикса только «К исполнению», следом за задачами; его
+ * сбой — как сбой задач: первые цифры остаются, итог — путём Битрикса.
  *
  * Отчёт по частям (`partials` включены, `KpiReportStorePartials`): дочитка
  * идёт дольше ~3 с — сначала строки на момент последней удачной дочитки
- * (1б); строки свежие, а задачи ещё из Битрикса — первые цифры без них.
- * Итог — после дочитки (строки заново из базы) и задач; промежуточные
- * публикуются раньше, чем вернётся итог (вызывающий пишет его поверх).
+ * (1б); строки свежие, а задачи или «К исполнению» ещё из Битрикса —
+ * первые цифры без них. Итог — после дочитки (строки заново из базы), задач
+ * и «К исполнению»; промежуточные публикуются раньше, чем вернётся итог
+ * (вызывающий пишет его поверх).
  * Досылка итога живёт в памяти процесса — при выкладке теряется (подпись
  * на экране остаётся, следующее открытие догонит). Не @Injectable.
  */
@@ -82,7 +107,9 @@ export class KpiReportFromStore {
 
     constructor(private readonly store: KpiReportStorePort) {}
 
-    async build(input: KpiReportFromStoreInput): Promise<ReportData[] | null> {
+    async build(
+        input: KpiReportFromStoreInput,
+    ): Promise<KpiReportFromStoreResult | null> {
         if (input.forceRefresh) {
             const { period } = input;
             await this.store.requestReread(
@@ -108,7 +135,7 @@ export class KpiReportFromStore {
 
     private async compute(
         input: KpiReportFromStoreInput,
-    ): Promise<ReportData[] | null> {
+    ): Promise<KpiReportFromStoreResult | null> {
         const { plan, period } = input;
         const overdueRead = input.tasksOverdue();
         // Сбой задач до конца ворот — не «необработанный»: его бросит await ниже.
@@ -133,7 +160,17 @@ export class KpiReportFromStore {
         });
         if (!facts) return null;
         await partials.beforeFinal(facts);
+        // К порталу — по очереди: «К исполнению» только после задач.
         const overdue = await overdueRead;
-        return storedReportRows(input.departament, plan, facts, overdue);
+        const dueFromBitrix = facts.planned === null;
+        if (dueFromBitrix) await partials.beforeDue(facts);
+        const due = dueFromBitrix ? await input.due() : null;
+        return {
+            report: storedReportRows(input.departament, plan, facts, {
+                overdue,
+                due,
+            }),
+            dueFromBitrix,
+        };
     }
 }

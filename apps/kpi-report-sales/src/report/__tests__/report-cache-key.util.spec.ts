@@ -30,12 +30,12 @@ describe('ключи результата и jobId', () => {
         ).toBe('v1:result:2026-07-01_2026-07-30:12_34');
     });
 
-    it('отчёт с «К исполнению» — свой ключ и свой jobId (хвост due); выключено — как без варианта', () => {
+    it('отчёт с «К исполнению» — свой ключ и свой jobId (хвост due2: прежний due мог хранить заниженное); выключено — как без варианта', () => {
         expect(
             buildKpiReportResultKey('2026-07-01', '2026-07-30', '12_34', {
                 dueEnabled: true,
             }),
-        ).toBe('v3:result:2026-07-01_2026-07-30:12_34:due');
+        ).toBe('v3:result:2026-07-01_2026-07-30:12_34:due2');
         expect(
             buildKpiReportResultKey('2026-07-01', '2026-07-30', '12_34', {
                 dueEnabled: false,
@@ -49,7 +49,7 @@ describe('ключи результата и jobId', () => {
                 '12_34',
                 { dueEnabled: true },
             ),
-        ).toBe('kpi-report:v3:a.bitrix24.ru:2026-07-01_2026-07-30:12_34:due');
+        ).toBe('kpi-report:v3:a.bitrix24.ru:2026-07-01_2026-07-30:12_34:due2');
     });
 
     it('звонки по решению отдельно — хвост dc после due; выключено — ключ прежний', () => {
@@ -63,7 +63,7 @@ describe('ключи результата и jobId', () => {
                 dueEnabled: true,
                 decisionCallsEnabled: true,
             }),
-        ).toBe('v3:result:2026-07-01_2026-07-30:12_34:due:dc');
+        ).toBe('v3:result:2026-07-01_2026-07-30:12_34:due2:dc');
         expect(
             buildKpiReportResultKey('2026-07-01', '2026-07-30', '12_34', {
                 dueEnabled: false,
@@ -184,7 +184,7 @@ describe('ключи результата и jobId', () => {
                 { dueEnabled: true },
                 true,
             ),
-        ).toBe('v3:result:2026-07-01_2026-07-30:12:due:ds');
+        ).toBe('v3:result:2026-07-01_2026-07-30:12:due2:ds');
         expect(
             buildKpiReportJobId(
                 'a.bitrix24.ru',

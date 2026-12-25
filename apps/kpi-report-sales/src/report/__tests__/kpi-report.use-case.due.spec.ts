@@ -1,8 +1,13 @@
 import { Logger } from '@nestjs/common';
-import type { IBitrixBatchResponseResult } from '@/modules/bitrix/core/interface/bitrix-api-http.intterface';
+import {
+    createFakeListBitrix,
+    listRows,
+    type FakeListAnswer,
+} from '../../shared/__tests__/fixtures/fake-list-bitrix.fixture';
 import type { ReportGetFiltersDto } from '../dto/kpi-report-request.dto';
 import type { ListElementRow } from '../../shared/lib/list-elements-batch.util';
 import { IncompleteBatchError } from '../../shared/lib/batch-completeness.util';
+import { KPI_REPORT_DUE_ROWS_CAP } from '../constants/report-queue.const';
 import { ReportKpiUseCase } from '../use-cases/kpi-report.use-case';
 
 /**
@@ -88,54 +93,19 @@ const DUE_ROWS: ListElementRow[] = [
     dueRow(9, 99),
 ];
 
-interface DueAnswer {
-    rows: ListElementRow[];
-    total?: number;
-    /** Не отвечать на команду (контроль полноты). */
-    drop?: boolean;
-}
-
 /**
  * api копит команды и отвечает на батч по ключам: основным — total из
- * карты, «К исполнению» (due_user_*) — строками; хвостовые страницы — пусто.
+ * карты, «К исполнению» (due_user_*) — страницами строк по курсору.
  */
 function createMocks(
-    due: Record<string, DueAnswer> = {},
+    due: Record<string, FakeListAnswer> = {},
     list: ReturnType<typeof listFixture> = listFixture(),
 ) {
-    let pending: string[] = [];
-    const api = {
-        addCmdBatch: jest.fn<void, [string, string, Record<string, unknown>]>(
-            key => {
-                pending.push(key);
-            },
-        ),
-        callBatchWithConcurrency: jest.fn(() => {
-            const keys = pending;
-            pending = [];
-            const result: Record<string, unknown> = {};
-            const totals: Record<string, number> = {};
-            for (const key of keys) {
-                if (key.startsWith('due_user_')) {
-                    const answer = due[key] ?? { rows: [] };
-                    if (answer.drop) continue;
-                    result[key] = answer.rows;
-                    totals[key] = answer.total ?? answer.rows.length;
-                } else {
-                    result[key] = [];
-                    totals[key] = MAIN_TOTALS[key] ?? 0;
-                }
-            }
-            return Promise.resolve([
-                {
-                    result,
-                    result_total: totals,
-                    result_error: [],
-                    result_next: [],
-                } as unknown as IBitrixBatchResponseResult,
-            ]);
-        }),
-    };
+    const { api, batches } = createFakeListBitrix(({ key }) =>
+        key.startsWith('due_user_')
+            ? (due[key.split('__')[0]] ?? {})
+            : { total: MAIN_TOTALS[key] ?? 0 },
+    );
     const pbx = {
         init: jest.fn(() =>
             Promise.resolve({
@@ -150,8 +120,13 @@ function createMocks(
         ),
     };
     const cache = { setReady: jest.fn(() => Promise.resolve(undefined)) };
-    return { api, pbx, cache };
+    return { api, pbx, cache, batches };
 }
+
+/** На одну запись больше предохранителя, все — звонки. */
+const OVER_CAP_ROWS = listRows(1, KPI_REPORT_DUE_ROWS_CAP + 1, {
+    PROPERTY_101: '21',
+});
 
 const filters = (): ReportGetFiltersDto =>
     ({
@@ -251,6 +226,32 @@ describe('ReportKpiUseCase: «К исполнению»', () => {
             '<PROPERTY_104': '02.06.2026',
         });
         expect(params.select).toEqual(['ID', 'PROPERTY_101']);
+        // Общее число не нужно — без его подсчёта.
+        expect(command?.[2]).toMatchObject({ start: -1 });
+    });
+
+    it('больше 5 000 записей у сотрудника (Воронеж: 5 536 за 4 месяца) — посчитаны все, неполных ячеек нет', async () => {
+        const mocks = createMocks({
+            due_user_1: { rows: listRows(1, 5_536, { PROPERTY_101: '21' }) },
+        });
+        const useCase = new ReportKpiUseCase();
+        await useCase.init(
+            'example.bitrix24.ru',
+            mocks.pbx as never,
+            mocks.cache as never,
+            { dueEnabled: true },
+        );
+
+        const [row] = await useCase.generateKpiReport(filters());
+
+        const counts = new Map(row.kpi.map(kpi => [kpi.id, kpi.count]));
+        expect(counts.get('call_due')).toBe(5_536);
+        expect(counts.get('result_communication_due')).toBe(5_536);
+        expect(useCase.truncatedCells()).toEqual([]);
+        // Страницы — по очереди, каждая со своим курсором.
+        const [, first, second] = mocks.batches;
+        expect(first.map(({ key }) => key)).toEqual(['due_user_1']);
+        expect(second[0].params.filter).toMatchObject({ '>ID': 50 });
     });
 
     it('считается каждая запись: два плана на одну сделку — 2; сводная — сумма групп', async () => {
@@ -309,12 +310,12 @@ describe('ReportKpiUseCase: «К исполнению»', () => {
         ]);
     });
 
-    it('ключ кэша отчёта с «К исполнению» — с хвостом due', async () => {
+    it('ключ кэша отчёта с «К исполнению» — с хвостом due2', async () => {
         const mocks = createMocks({ due_user_1: { rows: DUE_ROWS } });
         await generate(mocks, true);
 
         const call = mocks.cache.setReady.mock.calls[0] as unknown as unknown[];
-        expect(call[2]).toBe('v3:result:2026-06-01_2026-06-01:1:due');
+        expect(call[2]).toBe('v3:result:2026-06-01_2026-06-01:1:due2');
     });
 
     it('включено, но поля даты следующей коммуникации на портале нет — колонок нет и второго батча нет', async () => {
@@ -339,12 +340,14 @@ describe('ReportKpiUseCase: «К исполнению»', () => {
             .spyOn(Logger.prototype, 'warn')
             .mockImplementation(() => undefined);
         const mocks = createMocks({
-            due_user_1: { rows: DUE_ROWS, total: 6_000 },
+            due_user_1: { rows: OVER_CAP_ROWS },
         });
 
         const kpi = await generate(mocks, true);
 
-        expect(kpi.get('result_communication_due')).toBe(7);
+        expect(kpi.get('result_communication_due')).toBe(
+            KPI_REPORT_DUE_ROWS_CAP,
+        );
         expect(warn).toHaveBeenCalledWith(
             expect.stringContaining('показатель занижен'),
         );
@@ -355,10 +358,10 @@ describe('ReportKpiUseCase: «К исполнению»', () => {
         const warn = jest
             .spyOn(Logger.prototype, 'warn')
             .mockImplementation(() => undefined);
-        const truncatedOf = async (total?: number): Promise<string[]> => {
-            const mocks = createMocks({
-                due_user_1: { rows: DUE_ROWS, ...(total ? { total } : {}) },
-            });
+        const truncatedOf = async (
+            rows: ListElementRow[],
+        ): Promise<string[]> => {
+            const mocks = createMocks({ due_user_1: { rows } });
             const useCase = new ReportKpiUseCase();
             await useCase.init(
                 'example.bitrix24.ru',
@@ -370,7 +373,7 @@ describe('ReportKpiUseCase: «К исполнению»', () => {
             return useCase.truncatedCells();
         };
 
-        const cells = await truncatedOf(6_000);
+        const cells = await truncatedOf(OVER_CAP_ROWS);
         expect(cells).toEqual(
             expect.arrayContaining([
                 '1:result_communication_due',
@@ -379,7 +382,7 @@ describe('ReportKpiUseCase: «К исполнению»', () => {
             ]),
         );
         expect(cells.every(cell => cell.endsWith('_due'))).toBe(true);
-        expect(await truncatedOf()).toEqual([]);
+        expect(await truncatedOf(DUE_ROWS)).toEqual([]);
         warn.mockRestore();
     });
 });

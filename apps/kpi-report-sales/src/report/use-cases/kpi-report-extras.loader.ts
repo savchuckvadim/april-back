@@ -7,7 +7,6 @@ import type { NormalizedReportPeriod } from '../../shared/lib/date-util';
 import type { ListElementsBatchApi } from '../../shared/lib/list-elements-batch.util';
 import type { KpiListReportFields } from '../lib/report-actions.util';
 import type { ReportBreakdownColumn } from '../lib/report-breakdown.util';
-import type { ReportColumnsPlan } from '../lib/report-columns-plan.util';
 import type { ReportDueColumn } from '../lib/report-due.util';
 import {
     reportActionFilter,
@@ -68,39 +67,6 @@ export class KpiReportExtrasLoader {
         private readonly portal: KpiReportExtrasPortal,
         private readonly logger: Logger,
     ) {}
-
-    /** «К исполнению», затем подколонки — по составу колонок отчёта. */
-    async dueAndBreakdowns(
-        departament: readonly BXUserDto[],
-        period: NormalizedReportPeriod,
-        plan: ReportColumnsPlan,
-        listKeys: ReportBatchFields,
-        truncated?: ReportTruncatedCells,
-    ): Promise<{ due: KpiDueCounts; breakdowns: KpiBreakdownCounts }> {
-        const { found, eventAction, eventActionType } = plan;
-        const due = await this.due(
-            departament,
-            period,
-            plan.dueColumns,
-            found,
-            listKeys,
-            {
-                actions: eventAction.items ?? [],
-                types: eventActionType.items ?? [],
-            },
-            truncated,
-        );
-        const breakdowns = await this.breakdowns(
-            departament,
-            period,
-            plan.columns,
-            found,
-            listKeys,
-            { all: plan.actions, reported: plan.reported },
-            truncated,
-        );
-        return { due, breakdowns };
-    }
 
     async due(
         departament: readonly BXUserDto[],

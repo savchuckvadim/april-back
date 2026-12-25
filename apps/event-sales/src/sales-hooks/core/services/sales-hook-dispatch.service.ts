@@ -12,7 +12,11 @@ import {
     EnumSalesHookSource,
     SalesHookJobData,
 } from '../contracts/sales-hook-job.type';
-import { SalesHookOperationDto } from '../dto/sales-hook-operation.dto';
+import {
+    EnumSalesHookOperationStatus,
+    SalesHookOperationDto,
+} from '../dto/sales-hook-operation.dto';
+import { SALES_HOOK_JOB_OPTIONS } from '../constants/sales-hook.const';
 
 /** Элемент приёмки: полезная нагрузка + ключ сущности для дедупа/замка. */
 export interface SalesHookIntakeItem<TItem = unknown> {
@@ -27,6 +31,11 @@ export interface SalesHookIntakeOptions {
     operationId?: string;
     socketId?: string;
     initiatorUserId?: number;
+    /**
+     * Действие менеджера (см. `SalesHookJobData.managerAction`). Не задано:
+     * кнопка фрейма — да, остальное (кроны, подстраховки) — нет.
+     */
+    managerAction?: boolean;
 }
 
 /**
@@ -84,7 +93,7 @@ export class SalesHookDispatchService {
         for (const item of items) {
             if (seenInBatch.has(item.fingerprint)) continue;
             seenInBatch.add(item.fingerprint);
-            const seenOperationId = await this.idempotency.getSeenOperationId(
+            const seenOperationId = await this.findRepeated(
                 domain,
                 item.fingerprint,
             );
@@ -115,6 +124,9 @@ export class SalesHookDispatchService {
             source,
             socketId: options.socketId,
             initiatorUserId: options.initiatorUserId,
+            entityKeys: fresh.map(item => item.entityKey),
+            managerAction:
+                options.managerAction ?? source === EnumSalesHookSource.FRAME,
             items: fresh.map(item => item.data),
         };
         const operation = await this.status.setQueued(
@@ -139,15 +151,32 @@ export class SalesHookDispatchService {
             );
         }
 
-        // removeOnFail: false — упавшие операции остаются видимыми в Bull.
         await this.queue.dispatch(
             QueueNames.EVENT_SALES_HOOK_OPS,
             SALES_HOOK_JOB_NAMES[hook],
             job,
             operationId,
-            { removeOnComplete: true, removeOnFail: false },
+            SALES_HOOK_JOB_OPTIONS,
         );
 
         return operation;
+    }
+
+    /**
+     * Операция, которую повторяет элемент: принята недавно либо до сих пор не
+     * закончена. Второе — менеджер нажал ещё раз, пока первая операция ждёт
+     * сброса лимита времени метода Битрикса.
+     */
+    private async findRepeated(
+        domain: string,
+        fingerprint: string,
+    ): Promise<string | null> {
+        const seen = await this.idempotency.getSeen(domain, fingerprint);
+        if (!seen || seen.recent) return seen?.operationId ?? null;
+        const operation = await this.status.get(domain, seen.operationId);
+        const unfinished =
+            operation?.status === EnumSalesHookOperationStatus.QUEUED ||
+            operation?.status === EnumSalesHookOperationStatus.RUNNING;
+        return unfinished ? seen.operationId : null;
     }
 }

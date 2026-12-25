@@ -115,8 +115,8 @@ export class SalesHookOperationDto {
 
     @ApiPropertyOptional({
         description:
-            'Текст ошибки при статусе failed. Код `duplicate_in_progress` — ' +
-            'та же сущность уже обрабатывается параллельной операцией.',
+            'Текст ошибки при статусе failed. В том числе если операция не ' +
+            'дождалась, пока закончится другая по той же сущности.',
         example: null,
         type: String,
         nullable: true,

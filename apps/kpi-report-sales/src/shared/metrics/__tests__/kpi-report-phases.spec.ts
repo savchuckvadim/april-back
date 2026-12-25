@@ -73,6 +73,14 @@ describe('этапы отчёта', () => {
         expect(withOverdue(bitrix).source(false)).toBe(bitrix);
     });
 
+    it('«К исполнению» пришло из Битрикса: отчёт из хранилища — mixed', () => {
+        const phases = new KpiReportPhases();
+        phases.listener(KPI_REPORT_PHASE.store, mixed, 10);
+        expect(phases.source(true)).toBe(mixed);
+        phases.listener(KPI_REPORT_PHASE.tasksOverdue, store, 10);
+        expect(phases.source(true)).toBe(mixed);
+    });
+
     it('сбой метрики этап не роняет', async () => {
         breakMetric(KPI_METRIC.reportPhaseSeconds);
         await expect(

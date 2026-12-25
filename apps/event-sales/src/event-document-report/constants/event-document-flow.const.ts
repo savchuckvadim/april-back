@@ -11,8 +11,12 @@ export const EVENT_DOCUMENT_MAX_PER_DOMAIN = 2;
 /** Пауза перед повторной попыткой занять слот клиента. */
 export const EVENT_DOCUMENT_SLOT_RETRY_DELAY_MS = 3000;
 
-/** Потолок перекладываний (~7,5 минуты): дальше — ошибка, а не вечное ожидание. */
-export const EVENT_DOCUMENT_MAX_SLOT_RETRIES = 150;
+/**
+ * Потолок перекладываний (12,5 минуты): дальше — ошибка, а не вечное
+ * ожидание. Больше паузы ядра Битрикса при лимите времени метода (до 10
+ * минут) — иначе документ клиента, ждущий её, был бы потерян.
+ */
+export const EVENT_DOCUMENT_MAX_SLOT_RETRIES = 250;
 
 /** Подпись операции в тревогах и журнале сбоев Битрикса. */
 export const EVENT_DOCUMENT_OPERATION = 'Поток документов';

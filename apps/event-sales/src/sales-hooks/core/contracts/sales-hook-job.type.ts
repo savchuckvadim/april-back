@@ -32,5 +32,15 @@ export interface SalesHookJobData<TItem = unknown> {
     socketId?: string;
     /** Кто инициировал (bxUserId фрейма); у робота отсутствует. */
     initiatorUserId?: number;
+    /** Сущности элементов — по ним замок операции. Нет — джоб прошлой версии. */
+    entityKeys?: string[];
+    /**
+     * Действие менеджера (кнопка, робот бизнес-процесса), а не крон: идёт
+     * впереди фона и ждёт сброса лимита времени метода, а не отказывает
+     * (см. `CallContext.managerAction`).
+     */
+    managerAction?: boolean;
+    /** Сколько раз операция ждала занятую сущность. */
+    lockRetries?: number;
     items: TItem[];
 }

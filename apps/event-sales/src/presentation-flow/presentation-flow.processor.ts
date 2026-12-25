@@ -4,6 +4,7 @@ import {
     annotateCallContext,
     callEntity,
     CallSource,
+    runAsManagerAction,
 } from '@lib/core/call-context';
 import { Job } from 'bull';
 import { QueueNames } from '@/modules/queue/constants/queue-names.enum';
@@ -120,7 +121,10 @@ export class PresentationFlowProcessor {
              * гейт для этого джоба просто выключен.
              */
             await this.guard.begin(ref);
-            const result = await this.service.handle(job.data);
+            // Часть отчёта менеджера, а не фон.
+            const result = await runAsManagerAction(() =>
+                this.service.handle(job.data),
+            );
             // Подтверждение раньше события: окно между записью в Битрикс и
             // отметкой должно быть как можно короче, а фронту WS-событие
             // ничего не стоит подождать один вызов кэша.
