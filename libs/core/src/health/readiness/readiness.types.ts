@@ -13,9 +13,13 @@ export const ReadinessMode = {
     /** Одна база (нынешний прод, управляемая MySQL): достаточно SELECT 1. */
     SINGLE: 'single',
     /**
-     * InnoDB Cluster через MySQL Router: тот, к кому привёл Router, должен быть PRIMARY,
-     * видеть не меньше двух ONLINE и ни одного UNREACHABLE. Флаг super_read_only не годится:
+     * InnoDB Cluster через MySQL Router: тот, к кому привёл Router, должен быть PRIMARY и
+     * видеть ONLINE большинство группы (и не меньше двух узлов). Флаг super_read_only не годится:
      * отрезанный от группы главный отвечает super_read_only=0, хотя записать ничего не может.
+     *
+     * Один недоступный участник при живом большинстве — не отказ: группа пишет дальше. Раньше
+     * правило было «ни одного UNREACHABLE», и 25.12.2026 обрыв связи между двумя узлами на 72 с
+     * снял готовность со всех трёх: состав группы у всех читается с одного главного.
      */
     CLUSTER: 'cluster',
 } as const;
@@ -37,7 +41,6 @@ export type ReadinessReason =
     | 'error'
     | 'not_primary'
     | 'no_majority'
-    | 'unreachable_members'
     | 'unexpected_reply';
 
 export interface CheckResult {
@@ -58,8 +61,10 @@ export interface ReadinessResult {
 /** Состав группы глазами узла, к которому привёл Router. */
 export interface GroupView {
     role: string | null;
+    /** Участники в состоянии ONLINE (главный считает и себя). */
     online: number;
-    unreachable: number;
+    /** Все участники группы в любом состоянии, включая UNREACHABLE и RECOVERING. */
+    total: number;
 }
 
 /** Разбор режима. Пусто — single; незнакомое значение — ошибка на старте, а не тихий single. */
@@ -76,7 +81,7 @@ export function resolveReadinessMode(raw: string | undefined): ReadinessMode {
 /** Решение по составу группы (режим cluster). Чистая функция — проверяется тестами без базы. */
 export function evaluateGroupView(view: GroupView): ReadinessReason | null {
     if (view.role !== 'PRIMARY') return 'not_primary';
-    if (view.unreachable > 0) return 'unreachable_members';
-    if (view.online < 2) return 'no_majority';
+    // Большинство — больше половины всех участников; узел в одиночку готовым не считается
+    if (view.online < 2 || view.online * 2 <= view.total) return 'no_majority';
     return null;
 }
