@@ -112,6 +112,26 @@ describe('pauseQueues', () => {
         expect(calls.pause).toHaveBeenCalledWith(true, true);
         expect(reports.pause).toHaveBeenCalledWith(true, true);
     });
+
+    it('не ждёт одну очередь, чтобы поставить на паузу следующую', async () => {
+        const stuck = makeQueue('event-sales-flow');
+        const next = makeQueue('call-analysis');
+        let release: () => void = () => undefined;
+        stuck.pause.mockReturnValue(
+            new Promise<void>(resolve => {
+                release = resolve;
+            }),
+        );
+
+        const paused = pauseQueues([stuck, next]);
+
+        expect(next.pause).toHaveBeenCalledWith(true, true);
+        release();
+        await expect(paused).resolves.toEqual([
+            'event-sales-flow',
+            'call-analysis',
+        ]);
+    });
 });
 
 describe('formatStandbyReport', () => {
