@@ -9,6 +9,7 @@ import {
     annotateCallContext,
     CallSource,
     runAsInteractive,
+    runAsManagerAction,
 } from '@lib/core/call-context';
 import {
     EVENT_FLOW_SETTLE,
@@ -158,16 +159,18 @@ export class EventFlowProcessor {
             // считалась бы фоном — тогда отчёты стояли бы в ограничителе
             // Битрикса за кронами (см. @lib/core/call-context).
             const useCase = isTmcReport(dto) ? this.tmcUseCase : this.useCase;
-            // Подпись тревог и журнала сбоев Битрикса: отчёт, карточка,
-            // сотрудник — внутри интерактивного контекста отчёта. Таймаут
-            // обращения — свой, длиннее интерактивного (см. константу).
-            const result = await runAsInteractive(
-                `queue:${QueueNames.EVENT_SALES_FLOW}`,
-                () => {
-                    annotateCallContext(() => eventReportCallContext(dto));
-                    return useCase.execute(dto, socketId);
-                },
-                { requestTimeoutMs: EVENT_FLOW_BITRIX_TIMEOUT_MS },
+            // Действие менеджера: метод Битрикса занят — ждём, а не падаем.
+            // Подпись тревог и журнала сбоев (отчёт, карточка, сотрудник) —
+            // внутри контекста отчёта; таймаут обращения — свой (константа).
+            const result = await runAsManagerAction(() =>
+                runAsInteractive(
+                    `queue:${QueueNames.EVENT_SALES_FLOW}`,
+                    () => {
+                        annotateCallContext(() => eventReportCallContext(dto));
+                        return useCase.execute(dto, socketId);
+                    },
+                    { requestTimeoutMs: EVENT_FLOW_BITRIX_TIMEOUT_MS },
+                ),
             );
             const finishedAt = new Date().toISOString();
             await this.journal.markDone(domain, operationId, finishedAt);

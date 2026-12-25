@@ -9,6 +9,7 @@ import {
     PortalAppSettingsService,
 } from '@lib/portal-lib/store/app-settings';
 import { toTimelineCommentDirect } from '@lib/bitrix/consts/timeline.consts';
+import { getCallContext } from '@lib/core/call-context';
 import { BitrixEntityType } from '@/modules/bitrix/domain/enums/bitrix-constants.enum';
 import { EnumSalesHookCode } from '../../core/constants/sales-hook-code.enum';
 import { EnumSalesHookSource } from '../../core/contracts/sales-hook-job.type';
@@ -214,6 +215,9 @@ export class LeadToWorkRepeatService {
                         data: item,
                     },
                 ],
+                // Продолжение той же работы: начал её менеджер — передача
+                // тоже его действие, а не фон.
+                { managerAction: getCallContext().managerAction },
             );
             return operation
                 ? null

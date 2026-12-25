@@ -1,6 +1,7 @@
 import { SalesHookDispatchService } from '../services/sales-hook-dispatch.service';
 import { EnumSalesHookCode } from '../constants/sales-hook-code.enum';
 import { EnumSalesHookSource } from '../contracts/sales-hook-job.type';
+import { EnumSalesHookOperationStatus } from '../dto/sales-hook-operation.dto';
 import { QueueNames } from '@/modules/queue/constants/queue-names.enum';
 import { JobNames } from '@/modules/queue/constants/job-names.enum';
 
@@ -20,7 +21,7 @@ describe('SalesHookDispatchService', () => {
             }),
         };
         const idempotency = {
-            getSeenOperationId: jest.fn().mockResolvedValue(null),
+            getSeen: jest.fn().mockResolvedValue(null),
             markSeen: jest.fn().mockResolvedValue(undefined),
             getAliasOperationId: jest.fn().mockResolvedValue(null),
             setAliasOperationId: jest.fn().mockResolvedValue(undefined),
@@ -55,6 +56,7 @@ describe('SalesHookDispatchService', () => {
             expect.objectContaining({
                 operationId: operation?.operationId,
                 items: [{ leadId: 42 }],
+                entityKeys: ['lead:42'],
             }),
             operation?.operationId,
             { removeOnComplete: true, removeOnFail: false },
@@ -112,7 +114,10 @@ describe('SalesHookDispatchService', () => {
 
     it('полностью повторная пачка возвращает операцию из seen-маркера, dispatch не зовётся', async () => {
         const { service, dispatch, idempotency, statusStore } = makeService();
-        idempotency.getSeenOperationId.mockResolvedValue('op-prev');
+        idempotency.getSeen.mockResolvedValue({
+            operationId: 'op-prev',
+            recent: true,
+        });
         statusStore.set('op-prev', { operationId: 'op-prev' });
 
         const operation = await service.accept(
@@ -124,6 +129,82 @@ describe('SalesHookDispatchService', () => {
 
         expect(operation).toEqual({ operationId: 'op-prev' });
         expect(dispatch).not.toHaveBeenCalled();
+    });
+
+    /*
+     * Метод Битрикса занят — операция ждёт до 10 минут, а окно повтора — 5.
+     * Менеджер, нажавший кнопку ещё раз, получает ту же операцию, а не вторую.
+     */
+    describe('повторный клик после окна повтора', () => {
+        const accept = async (status: EnumSalesHookOperationStatus) => {
+            const { service, dispatch, idempotency, statusStore } =
+                makeService();
+            idempotency.getSeen.mockResolvedValue({
+                operationId: 'op-prev',
+                recent: false,
+            });
+            statusStore.set('op-prev', { operationId: 'op-prev', status });
+            const operation = await service.accept(
+                EnumSalesHookCode.TRANSFER_WORK,
+                'example.bitrix24.ru',
+                EnumSalesHookSource.FRAME,
+                [item()],
+            );
+            return { operation, dispatch };
+        };
+
+        it.each([
+            EnumSalesHookOperationStatus.QUEUED,
+            EnumSalesHookOperationStatus.RUNNING,
+        ])('прежняя операция %s — отдаётся она, новой нет', async status => {
+            const { operation, dispatch } = await accept(status);
+            expect(operation?.operationId).toBe('op-prev');
+            expect(dispatch).not.toHaveBeenCalled();
+        });
+
+        it.each([
+            EnumSalesHookOperationStatus.DONE,
+            EnumSalesHookOperationStatus.FAILED,
+        ])('прежняя операция %s — ставится новая', async status => {
+            const { operation, dispatch } = await accept(status);
+            expect(operation?.operationId).not.toBe('op-prev');
+            expect(dispatch).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    describe('признак действия менеджера', () => {
+        const markOf = async (
+            source: EnumSalesHookSource,
+            options?: { managerAction?: boolean },
+        ) => {
+            const { service, dispatch } = makeService();
+            await service.accept(
+                EnumSalesHookCode.LEAD_TO_WORK,
+                'example.bitrix24.ru',
+                source,
+                [item()],
+                options,
+            );
+            const calls = dispatch.mock.calls as unknown as [
+                unknown,
+                unknown,
+                { managerAction?: boolean },
+            ][];
+            return calls[0][2].managerAction;
+        };
+
+        it('кнопка фрейма — да, крон и подстраховка — нет', async () => {
+            expect(await markOf(EnumSalesHookSource.FRAME)).toBe(true);
+            expect(await markOf(EnumSalesHookSource.ROBOT)).toBe(false);
+        });
+
+        it('робот бизнес-процесса называет себя сам', async () => {
+            expect(
+                await markOf(EnumSalesHookSource.ROBOT, {
+                    managerAction: true,
+                }),
+            ).toBe(true);
+        });
     });
 
     it('свежие элементы помечаются seen после постановки', async () => {

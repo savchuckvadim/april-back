@@ -6,8 +6,12 @@ import {
     CALL_CLASS,
     CallClass,
     getCallContext,
+    runAsBackground,
+    runAsCallSource,
     runAsInteractive,
 } from '@/core/call-context';
+import { BitrixOperatingResetBook } from '@lib/bitrix/core/operation-limit/bitrix-operating-reset.book';
+import { BitrixOperationLimitPolicy } from '@lib/bitrix/core/operation-limit/bitrix-operation-limit.policy';
 import { BxDepartmentResponseDto } from '../dto/bx-department.dto';
 import {
     DepartmentSnapshotBuild,
@@ -169,6 +173,80 @@ describe('DepartmentSnapshotCache', () => {
 
         expect(stand.redis.get).not.toHaveBeenCalled();
         expect(result.department.department).toBe(5);
+    });
+
+    describe('сборку ждут ручки — ядро Битрикса не ждёт ей сброса лимита времени метода', () => {
+        /**
+         * Решение настоящей политики лимита времени по контексту сборки:
+         * user.get закрыт, сброс известен и через 7 минут. Фону без
+         * признака HTTP положена пауза 7 мин + 1 с — ручка, подхватившая
+         * такую сборку, висела бы столько же.
+         */
+        const makePolicyStand = () => {
+            const stand = makeStand();
+            const clock = Date.now();
+            const book = new BitrixOperatingResetBook();
+            book.remember(DOMAIN, 'user.get', clock + 7 * 60_000);
+            const policy = new BitrixOperationLimitPolicy(
+                { domain: DOMAIN, logger: { warn: jest.fn() } },
+                book,
+                () => clock,
+            );
+            const limit = {
+                response: {
+                    status: 429,
+                    data: { error: 'OPERATION_TIME_LIMIT' },
+                },
+            };
+            const pauseHere = (): number | null | undefined =>
+                policy.onFailure('user.get', limit, {
+                    context: getCallContext(),
+                    retriesLeft: 2,
+                    waitedForReset: false,
+                    refuseBlockedBatch: false,
+                })?.pauseMs;
+            const pauses: (number | null | undefined)[] = [];
+            stand.build.mockImplementation(() => {
+                pauses.push(pauseHere());
+                return Promise.resolve({
+                    snapshot: snapshotOf(5),
+                    ttlSec: 172800,
+                });
+            });
+            return { ...stand, pauses, pauseHere };
+        };
+
+        it('проверка стенда: тот же фон вне сборки паузу получил бы', () => {
+            const stand = makePolicyStand();
+
+            expect(runAsBackground('cron:x', () => stand.pauseHere())).toBe(
+                7 * 60_000 + 1_000,
+            );
+        });
+
+        it('утро: фоновая пересборка (её подхватит запрос со сбросом кэша) — без паузы', async () => {
+            const stand = makePolicyStand();
+            stand.put(KEY_YESTERDAY, 2);
+
+            await runAsInteractive('POST bx/department/structure', () =>
+                stand.cache.get(REF, stand.build),
+            );
+            await flush();
+
+            expect(stand.pauses).toEqual([null]);
+        });
+
+        it('сборку начал крон (снимка нет) — без паузы: её ждут все открытия приложения', async () => {
+            const stand = makePolicyStand();
+
+            await runAsCallSource(
+                'cron:call-report-scan',
+                'Крон: разбор звонков',
+                () => stand.cache.get(REF, stand.build),
+            );
+
+            expect(stand.pauses).toEqual([null]);
+        });
     });
 
     it('запись не той формы — как будто её нет', async () => {

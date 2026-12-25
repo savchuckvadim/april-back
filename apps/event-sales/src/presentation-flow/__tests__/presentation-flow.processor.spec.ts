@@ -1,4 +1,5 @@
 import { Job } from 'bull';
+import { CallContext, getCallContext } from '@lib/core/call-context';
 import { WsService } from '@/core/ws';
 import { SideFlowGuardService } from '../../shared/side-flow';
 import { PresentationFlowProcessor } from '../presentation-flow.processor';
@@ -32,6 +33,8 @@ const makeHarness = (over?: {
     crash?: 'before' | 'after';
 }) => {
     const handled: PresentationFlowJobData[] = [];
+    /** Контекст вызовов Битрикса на каждом прогоне. */
+    const contexts: CallContext[] = [];
     /** «Элементы», записанные в Битрикс: второй такой и есть дубль. */
     const written: number[] = [];
     const sent: Array<{ socketId: string; payload: unknown }> = [];
@@ -46,6 +49,7 @@ const makeHarness = (over?: {
     const service = {
         handle: (job: PresentationFlowJobData) => {
             handled.push(job);
+            contexts.push({ ...getCallContext() });
             marksAtCall.push(stored.get('pres-flow:op-1:report'));
             if (over?.crash === 'before') {
                 return Promise.reject(new Error('битрикс лёг'));
@@ -115,6 +119,7 @@ const makeHarness = (over?: {
     return {
         processor,
         handled,
+        contexts,
         written,
         sent,
         stored,
@@ -144,6 +149,15 @@ const doneMark = (over?: Record<string, unknown>) => ({
 });
 
 describe('PresentationFlowProcessor', () => {
+    it('часть отчёта менеджера: работа идёт с признаком действия менеджера', async () => {
+        const { processor, contexts } = makeHarness();
+        await processor.handle(job());
+
+        expect(contexts).toEqual([
+            expect.objectContaining({ managerAction: true }),
+        ]);
+    });
+
     it('первый прогон: работа выполняется, исход уходит клиенту и в отметку', async () => {
         const { processor, handled, sent, stored } = makeHarness();
         await processor.handle(job());

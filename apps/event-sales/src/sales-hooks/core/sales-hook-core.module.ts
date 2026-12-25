@@ -11,6 +11,7 @@ import { SalesHookRunnerService } from './services/sales-hook-runner.service';
 import { SalesHookDispatchService } from './services/sales-hook-dispatch.service';
 import { SalesHookSilenceGateway } from './services/sales-hook-silence.gateway';
 import { SalesHookOpsProcessor } from './queue/sales-hook-ops.processor';
+import { SalesHookJobHandler } from './queue/sales-hook-job.handler';
 import { SalesHookSilenceSubscriber } from './queue/sales-hook-silence.subscriber';
 import { SalesHookOperationsController } from './controllers/sales-hook-operations.controller';
 import { SalesHookWebhookGuard } from './guards/sales-hook-webhook.guard';
@@ -41,6 +42,7 @@ import { SalesHookWebhookGuard } from './guards/sales-hook-webhook.guard';
         SalesHookRunnerService,
         SalesHookDispatchService,
         SalesHookSilenceGateway,
+        SalesHookJobHandler,
         SalesHookOpsProcessor,
         SalesHookSilenceSubscriber,
         SalesHookWebhookGuard,

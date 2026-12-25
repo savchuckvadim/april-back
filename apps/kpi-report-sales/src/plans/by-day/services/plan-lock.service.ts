@@ -1,18 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { randomUUID } from 'crypto';
+import {
+    acquireRedisLock,
+    type HeldRedisLock,
+    REDIS_LOCK_RENEW_SCRIPT,
+} from '@lib/core/redis/redis-lock';
 import { RedisService } from '@/core/redis/redis.service';
 import { PLAN_DAYS_LOG_TAG } from '../constants/plan-days.const';
-
-/** Снятие только своим токеном (атомарно). */
-const RELEASE_LUA =
-    "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end";
-
-/** Продление только своим токеном (атомарно). */
-const EXTEND_LUA =
-    "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('pexpire', KEYS[1], ARGV[2]) else return 0 end";
-
-const messageOf = (error: unknown): string =>
-    error instanceof Error ? error.message : String(error);
 
 /** Замок потерян (продлить не удалось) — работу под ним продолжать нельзя. */
 export class PlanLockLostError extends Error {
@@ -22,17 +15,18 @@ export class PlanLockLostError extends Error {
     }
 }
 
-/** Взятый замок: ключ и токен владельца. */
-export interface PlanLock {
-    key: string;
-    token: string;
-}
+/** Взятый замок: ключ и токен владельца, снятие. */
+export type PlanLock = HeldRedisLock;
 
 /**
  * Замки планов по дням в Redis (первый перенос полей, зеркало портала и
  * применение журнала под ним):
  * `SET NX PX` с токеном, продление и снятие — только своим токеном. Без
  * bitrix-состояния.
+ *
+ * Пока работа жива, замок продлевается сам (redis-lock.ts): срок — 5 минут, а
+ * пауза ядра Битрикса при лимите времени метода — до 10. `extendOrFail`
+ * между шагами остаётся: он прерывает работу, если замок всё же потерян.
  */
 @Injectable()
 export class PlanLockService {
@@ -42,18 +36,24 @@ export class PlanLockService {
 
     /** Взять замок; занят — null. */
     async acquire(key: string, ttlMs: number): Promise<PlanLock | null> {
-        const token = randomUUID();
-        const result = await this.redisService
-            .getClient()
-            .set(key, token, 'PX', ttlMs, 'NX');
-        return result === 'OK' ? { key, token } : null;
+        return acquireRedisLock(this.redisService.getClient(), {
+            key,
+            ttlMs,
+            logger: this.logger,
+        });
     }
 
     /** Продлить свой замок; уже не наш — false и warn. */
     async extend(lock: PlanLock, ttlMs: number): Promise<boolean> {
         const result = await this.redisService
             .getClient()
-            .eval(EXTEND_LUA, 1, lock.key, lock.token, String(ttlMs));
+            .eval(
+                REDIS_LOCK_RENEW_SCRIPT,
+                1,
+                lock.key,
+                lock.token,
+                String(ttlMs),
+            );
         if (result === 1) return true;
         this.logger.warn(
             `${PLAN_DAYS_LOG_TAG} замок ${lock.key} уже не наш — продление не удалось`,
@@ -70,13 +70,6 @@ export class PlanLockService {
 
     /** Снять свой замок; сбой — только warn (замок истечёт сам). */
     async release(lock: PlanLock): Promise<void> {
-        await this.redisService
-            .getClient()
-            .eval(RELEASE_LUA, 1, lock.key, lock.token)
-            .catch((error: unknown) =>
-                this.logger.warn(
-                    `${PLAN_DAYS_LOG_TAG} замок ${lock.key} не снят — ${messageOf(error)}`,
-                ),
-            );
+        await lock.release();
     }
 }

@@ -1,5 +1,6 @@
 import { Logger } from '@nestjs/common';
 import { JobNames, QueueNames, SalesDocumentEventJobData } from '@lib/queue';
+import { EVENT_DOCUMENT_MAX_SLOT_RETRIES } from '../constants/event-document-flow.const';
 import { EventDocumentFlowJobData } from '../dto/event-document-flow-job.dto';
 import { EventDocumentWriteError } from '../lib/event-document-write.error';
 import { EventDocumentFlowProcessor } from '../queue/event-document-flow.processor';
@@ -158,22 +159,24 @@ describe('EventDocumentFlowProcessor — слот клиента и отметк
             );
         });
 
-        it('последняя допустимая перекладка (150-я) ещё ставится', async () => {
+        it('последняя допустимая перекладка ещё ставится', async () => {
             const harness = makeHarness({ acquired: false });
-            const { job, add } = makeJob(149);
+            const { job, add } = makeJob(EVENT_DOCUMENT_MAX_SLOT_RETRIES - 1);
 
             await harness.processor.handle(job);
 
             expect(add).toHaveBeenCalledWith(
                 JobNames.EVENT_SALES_DOCUMENT_FLOW,
-                expect.objectContaining({ slotRetries: 150 }),
+                expect.objectContaining({
+                    slotRetries: EVENT_DOCUMENT_MAX_SLOT_RETRIES,
+                }),
                 expect.anything(),
             );
         });
 
         it('перекладок больше потолка: новый джоб не ставится, событие не выполняется, сбой уходит в Telegram', async () => {
             const harness = makeHarness({ acquired: false });
-            const { job, add } = makeJob(150);
+            const { job, add } = makeJob(EVENT_DOCUMENT_MAX_SLOT_RETRIES);
 
             await expect(
                 harness.processor.handle(job),

@@ -10,6 +10,7 @@ import {
     SalesHookJobData,
 } from '../contracts/sales-hook-job.type';
 import { SALES_HOOK_WS_EVENTS } from '../constants/sales-hook.const';
+import { EnumSalesHookOperationStatus } from '../dto/sales-hook-operation.dto';
 
 // Runner создаёт SalesBatchGroupBuffer (реэкспорт ColdHookBatchGroupBuffer);
 // подменяем модуль, чтобы не тянуть реальный bitrix.
@@ -38,6 +39,7 @@ describe('SalesHookRunnerService', () => {
     const makeRunner = (
         overrides: {
             statusFound?: boolean;
+            currentStatus?: EnumSalesHookOperationStatus;
             executeError?: Error;
             /** Слепок портала без полей лида — протух (см. самолечение). */
             staleSnapshot?: boolean;
@@ -47,6 +49,7 @@ describe('SalesHookRunnerService', () => {
             operationId: 'op-1',
             domain: job.domain,
             hook: job.hook,
+            status: overrides.currentStatus,
         };
         const status = {
             get: jest
@@ -100,6 +103,31 @@ describe('SalesHookRunnerService', () => {
         await runner.run(job);
         expect(pbx.init).not.toHaveBeenCalled();
         expect(registry.get).not.toHaveBeenCalled();
+    });
+
+    it('выполненная операция повторно в Битрикс не идёт (повторная доставка джоба)', async () => {
+        const { runner, pbx, status } = makeRunner({
+            currentStatus: EnumSalesHookOperationStatus.DONE,
+        });
+        await runner.run(job);
+        expect(pbx.init).not.toHaveBeenCalled();
+        expect(status.setRunning).not.toHaveBeenCalled();
+    });
+
+    it('операция, не дождавшаяся очереди: ошибка и событие фрейму, Битрикса нет', async () => {
+        const { runner, pbx, status, ws } = makeRunner();
+        await runner.reject(job, 'занято');
+
+        expect(pbx.init).not.toHaveBeenCalled();
+        expect(status.setFailed).toHaveBeenCalledWith(
+            expect.objectContaining({ operationId: 'op-1' }),
+            'занято',
+            expect.any(String),
+        );
+        expect(ws.sendToClient).toHaveBeenCalledWith(
+            'socket-1',
+            expect.objectContaining({ event: SALES_HOOK_WS_EVENTS.ERROR }),
+        );
     });
 
     /*

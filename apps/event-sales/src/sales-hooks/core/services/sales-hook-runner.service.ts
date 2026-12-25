@@ -10,6 +10,10 @@ import { SalesHookJobData } from '../contracts/sales-hook-job.type';
 import { SalesHookExecutionContext } from '../contracts/sales-hook-use-case.contract';
 import { SALES_HOOK_WS_EVENTS } from '../constants/sales-hook.const';
 import { EnumSalesHookCode } from '../constants/sales-hook-code.enum';
+import {
+    EnumSalesHookOperationStatus,
+    SalesHookOperationDto,
+} from '../dto/sales-hook-operation.dto';
 import { SALES_HOOK_OPERATION } from '../constants/sales-hook-operation.const';
 
 /**
@@ -43,6 +47,14 @@ export class SalesHookRunnerService {
         if (!operation) {
             this.logger.warn(
                 `sales-hook ${hook}/${operationId}: статус операции не найден — job пропущен`,
+            );
+            return;
+        }
+        // Bull доставляет как минимум один раз: повтор выполненной операции
+        // записал бы её в Битрикс второй раз.
+        if (operation.status === EnumSalesHookOperationStatus.DONE) {
+            this.logger.warn(
+                `sales-hook ${hook}/${operationId}: уже выполнена — повторная доставка пропущена`,
             );
             return;
         }
@@ -99,16 +111,29 @@ export class SalesHookRunnerService {
             );
             this.notify(job.socketId, SALES_HOOK_WS_EVENTS.DONE, done);
         } catch (error) {
-            const { message } = getErrorDetails(error);
-            const failed = await this.status.setFailed(
-                running,
-                message,
-                new Date().toISOString(),
-            );
-            this.notify(job.socketId, SALES_HOOK_WS_EVENTS.ERROR, failed);
+            await this.fail(job, running, getErrorDetails(error).message);
             // rethrow: Bull пометит job failed и применит retry-политику
             throw error;
         }
+    }
+
+    /** Операция так и не начнётся: пометить ошибкой и сообщить фрейму. */
+    async reject(job: SalesHookJobData, message: string): Promise<void> {
+        const operation = await this.status.get(job.domain, job.operationId);
+        if (operation) await this.fail(job, operation, message);
+    }
+
+    private async fail(
+        job: SalesHookJobData,
+        operation: SalesHookOperationDto,
+        message: string,
+    ): Promise<void> {
+        const failed = await this.status.setFailed(
+            operation,
+            message,
+            new Date().toISOString(),
+        );
+        this.notify(job.socketId, SALES_HOOK_WS_EVENTS.ERROR, failed);
     }
 
     /**
