@@ -3,7 +3,9 @@
 # если мониторинг живёт на узле, он умирает вместе с узлом и молчит именно тогда, когда нужен.
 #
 #   Prometheus — опрашивает узлы по WireGuard (prometheus.yml) и принимает метрики нагрузочных тестов k6;
-#   blackbox   — проверяет готовность приложений каждого узла глазами клиента (targets/ready.yml);
+#   blackbox   — проверяет готовность приложений каждого узла глазами клиента (targets/ready.yml)
+#                и связь с узлами, сторожами и внешними адресами (targets/links.yml);
+#   node-exporter — процессор, память и диск самого сервера мониторинга;
 #   Grafana    — графики и тревоги; тревоги уходят вебхуком в админку, она шлёт их в Telegram.
 #
 # Запуск (настройки и цели проверок лежат ВНЕ каталога infra — его целиком заменяет provision.sh):
@@ -43,6 +45,17 @@ services:
     restart: unless-stopped
     logging: *logging
     mem_limit: 128m
+    command: [--config.file=/etc/blackbox/blackbox.yml]
+    volumes: ['./blackbox.yml:/etc/blackbox/blackbox.yml:ro']
+
+  node-exporter:
+    image: mirror.gcr.io/prom/node-exporter:v1.8.2
+    restart: unless-stopped
+    logging: *logging
+    command: [--path.rootfs=/host]
+    pid: host
+    volumes: ['/:/host:ro,rslave']
+    mem_limit: 64m
 
   grafana:
     image: mirror.gcr.io/grafana/grafana:12.1.1
@@ -65,9 +78,6 @@ services:
       - ./grafana/provisioning/alerting/contact.yml:/etc/grafana/provisioning/alerting/contact.yml:ro
       - ./alerting/ha-rules.yml:/etc/grafana/provisioning/alerting/ha-rules.yml:ro
       - ./dashboards:/etc/grafana/dashboards-ha:ro
-      # Дашборды «Сервер» и «Контейнеры» нынешнего прода — как есть: выбора узла в них пока нет
-      - ../../grafana/provisioning/dashboards/json/server.json:/etc/grafana/dashboards-node/server.json:ro
-      - ../../grafana/provisioning/dashboards/json/containers.json:/etc/grafana/dashboards-node/containers.json:ro
       - grafana-data:/var/lib/grafana
     ports: ['127.0.0.1:3000:3000']
     mem_limit: 512m
