@@ -2,11 +2,14 @@ import { Logger } from '@nestjs/common';
 import {
     CALL_CLASS,
     CallContext,
+    canWaitLong,
     getCallContext,
 } from '@lib/core/call-context';
 import {
     EVENT_FLOW_BITRIX_TIMEOUT_MS,
     EVENT_FLOW_WS_EVENTS,
+    MAX_SLOT_RETRIES,
+    SLOT_RETRY_DELAY_MS,
 } from '../constants/event-flow.const';
 import {
     EVENT_REPORT_BITRIX_MESSAGE,
@@ -34,7 +37,7 @@ import {
  * отчёт посреди работы, Bull отдаёт тот же джоб заново, а лок клиента от
  * оборванной доставки ещё лежит в Redis. Воркер обязан назвать слоту id
  * операции — только по нему лок опознаётся как свой и забирается сразу.
- * Без этого отчёт перекладывался 7,5 минуты и падал с «очередь перегружена».
+ * Без этого отчёт перекладывался до потолка и падал с «очередь перегружена».
  */
 describe('EventFlowProcessor — слот очереди', () => {
     it('называет слоту id операции и клиента', async () => {
@@ -74,6 +77,30 @@ describe('EventFlowProcessor — слот очереди', () => {
             }),
         );
         expect(EVENT_FLOW_BITRIX_TIMEOUT_MS).toBe(90_000);
+    });
+
+    /*
+     * Решение владельца 24.12.2026: метод Битрикса занят — отчёт ждёт сброса
+     * до 10 минут и выполняется, а не падает. Второй отчёт клиента обязан
+     * пережить эту паузу в перекладках.
+     */
+    it('отчёт — действие менеджера: ждёт занятый метод, а перекладки длиннее этой паузы', async () => {
+        const harness = makeHarness({
+            status: EnumEventFlowStatus.QUEUED,
+            acquired: true,
+        });
+        let waitsLong = false;
+        harness.execute.mockImplementation(() => {
+            waitsLong = canWaitLong();
+            return Promise.resolve({ ok: true });
+        });
+
+        await harness.processor.handle(makeJob().job);
+
+        expect(waitsLong).toBe(true);
+        expect(MAX_SLOT_RETRIES * SLOT_RETRY_DELAY_MS).toBeGreaterThan(
+            12 * 60_000,
+        );
     });
 
     it('оборванный выкладкой отчёт (статус «выполняется») выполняется заново и отдаёт слот', async () => {
@@ -117,7 +144,7 @@ describe('EventFlowProcessor — слот очереди', () => {
             status: EnumEventFlowStatus.QUEUED,
             acquired: false,
         });
-        const { job, add } = makeJob(150);
+        const { job, add } = makeJob(MAX_SLOT_RETRIES);
 
         await harness.processor.handle(job);
 

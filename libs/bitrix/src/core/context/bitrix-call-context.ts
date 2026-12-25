@@ -11,10 +11,13 @@
  */
 export {
     CALL_CLASS as BITRIX_CALL_CLASS,
+    canWaitLong,
     getCallContext as getBitrixCallContext,
+    goesAheadOfBackground,
     isAwaitedByPerson,
     runAsBackground,
     runAsInteractive,
+    runAsManagerAction,
     runWithCallContext as runWithBitrixCallContext,
 } from '@/core/call-context/call-context';
 export type {

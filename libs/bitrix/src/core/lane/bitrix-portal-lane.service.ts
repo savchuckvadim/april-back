@@ -2,7 +2,7 @@ import { randomUUID } from 'crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import {
     BitrixCallContext,
-    isAwaitedByPerson,
+    goesAheadOfBackground,
 } from '../context/bitrix-call-context';
 import {
     BITRIX_LANE_PASS_REASON,
@@ -44,6 +44,8 @@ const NO_LANE_PASS: BitrixLanePass = { release: () => Promise.resolve() };
  *    `awaitedByPerson` — отчёт, звонки, дайджест по кнопке) — идёт сразу,
  *    мест не берёт и других людей не ждёт, но отмечается «в полёте у
  *    портала»: пока он летит, фон новые тяжёлые запросы не начинает;
+ *  - действие менеджера (`managerAction`: отчёт «Звонков», кнопки и хуки
+ *    бизнес-процессов) — так же, хотя у экрана его не ждут;
  *  - фон, которого никто не ждёт, ждёт своей очереди (FIFO), отсутствия
  *    человека в полёте и свободного места; место — аренда с токеном. Ждёт
  *    не дольше {@link BITRIX_LANE_MAX_WAIT_MS}, потом идёт без места с
@@ -61,7 +63,7 @@ export class BitrixPortalLaneService {
     constructor(private readonly store: BitrixLaneStore) {}
 
     enter(input: BitrixLaneEnterInput): Promise<BitrixLanePass> {
-        return isAwaitedByPerson(input.context)
+        return goesAheadOfBackground(input.context)
             ? this.markPerson(input)
             : this.waitForSlot(input);
     }
@@ -127,7 +129,7 @@ export class BitrixPortalLaneService {
             await this.sleep(Math.min(this.pollMs(), remainingMs));
             // Контекст — один объект на всю работу: его могли пометить
             // «ждёт человек», пока мы стояли в очереди.
-            if (isAwaitedByPerson(context)) {
+            if (goesAheadOfBackground(context)) {
                 return this.becomePerson(input, token, startedAt);
             }
         }

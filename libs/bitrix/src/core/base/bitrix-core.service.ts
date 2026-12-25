@@ -14,6 +14,7 @@ import {
     BITRIX_CALL_CLASS,
     BitrixCallContext,
     getBitrixCallContext,
+    goesAheadOfBackground,
 } from '../context/bitrix-call-context';
 import {
     BITRIX_REQUEST_RESULT,
@@ -274,9 +275,9 @@ export class BitrixCore {
                 // Слот семафора уже свободен: пауза тяжёлого фона не держит
                 // остальные запросы этого экземпляра.
                 if (context.callClass === BITRIX_CALL_CLASS.background) {
-                    // operating нужен только работе, которую ждёт человек:
-                    // остальной фон паузу берёт по processing.
-                    const awaitedByPerson = context.awaitedByPerson === true;
+                    // operating нужен только работе, которую ждёт человек или
+                    // начал менеджер: остальной фон паузу берёт по processing.
+                    const awaitedByPerson = goesAheadOfBackground(context);
                     const cooldown = backgroundPauseMs({
                         processingSec: readBitrixTime(
                             response.data,

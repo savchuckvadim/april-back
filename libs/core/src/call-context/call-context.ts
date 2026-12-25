@@ -92,6 +92,17 @@ export interface CallContext {
      * ждёт ей сброса лимита времени метода. Нет признака — не HTTP.
      */
     answersHttpRequest?: boolean;
+    /**
+     * Работа начата действием менеджера (отчёт «Звонков», кнопка, хук
+     * бизнес-процесса): у экрана её не ждут, но результат обязан дойти.
+     * Решение владельца 24.12.2026: такие действия в приоритете, а метод
+     * Битрикса занят — ждать до 10 минут и выполнить, а не отказывать.
+     * Ядро Битрикса: место фона портала — сразу, как человеку, паузы после
+     * тяжёлого ответа нет; при лимите времени метода — пауза до сброса и
+     * повтор, как у фона. Держит HTTP-соединение (`answersHttpRequest`) —
+     * долгой паузы нет. Ставится `runAsManagerAction`.
+     */
+    managerAction?: boolean;
 }
 
 /** Настройки интерактивной работы. */
@@ -133,6 +144,37 @@ export const isAwaitedByPerson = (
     context.callClass === CALL_CLASS.interactive ||
     context.awaitedByPerson === true;
 
+/**
+ * Работа не стоит в очереди за фоном: её ждёт человек или её начал
+ * менеджер. Одно правило для места фона портала и для паузы после тяжёлого
+ * ответа Битрикса.
+ */
+export const goesAheadOfBackground = (
+    context: CallContext = getCallContext(),
+): boolean => isAwaitedByPerson(context) || context.managerAction === true;
+
+/**
+ * Работе можно сделать долгую паузу (минуты): её никто не ждёт у экрана или
+ * это действие менеджера, которое обязано дойти. HTTP-соединение держать
+ * столько нельзя никому.
+ */
+export const canWaitLong = (context: CallContext = getCallContext()): boolean =>
+    context.answersHttpRequest !== true &&
+    (context.managerAction === true || !isAwaitedByPerson(context));
+
+/**
+ * Признаки, которые вложенная работа берёт у внешней: соединение
+ * по-прежнему ждёт ответа, действие менеджера по-прежнему обязано дойти.
+ */
+const inheritMarks = (
+    context: CallContext,
+    outer: CallContext | undefined,
+): CallContext => {
+    if (outer?.answersHttpRequest) context.answersHttpRequest = true;
+    if (outer?.managerAction) context.managerAction = true;
+    return context;
+};
+
 export const runWithCallContext = <T>(context: CallContext, work: () => T): T =>
     storage.run(context, work);
 
@@ -142,7 +184,10 @@ export const runAsInteractive = <T>(
     work: () => T,
     options: InteractiveWorkOptions = {},
 ): T => {
-    const context: CallContext = { callClass: CALL_CLASS.interactive, source };
+    const context = inheritMarks(
+        { callClass: CALL_CLASS.interactive, source },
+        storage.getStore(),
+    );
     if (options.requestTimeoutMs) {
         context.requestTimeoutMs = options.requestTimeoutMs;
     }
@@ -152,6 +197,8 @@ export const runAsInteractive = <T>(
 /**
  * Фоновая работа, запущенная внутри HTTP-запроса: вебхук робота, ручной
  * запуск крона. Сам запрос помечен интерактивным — здесь класс понижается.
+ * Контекст новый: признаки внешней работы, в том числе `managerAction`,
+ * сюда не переходят — фон, начатый действием менеджера, остаётся фоном.
  */
 export const runAsBackground = <T>(source: string, work: () => T): T =>
     runWithCallContext({ callClass: CALL_CLASS.background, source }, work);
@@ -167,6 +214,18 @@ export const runAsBackground = <T>(source: string, work: () => T): T =>
  */
 export const runAsHttpAnswer = <T>(work: () => T): T =>
     runWithCallContext({ ...getCallContext(), answersHttpRequest: true }, work);
+
+/**
+ * Работа начата действием менеджера (см. `CallContext.managerAction`).
+ * Идёт в КОПИИ текущего контекста с признаком: класс и описание работы —
+ * прежние, внешний контекст не меняется.
+ *
+ * Ставить там, где действие исполняется вне HTTP (очередь) или в ручке с
+ * `@BackgroundCalls`: обычная ручка признака `answersHttpRequest` не
+ * несёт, и ядро Битрикса держало бы её соединение до 10 минут.
+ */
+export const runAsManagerAction = <T>(work: () => T): T =>
+    runWithCallContext({ ...getCallContext(), managerAction: true }, work);
 
 /**
  * Дописать в ТЕКУЩИЙ контекст, что за работа идёт: операцию, портал,
@@ -204,6 +263,7 @@ export const annotateCallContext = (
  * Вложенный вызов (ручной запуск крона из HTTP, помеченный метод зовёт
  * другой помеченный) описание работы не теряет: операция, портал, карточка
  * и сотрудник берутся у внешнего контекста, меняется только source.
+ * Так же переходят `answersHttpRequest` и `managerAction` (inheritMarks).
  */
 export const runAsCallSource = <T>(
     source: string,
@@ -220,9 +280,7 @@ export const runAsCallSource = <T>(
     if (outer?.domain) context.domain = outer.domain;
     if (outer?.entity) context.entity = outer.entity;
     if (outer?.actor) context.actor = outer.actor;
-    // Ручной запуск крона из HTTP: соединение по-прежнему ждёт ответа.
-    if (outer?.answersHttpRequest) context.answersHttpRequest = true;
-    return runWithCallContext(context, work);
+    return runWithCallContext(inheritMarks(context, outer), work);
 };
 
 /**

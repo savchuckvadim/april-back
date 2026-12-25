@@ -5,6 +5,7 @@ import {
     BitrixCallContext,
     runAsBackground,
     runAsInteractive,
+    runAsManagerAction,
     runWithBitrixCallContext,
 } from '../../context/bitrix-call-context';
 import { BitrixRateLimiterService } from '../../rate-limit/bitrix-rate-limiter.service';
@@ -235,6 +236,47 @@ describe('BitrixCore.request: лимит времени метода (OPERATION_
             await request;
             expect(post).toHaveBeenCalledTimes(3);
             expect(result).toBe('ok');
+        });
+
+        it('действие менеджера (отчёт «Звонков», интерактив): пауза до сброса и повтор вместо отказа', async () => {
+            const { core, post, alert } = makeCore(
+                [okWithReset(600 - 1), limitError(), { result: 'ok' }],
+                { overrides },
+            );
+            const asReport = <T>(work: () => Promise<T>): Promise<T> =>
+                runAsManagerAction(() =>
+                    runAsInteractive('queue:event-sales-flow', work),
+                );
+            await asReport(() => core.request('crm.item.list', {}));
+
+            const request = asReport(() =>
+                core.request<{ result: string }>('crm.item.list', {}),
+            );
+            await jest.advanceTimersByTimeAsync(9 * 60 * SEC);
+            expect(post).toHaveBeenCalledTimes(2);
+            expect(alertTexts(alert)[0]).toContain('повтор через');
+
+            await jest.advanceTimersByTimeAsync(60 * SEC);
+            expect((await request).data.result).toBe('ok');
+            expect(post).toHaveBeenCalledTimes(3);
+        });
+
+        it('действие менеджера, которое держит HTTP: отказ сразу, без паузы', async () => {
+            const { core, post } = makeCore([okWithReset(60), limitError()], {
+                overrides,
+            });
+            const inHook = <T>(work: () => Promise<T>): Promise<T> =>
+                runWithBitrixCallContext(httpHook(), () =>
+                    runAsManagerAction(work),
+                );
+            await inHook(() => core.request('crm.item.list', {}));
+
+            const failure = await inHook(() =>
+                core.request('crm.item.list', {}),
+            ).catch((error: unknown) => error);
+
+            expect(failure).toBeInstanceOf(BitrixMethodBusyError);
+            expect(post).toHaveBeenCalledTimes(2);
         });
 
         it('фон: отказ пришёл с 5xx — та же пауза до сброса, не лестница 5xx', async () => {

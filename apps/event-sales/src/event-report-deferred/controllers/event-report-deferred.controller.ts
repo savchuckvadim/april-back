@@ -1,6 +1,10 @@
 import { Body, Controller, HttpCode, Post } from '@nestjs/common';
 import { ApiBody, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { annotateCallContext, BackgroundCalls } from '@lib/core/call-context';
+import {
+    annotateCallContext,
+    BackgroundCalls,
+    runAsManagerAction,
+} from '@lib/core/call-context';
 import {
     EVENT_REPORT_OPERATION,
     eventReportCallContext,
@@ -24,8 +28,10 @@ import { EventReportDeferredService } from '../services/event-report-deferred.se
  */
 @ApiTags('Event Sales')
 @Controller('event-sales')
-// Досылку шлёт дренаж очереди отчётов в браузере, а не человек: её
-// запросы к Битриксу идут фоновой полосой и не теснят менеджеров.
+// Досылку шлёт дренаж очереди отчётов в браузере, а не человек: у экрана её
+// не ждут, запросы к Битриксу — фоновые. Но это хвост отчёта менеджера,
+// поэтому за кронами он не стоит (runAsManagerAction ниже). Долгой паузы на
+// лимите метода нет — ответа ждёт соединение; шаг вернётся в `pending`.
 @BackgroundCalls()
 export class EventReportDeferredController {
     constructor(private readonly service: EventReportDeferredService) {}
@@ -67,6 +73,6 @@ export class EventReportDeferredController {
             ),
             domain: dto.domain,
         }));
-        return this.service.execute(dto);
+        return runAsManagerAction(() => this.service.execute(dto));
     }
 }

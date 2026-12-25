@@ -129,6 +129,26 @@ describe('BitrixOperationLimitPolicy.onFailure — одиночный вызов
         );
     });
 
+    it.each<[string, BitrixCallContext, number | null]>([
+        ['фон', { ...BACKGROUND, managerAction: true }, 61 * SEC],
+        ['интерактив', { ...INTERACTIVE, managerAction: true }, 61 * SEC],
+        ['держит HTTP', { ...HTTP_HOOK, managerAction: true }, null],
+    ])(
+        'действие менеджера (%s): ждёт сброса, если не держит HTTP',
+        (_name, context, pauseMs) => {
+            const { policy, book } = makePolicy();
+            book.remember(DOMAIN, 'crm.item.list', NOW + 60 * SEC);
+
+            const decision = policy.onFailure(
+                'crm.item.list',
+                limitError(),
+                attemptOf(context, 1),
+            );
+
+            expect(decision?.pauseMs).toBe(pauseMs);
+        },
+    );
+
     it('фон, который ждёт человек (awaitedByPerson), — тоже без повтора', () => {
         const { policy, book } = makePolicy();
         book.remember(DOMAIN, 'crm.item.list', NOW + 60 * SEC);

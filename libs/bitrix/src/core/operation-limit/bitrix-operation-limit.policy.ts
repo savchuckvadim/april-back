@@ -1,9 +1,6 @@
 import type { AxiosError } from 'axios';
 import type { Logger } from '@nestjs/common';
-import {
-    BitrixCallContext,
-    isAwaitedByPerson,
-} from '../context/bitrix-call-context';
+import { BitrixCallContext, canWaitLong } from '../context/bitrix-call-context';
 import {
     isBitrixOperationTimeLimit,
     isBitrixOperationTimeLimitCommand,
@@ -68,6 +65,8 @@ export interface BitrixOperationLimitFailure {
  * - Человек ждёт (`isAwaitedByPerson`: интерактив или фон с
  *   `awaitedByPerson`) — без повтора, сразу понятный текст «Метод Битрикса
  *   занят до ЧЧ:ММ МСК».
+ * - Действие менеджера (`managerAction`) — ждёт сброса, как фон, даже
+ *   если по классу оно интерактив (отчёт «Звонков»): результат обязан дойти.
  * - Прочий фон — на всех порталах одна пауза до сброса окна, если он
  *   известен и не дальше 10 минут, затем повтор; иначе отказ «повторите
  *   позже». Фон, который держит HTTP-соединение (`answersHttpRequest`), не
@@ -222,19 +221,18 @@ export class BitrixOperationLimitPolicy {
 
     /**
      * Пауза до сброса — на всех порталах, независимо от места фона: только
-     * фону, которого никто не ждёт и который не держит HTTP-соединение, один
-     * раз на вызов, пока остались повторы, и не дальше 10 минут.
+     * работе, которой можно долго ждать (`canWaitLong`: фон, которого никто
+     * не ждёт, и действие менеджера; HTTP-соединение не держат), один раз на
+     * вызов, пока остались повторы, и не дальше 10 минут.
      */
     private pauseMs(
         resetAt: number | null,
         attempt: BitrixOperationLimitAttempt,
     ): number | null {
-        const { context } = attempt;
         const mayWait =
             !attempt.waitedForReset &&
             attempt.retriesLeft > 0 &&
-            !isAwaitedByPerson(context) &&
-            context.answersHttpRequest !== true;
+            canWaitLong(attempt.context);
         if (!mayWait || resetAt === null) return null;
         const pause = Math.max(
             0,
