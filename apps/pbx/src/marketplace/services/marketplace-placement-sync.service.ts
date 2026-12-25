@@ -83,8 +83,11 @@ export class MarketplacePlacementSyncService {
             );
             return { bound: 0, unbound: 0, errors: 0, total: 0 };
         }
-        const desired =
-            await this.widgets.desiredBindingsForWidgets(widgetCodes);
+        // Настройки — из базы: админ мог сменить места секунду назад.
+        const desired = await this.widgets.desiredBindingsForWidgets(
+            widgetCodes,
+            { fresh: true },
+        );
         const fetched = await this.fetchActualBindings(domain, accessToken);
 
         const desiredKeys = new Set(

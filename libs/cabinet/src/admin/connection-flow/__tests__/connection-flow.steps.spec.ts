@@ -265,10 +265,12 @@ describe('шаги мастера подключения портала', () => 
             expect(partial.summary).toBe(
                 'Виджетов выбрано: 1, мест встройки стоит: 1 из 2.',
             );
-            expect(
-                widgetsStep({ ...facts, installed: facts.expected }, true)
-                    .status,
-            ).toBe('done');
+            const done = widgetsStep(
+                { ...facts, installed: facts.expected },
+                true,
+            );
+            expect(done.status).toBe('done');
+            expect(done.hint).toContain('«Подключение» → «Виджеты приложения»');
         });
     });
 

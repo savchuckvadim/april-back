@@ -108,6 +108,17 @@ describe('чек-лист кабинета', () => {
         }
     });
 
+    it('виджеты меняются на своей странице, а не в «Настройках приложения»', () => {
+        const content = CABINET_GUIDE_SECTIONS.map(
+            section => section.markdown,
+        ).join('\n');
+        for (const text of [content, LOCAL_APP_GUIDE]) {
+            expect(text).toContain('«Подключение» → «Виджеты приложения»');
+            expect(text).not.toContain('«Настройки приложения» → «Виджеты»');
+        }
+        expect(LOCAL_APP_GUIDE).not.toContain('через запятую');
+    });
+
     it('таблица шагов совпадает с мастером: те же номера и названия', () => {
         const lines = LOCAL_APP_GUIDE.split('\n');
         CONNECTION_FLOW_STEPS.forEach((code, index) => {

@@ -39,6 +39,7 @@ import { PortalSmartAdminModule } from '@lib/portal-lib/pbx-domain/portal-smart'
 import { PortalStoreAdminModule } from '@lib/portal-lib/store/portal-store.admin.module';
 import { VendorSettingsModule } from '@lib/portal-lib/store/vendor-settings/vendor-settings.module';
 import { VendorSettingsAdminModule } from './vendor-settings/vendor-settings-admin.module';
+import { WidgetsAdminModule } from './widgets/widgets-admin.module';
 import { RenewalOfferLinkAdminModule } from '@lib/renewal-offer';
 import {
     AiAdminModule,
@@ -218,6 +219,11 @@ import {
         // страницы «Настройки приложения» (29.10.2026).
         VendorSettingsModule,
         VendorSettingsAdminModule,
+        // Виджеты приложения April (25.12.2026): название, адрес фронта и
+        // места встройки каждого виджета и справочник мест Битрикс24 —
+        // страница «Подключение» → «Виджеты приложения»; хранение — те же
+        // настройки вендора.
+        WidgetsAdminModule,
         // Суперпользователи April на порталах клиентов: видимость all,
         // «Смотреть как…», служебные ссылки. Раньше задавались env
         // BX_SUPER_USER_IDS без возможности править из интерфейса.

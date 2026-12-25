@@ -70,6 +70,11 @@ export class VendorSettingsService implements VendorSettingsReader {
     /** Последняя удачно прочитанная таблица — на случай сбоя следующего чтения. */
     private lastGood: RowMap | null = null;
     private loading: Promise<RowMap> | null = null;
+    /**
+     * Растёт при каждом сбросе кэша. Чтение, начатое до сброса, могло не
+     * увидеть новую запись — его результат в кэш не ложится.
+     */
+    private generation = 0;
     private lastWarnAt = 0;
 
     constructor(
@@ -104,6 +109,14 @@ export class VendorSettingsService implements VendorSettingsReader {
         );
     }
 
+    /** Состояние только указанных настроек — в порядке ключей. */
+    async views(
+        keys: readonly VendorSettingKey[],
+    ): Promise<VendorSettingView[]> {
+        const rows = await this.rows();
+        return keys.map(key => this.view(vendorSettingOf(key), rows.get(key)));
+    }
+
     /**
      * Сохранить значение из админки. Пусто или null — снять (действует env);
      * маска секрета — оставить прежнее. Непустое значение проходит проверку
@@ -135,9 +148,19 @@ export class VendorSettingsService implements VendorSettingsReader {
         return this.view(definition, rows.get(key));
     }
 
-    /** Сброс кэша — после записи; тесты и редкие ручные сценарии. */
+    /**
+     * Сброс кэша — после записи; тесты и редкие ручные сценарии. Чтение,
+     * которое уже идёт, для следующих вызовов не годится: они начнут новое.
+     */
     invalidate(): void {
+        this.generation += 1;
         this.cache = null;
+        this.loading = null;
+    }
+
+    /** Следующее чтение — из базы: значения могли сменить в другом процессе. */
+    refresh(): void {
+        this.invalidate();
     }
 
     private view(
@@ -170,26 +193,32 @@ export class VendorSettingsService implements VendorSettingsReader {
             return this.cache.rows;
         }
         if (!this.loading) {
-            this.loading = this.load().finally(() => {
-                this.loading = null;
-            });
+            const loading: Promise<RowMap> = this.load(this.generation).finally(
+                () => {
+                    // После сброса здесь может быть уже следующее чтение.
+                    if (this.loading === loading) this.loading = null;
+                },
+            );
+            this.loading = loading;
         }
         return this.loading;
     }
 
-    private async load(): Promise<RowMap> {
+    private async load(generation: number): Promise<RowMap> {
         try {
             const rows: RowMap = new Map(
                 (await this.repository.findAll()).map(row => [row.key, row]),
             );
-            this.lastGood = rows;
-            this.cache = {
-                rows,
-                expiresAt: Date.now() + VENDOR_SETTINGS_CACHE_TTL_MS,
-            };
+            if (generation === this.generation) {
+                this.lastGood = rows;
+                this.cache = {
+                    rows,
+                    expiresAt: Date.now() + VENDOR_SETTINGS_CACHE_TTL_MS,
+                };
+            }
             return rows;
         } catch (error) {
-            return this.loadFailed(error);
+            return this.loadFailed(error, generation);
         }
     }
 
@@ -201,7 +230,7 @@ export class VendorSettingsService implements VendorSettingsReader {
      * читали ни разу (таблицы ещё нет, БД недоступна со старта) — действуют
      * env, пустой результат кэшируем на минуту, чтобы не долбить базу.
      */
-    private loadFailed(error: unknown): RowMap {
+    private loadFailed(error: unknown, generation: number): RowMap {
         const stale = this.lastGood;
         if (Date.now() - this.lastWarnAt > VENDOR_SETTINGS_CACHE_TTL_MS) {
             this.lastWarnAt = Date.now();
@@ -213,14 +242,16 @@ export class VendorSettingsService implements VendorSettingsReader {
             );
         }
         const rows = stale ?? new Map<string, VendorSettingRow>();
-        this.cache = {
-            rows,
-            expiresAt:
-                Date.now() +
-                (stale
-                    ? VENDOR_SETTINGS_RETRY_MS
-                    : VENDOR_SETTINGS_CACHE_TTL_MS),
-        };
+        if (generation === this.generation) {
+            this.cache = {
+                rows,
+                expiresAt:
+                    Date.now() +
+                    (stale
+                        ? VENDOR_SETTINGS_RETRY_MS
+                        : VENDOR_SETTINGS_CACHE_TTL_MS),
+            };
+        }
         return rows;
     }
 

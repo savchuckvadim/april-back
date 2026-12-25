@@ -20,6 +20,28 @@ import {
 
 type SettingValues = Readonly<Record<string, string | null>>;
 
+/** Поля виджета, которые админ меняет без выкладки. */
+export const WIDGET_FIELDS = ['title', 'places', 'frontUrl'] as const;
+export type WidgetField = (typeof WIDGET_FIELDS)[number];
+
+/** Действующий виджет и поля, где сработала настройка, а не умолчание. */
+interface AppliedWidget {
+    widget: WidgetCatalogItem;
+    /** false — действует умолчание из кода (не задано или не прошло проверку). */
+    configured: Readonly<Record<WidgetField, boolean>>;
+}
+
+/** Виджет для страницы админки: что действует и что будет без админки. */
+export interface WidgetCatalogState extends AppliedWidget {
+    /** Станет действовать без значений из админки: окружение, иначе код. */
+    fallback: WidgetCatalogItem;
+}
+
+export interface DesiredBindingsOptions {
+    /** Прочитать настройки из базы, а не из кэша читателя. */
+    fresh?: boolean;
+}
+
 /**
  * ДЕЙСТВУЮЩИЙ каталог виджетов: умолчание из кода
  * ({@link DEFAULT_WIDGET_CATALOG}) ← настройки вендора из админки
@@ -28,14 +50,17 @@ type SettingValues = Readonly<Record<string, string | null>>;
  * настроек — умолчание из кода и предупреждение в лог: открытие виджета и
  * синхронизация привязок не должны падать из-за настроек.
  *
- * Читают: синхронизация привязок (места и названия) и роутер открытий
- * (адрес фронта). Настройки кэширует их читатель (~минута).
+ * Читают: синхронизация привязок (места и названия), роутер открытий
+ * (адрес фронта) и страница виджетов в админке. Настройки кэширует их
+ * читатель (~минута); синхронизация привязок просит свежие.
  */
 @Injectable()
 export class WidgetCatalogService {
     private readonly logger = new Logger(WidgetCatalogService.name);
 
     private readonly settings: VendorSettingsReader;
+    /** Только окружение — что действовало бы без значений из админки. */
+    private readonly env: VendorSettingsReader;
 
     constructor(
         config: ConfigService,
@@ -43,16 +68,31 @@ export class WidgetCatalogService {
         @Inject(VENDOR_SETTINGS_READER)
         settings?: VendorSettingsReader,
     ) {
-        this.settings =
-            settings ?? envOnlyReader(key => config.get<string>(key));
+        this.env = envOnlyReader(key => config.get<string>(key));
+        this.settings = settings ?? this.env;
     }
 
     /** Все виджеты с учётом настроек из админки. */
     async catalog(): Promise<WidgetCatalogItem[]> {
-        const values = await this.readSettings();
-        return DEFAULT_WIDGET_CATALOG.map(item =>
-            this.applySettings(item, values),
+        const values = await this.readSettings(this.settings);
+        return DEFAULT_WIDGET_CATALOG.map(
+            item => this.applySettings(item, values).widget,
         );
+    }
+
+    /**
+     * Все виджеты с тем, откуда взято каждое поле и что будет действовать,
+     * если значения из админки убрать, — для страницы виджетов.
+     */
+    async states(): Promise<WidgetCatalogState[]> {
+        const [values, envValues] = await Promise.all([
+            this.readSettings(this.settings),
+            this.readSettings(this.env),
+        ]);
+        return DEFAULT_WIDGET_CATALOG.map(item => ({
+            ...this.applySettings(item, values),
+            fallback: this.applySettings(item, envValues).widget,
+        }));
     }
 
     /** Виджет по коду с учётом настроек; неизвестный код — undefined. */
@@ -62,22 +102,28 @@ export class WidgetCatalogService {
 
     /**
      * Целевые пары «виджет × место» для выбранных виджетов портала
-     * (настройка `app_widgets`); неизвестные коды игнорируются.
+     * (настройка `app_widgets`); неизвестные коды игнорируются. `fresh` —
+     * по настройкам из базы: админ только что сменил места и сразу
+     * обновляет виджеты портала, а сохраняет их другой процесс.
      */
     async desiredBindingsForWidgets(
         widgetCodes: readonly string[],
+        { fresh = false }: DesiredBindingsOptions = {},
     ): Promise<DesiredBinding[]> {
+        if (fresh) this.settings.refresh?.();
         return desiredBindingsOf(await this.catalog(), widgetCodes);
     }
 
-    private async readSettings(): Promise<SettingValues> {
+    private async readSettings(
+        reader: VendorSettingsReader,
+    ): Promise<SettingValues> {
         const keys = DEFAULT_WIDGET_CATALOG.flatMap(item => [
             widgetTitleSettingKey(item.code),
             widgetPlacesSettingKey(item.code),
             widgetUrlSettingKey(item.code),
         ]);
         try {
-            return await this.settings.getMany(keys);
+            return await reader.getMany(keys);
         } catch (error) {
             this.logger.warn(
                 `Настройки виджетов не прочитаны — каталог по умолчанию: ${
@@ -91,7 +137,7 @@ export class WidgetCatalogService {
     private applySettings(
         item: WidgetCatalogItem,
         values: SettingValues,
-    ): WidgetCatalogItem {
+    ): AppliedWidget {
         const title = this.validValue(widgetTitleSettingKey(item.code), values);
         const places = this.validValue(
             widgetPlacesSettingKey(item.code),
@@ -101,12 +147,20 @@ export class WidgetCatalogService {
             widgetUrlSettingKey(item.code),
             values,
         );
-        const parsedPlaces = places ? parseWidgetPlaces(places) : null;
+        const parsed = places ? parseWidgetPlaces(places) : null;
+        const validPlaces = parsed?.ok ? parsed.places : null;
         return {
-            ...item,
-            title: title ?? item.title,
-            places: parsedPlaces?.ok ? parsedPlaces.places : item.places,
-            frontUrl: frontUrl ?? item.frontUrl,
+            widget: {
+                ...item,
+                title: title ?? item.title,
+                places: validPlaces ?? item.places,
+                frontUrl: frontUrl ?? item.frontUrl,
+            },
+            configured: {
+                title: title !== null,
+                places: validPlaces !== null,
+                frontUrl: frontUrl !== null,
+            },
         };
     }
 

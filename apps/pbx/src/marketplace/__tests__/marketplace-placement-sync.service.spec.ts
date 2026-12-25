@@ -358,6 +358,26 @@ describe('MarketplacePlacementSyncService (diff каталог ↔ портал)
     describe('каталог из админки', () => {
         const reportHandler = `${API}/api/bitrix-marketplace/placement/report-sales`;
 
+        it('места сменили секунду назад: синхронизация просит настройки из базы, а не из кэша', async () => {
+            const bindings = jest.spyOn(
+                WidgetCatalogService.prototype,
+                'desiredBindingsForWidgets',
+            );
+
+            await service.syncPlacements(
+                'portal.bitrix24.ru',
+                'at',
+                'install-uuid',
+                BigInt(1),
+                ['report-sales'],
+            );
+
+            expect(bindings).toHaveBeenCalledWith(['report-sales'], {
+                fresh: true,
+            });
+            bindings.mockRestore();
+        });
+
         it('места из настройки: новая пара привязывается, убранная снимается; название — из настройки', async () => {
             settings.MARKETPLACE_WIDGET_PLACES_REPORT_SALES =
                 'CRM_DEAL_DETAIL_TAB';
