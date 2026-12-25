@@ -56,6 +56,9 @@ const VOXIMPLANT_METHOD = 'voximplant.statistic.get';
  * per-domain (правило CLAUDE.md). cache — write-through конверта результата.
  */
 export class CallingStatisticUseCase {
+    /** Последний расчёт взят из хранилища показателей по дням. */
+    private computedByStore = false;
+
     constructor(
         private readonly bitrixApi: BitrixBaseApi,
         private readonly cache?: ReportResultCacheService,
@@ -82,6 +85,7 @@ export class CallingStatisticUseCase {
                 now: request.now,
             },
         );
+        this.computedByStore = counts !== null;
         if (counts) {
             const stored = callingResultsFromStore(departament, counts);
             await this.writeCache(dto.domain, period, departament, stored, {
@@ -123,6 +127,11 @@ export class CallingStatisticUseCase {
             fromStore: false,
         });
         return result;
+    }
+
+    /** Последний расчёт взят из хранилища (режим `on`, дни готовы). */
+    computedFromStore(): boolean {
+        return this.computedByStore;
     }
 
     private buildVoximplantFilter = (

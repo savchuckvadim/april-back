@@ -18,6 +18,7 @@ export { ReportRecountGuard } from './queue/report-recount.guard';
 // с дневным дайджестом.
 export { ReportWaitersNotifier } from './services/report-waiters.notifier';
 export type { ReportWaitKey } from './services/report-waiters.store';
+export { reportWaitKeyOf } from './lib/report-wait-key.util';
 export {
     buildReportUsersKey,
     buildKpiReportResultKey,

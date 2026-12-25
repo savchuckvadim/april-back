@@ -35,6 +35,7 @@ jest.mock('../use-cases/kpi-report.use-case', () => ({
 jest.mock('../use-cases/kpi-calling-statistic.use-case', () => ({
     CallingStatisticUseCase: jest.fn().mockImplementation(() => ({
         get: mockCallingGet,
+        computedFromStore: () => false,
     })),
 }));
 
@@ -372,7 +373,13 @@ describe('SalesKpiReportQueueProcessor (WS-события готовности)'
         expect(mockGenerateKpiReport).toHaveBeenCalledWith(
             expect.anything(),
             expect.any(Date),
-            { forceRefresh: true, dayStore: true, topUpWait: 'long' },
+            {
+                forceRefresh: true,
+                dayStore: true,
+                topUpWait: 'long',
+                // Время этапов — в метрики.
+                onPhase: expect.any(Function) as () => void,
+            },
         );
         expect(dayStoreChecks.enqueueFromReport).not.toHaveBeenCalled();
     });

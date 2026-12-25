@@ -1,5 +1,11 @@
 import { Logger } from '@nestjs/common';
 import { ReportResultCacheService } from '../../report';
+import { KPI_METRIC } from '../../shared/metrics';
+import {
+    breakMetric,
+    metricRows,
+    resetMetrics,
+} from '../../shared/metrics/__tests__/metric-rows.fixture';
 import { DigestPartitionCacheService } from '../cache/digest-partition-cache.service';
 import type { KpiDigestJob } from '../dto/digest.job.dto';
 import { KpiDigestQueueProcessor } from '../queue/digest.processor';
@@ -227,5 +233,76 @@ describe('KpiDigestQueueProcessor: дайджест по частям', () => {
             'socket-1 kpi-report:digest:partial',
             'socket-1 kpi-report:digest:done',
         ]);
+    });
+});
+
+describe('KpiDigestQueueProcessor: метрики', () => {
+    beforeEach(() => {
+        resetMetrics();
+        jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+        jest.spyOn(Logger.prototype, 'warn').mockImplementation(
+            () => undefined,
+        );
+    });
+
+    it('открыл человек: расчёт, первые цифры и части с источником', async () => {
+        const { processor, job } = setup();
+
+        await processor.handleDigest(job({ progressive: true }));
+
+        expect(await metricRows(KPI_METRIC.jobSeconds, 'count')).toEqual([
+            { job: 'digest', source: 'bitrix', domain: DOMAIN, value: 1 },
+        ]);
+        expect(await metricRows(KPI_METRIC.jobsTotal)).toEqual([
+            { job: 'digest', outcome: 'ok', domain: DOMAIN, value: 1 },
+        ]);
+        expect(
+            await metricRows(KPI_METRIC.digestSectionSeconds, 'count'),
+        ).toEqual(
+            expect.arrayContaining([
+                { section: 'records', source: 'bitrix', value: 1 },
+                { section: 'calls', source: 'bitrix', value: 1 },
+            ]),
+        );
+    });
+
+    it('автообновление: только счётчик расчётов', async () => {
+        const { processor, job } = setup();
+
+        await processor.handleDigest(job({ autoRefresh: true }));
+
+        expect(await metricRows(KPI_METRIC.jobsTotal)).toEqual([
+            { job: 'digest_auto', outcome: 'ok', domain: DOMAIN, value: 1 },
+        ]);
+        expect(await metricRows(KPI_METRIC.jobSeconds, 'count')).toEqual([]);
+        expect(
+            await metricRows(KPI_METRIC.digestSectionSeconds, 'count'),
+        ).toEqual([]);
+    });
+
+    it('остановлена «Пересчитать» — superseded, а не сбой', async () => {
+        const { processor, job } = setup({ recountClickedOnTasks: true });
+
+        await processor.handleDigest(job({ progressive: true }));
+
+        expect(await metricRows(KPI_METRIC.jobsTotal)).toEqual([
+            {
+                job: 'digest',
+                outcome: 'superseded',
+                domain: DOMAIN,
+                value: 1,
+            },
+        ]);
+    });
+
+    it('сбой метрик дайджест не роняет', async () => {
+        breakMetric(KPI_METRIC.jobsTotal);
+        breakMetric(KPI_METRIC.jobSeconds);
+        breakMetric(KPI_METRIC.digestSectionSeconds);
+        const { processor, job, events } = setup();
+
+        await processor.handleDigest(job());
+
+        expect(events()).toEqual(['socket-1 kpi-report:digest:done']);
     });
 });

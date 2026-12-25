@@ -6,7 +6,7 @@ import type {
     CallingStatisticJob,
     ReportKpiJob,
 } from '../dto/report-kpi.job.dto';
-import type { KpiReportRequest } from '../use-cases/kpi-report.use-case';
+import type { KpiReportRequest } from '../types/kpi-report-request.type';
 import type { KpiReportPartialResult } from '../types/kpi-report-partial.type';
 import {
     MemoryReportWaiters,
@@ -37,6 +37,7 @@ jest.mock('../use-cases/kpi-report.use-case', () => ({
 jest.mock('../use-cases/kpi-calling-statistic.use-case', () => ({
     CallingStatisticUseCase: jest.fn().mockImplementation(() => ({
         get: mockCallingGet,
+        computedFromStore: () => false,
     })),
 }));
 

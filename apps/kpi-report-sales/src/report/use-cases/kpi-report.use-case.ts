@@ -46,33 +46,25 @@ import {
     type KpiReportExtrasBitrix,
     type KpiReportExtrasPortal,
 } from './kpi-report-extras.loader';
-import type { DayStoreGateWait } from '../../day-store/constants/day-store-gate.const';
 import { KpiTasksOverdueReads } from './kpi-tasks-overdue.reads';
-import type { KpiTaskStoreSourcePort } from '../../task-store/source';
+import {
+    KPI_TASK_STORE_VALUE_SOURCE,
+    type KpiTaskStoreSourcePort,
+} from '../../task-store/source';
 import {
     KpiReportFromStore,
     type KpiReportStorePort,
 } from './kpi-report-from-store';
 import { KpiReportPartials } from './kpi-report-partials';
-import type { KpiReportPartialListener } from '../types/kpi-report-partial.type';
+import type { KpiReportRequest } from '../types/kpi-report-request.type';
+import {
+    KPI_REPORT_PHASE,
+    kpiSourceOf,
+    timedKpiPhase,
+} from '../../shared/metrics';
 
 /** Что ещё считать (настройки вида отчёта портала, прочитаны вызывающим). */
 export type ReportKpiOptions = ReportViewOptions;
-
-/** Запрос расчёта: «Пересчитать» и режим хранилища из задачи воркера. */
-export interface KpiReportRequest {
-    forceRefresh?: boolean;
-    /** Режим `on` (из задачи); не задан — читается из настройки портала. */
-    dayStore?: boolean;
-    /** Сколько ждать идущую дочитку; не задано — коротко (HTTP). */
-    topUpWait?: DayStoreGateWait;
-    /**
-     * Клиент показывает промежуточные ответы (`progressive` задачи): сюда —
-     * предварительные цифры после записи конверта `partial`. Не задан —
-     * только итог, как раньше.
-     */
-    onPartial?: KpiReportPartialListener;
-}
 
 /**
  * KPI-отчёт отдела продаж: батч lists.element.get (сотрудник × действие),
@@ -172,21 +164,23 @@ export class ReportKpiUseCase {
             period,
             plan,
             now,
-            request.forceRefresh === true,
+            request,
         );
         const overdue = overdueReads.flight();
         // Режим хранилища — из задачи (воркер), иначе — из настройки портала.
         const dayStore =
             request.dayStore ?? (await this.store?.isOn(this.domain)) ?? false;
-        const stored =
-            dayStore && this.store
-                ? await new KpiReportFromStore(this.store).build({
+        const { store } = this;
+        const forceRefresh = request.forceRefresh === true;
+        const fromStore = () =>
+            dayStore && store
+                ? new KpiReportFromStore(store).build({
                       domain: this.domain,
                       departament,
                       period,
                       plan,
                       now,
-                      forceRefresh: request.forceRefresh === true,
+                      forceRefresh,
                       topUpWait: request.topUpWait,
                       tasksOverdue: () => overdue.start(),
                       tasksOverdueFromStore: () => overdueReads.fromStore(),
@@ -202,7 +196,14 @@ export class ReportKpiUseCase {
                           this.logger,
                       ),
                   })
-                : null;
+                : Promise.resolve(null);
+        const stored = await timedKpiPhase(
+            // Режим не `on` или «Пересчитать» — хранилище числа не отдаёт.
+            dayStore && store && !forceRefresh ? request.onPhase : undefined,
+            KPI_REPORT_PHASE.store,
+            fromStore,
+            rows => kpiSourceOf(rows !== null),
+        );
         if (stored) {
             this.computedByStore = true;
             await this.writeCache(period, departament, stored, {
@@ -211,15 +212,7 @@ export class ReportKpiUseCase {
             });
             return stored;
         }
-        const {
-            found,
-            eventAction,
-            eventActionType,
-            actions,
-            reported,
-            dueColumns,
-            columns,
-        } = plan;
+        const { found, actions, reported, columns } = plan;
         const listKeys = reportBatchFields(
             String(this.portalKPIList?.bitrixId ?? ''),
             found,
@@ -236,31 +229,28 @@ export class ReportKpiUseCase {
             period,
         );
         const merged = mergeBatchResults(
-            await this.bitrixApi.callBatchWithConcurrency(1, { strict: true }),
+            await timedKpiPhase(
+                request.onPhase,
+                KPI_REPORT_PHASE.bitrixBatch,
+                () =>
+                    this.bitrixApi.callBatchWithConcurrency(1, {
+                        strict: true,
+                    }),
+            ),
         );
         assertBatchComplete(merged, expectedKeys, KPI_REPORT_BATCH_CONTEXT);
 
-        const extras = this.extrasLoader(this.bitrix);
-        const dueCounts = await extras.due(
-            departament,
-            period,
-            dueColumns,
-            found,
-            listKeys,
-            {
-                actions: eventAction.items ?? [],
-                types: eventActionType.items ?? [],
-            },
-            this.truncated,
-        );
-        const breakdownCounts = await extras.breakdowns(
-            departament,
-            period,
-            columns,
-            found,
-            listKeys,
-            { all: actions, reported },
-            this.truncated,
+        const extras = await timedKpiPhase(
+            request.onPhase,
+            KPI_REPORT_PHASE.extras,
+            () =>
+                this.extrasLoader(this.bitrix).dueAndBreakdowns(
+                    departament,
+                    period,
+                    plan,
+                    listKeys,
+                    this.truncated,
+                ),
         );
         const overdueCounts = await overdue.get();
 
@@ -269,9 +259,9 @@ export class ReportKpiUseCase {
                 actionCount: action =>
                     Number(merged.totals[reportCmdKey(user.ID, action.code)]) ||
                     0,
-                dueCount: innerCode => countOf(dueCounts, user.ID, innerCode),
+                dueCount: innerCode => countOf(extras.due, user.ID, innerCode),
                 breakdownCount: innerCode =>
-                    countOf(breakdownCounts, user.ID, innerCode),
+                    countOf(extras.breakdowns, user.ID, innerCode),
                 tasksOverdueCount: () =>
                     overdueCounts.get(String(user.ID)) ?? 0,
             }),
@@ -311,14 +301,14 @@ export class ReportKpiUseCase {
         period: NormalizedReportPeriod,
         plan: ReportColumnsPlan,
         now: Date,
-        force: boolean,
+        request: KpiReportRequest,
     ): KpiTasksOverdueReads {
         return new KpiTasksOverdueReads({
             departament,
             period,
             columns: plan.columns,
             now,
-            force,
+            force: request.forceRefresh === true,
             portal: this.extrasPortal(),
             cache: this.cache,
             taskStore: this.taskStore,
@@ -329,6 +319,12 @@ export class ReportKpiUseCase {
             loaderOf: bitrix => this.extrasLoader(bitrix),
             truncated: this.truncated,
             logger: this.logger,
+            onRead: (source, ms) =>
+                request.onPhase?.(
+                    KPI_REPORT_PHASE.tasksOverdue,
+                    kpiSourceOf(source === KPI_TASK_STORE_VALUE_SOURCE.store),
+                    ms,
+                ),
         });
     }
 
