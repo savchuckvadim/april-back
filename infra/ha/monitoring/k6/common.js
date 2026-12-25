@@ -1,6 +1,10 @@
 // Общее для сценариев нагрузки на узел: что запрашиваем и защита от «не того сервера».
-//   готовность двух бэков — каждый запрос доходит до MySQL и Redis;
-//   страница kpi-sales    — nginx и фронт на Next.js.
+//   настройки, бейджики, анкеты — с них начинается фрейм «Звонки»; ответ собран в Redis на 5 минут,
+//                                 поэтому каждый запрос идёт в главный Redis (с других узлов — по WireGuard);
+//   готовность                  — ответ помнится 2 с, до базы доходит малая часть запросов;
+//   страница kpi-sales          — nginx и фронт на Next.js.
+// База этой нагрузкой почти не проверяется: для неё нужна тестовая база и приложение из lab/app
+// (TESTING.md, этап 3).
 //
 // Имена сайтов в DNS могут указывать на действующий прод. Поэтому адрес узла подставляется здесь
 // (hosts), а каждый ответ сверяется с NODE_IP: ответил другой сервер — прогон обрывается.
@@ -10,9 +14,15 @@ import exec from 'k6/execution';
 const NODE_IP = __ENV.NODE_IP;
 if (!NODE_IP) throw new Error('не задан NODE_IP — запускай через bin/load-test.sh');
 
+// Наш тестовый портал: запросы только читают его настройки
+const API = 'https://api.event-sales.april-app.ru/api';
+const PORTAL = 'domain=april-dev.bitrix24.ru';
+
 const PAGES = [
-    { name: 'готовность event-sales', url: 'https://api.event-sales.april-app.ru/api/health/ready' },
-    { name: 'готовность admin', url: 'https://api.admin.april-app.ru/api/health/ready' },
+    { name: 'настройки', url: `${API}/app-settings/event-sales?${PORTAL}` },
+    { name: 'бейджики', url: `${API}/badges?${PORTAL}` },
+    { name: 'анкеты', url: `${API}/questionnaires?${PORTAL}` },
+    { name: 'готовность', url: `${API}/health/ready` },
     { name: 'страница kpi-sales', url: 'https://next.april-app.ru/kpi-sales/report' },
 ];
 
