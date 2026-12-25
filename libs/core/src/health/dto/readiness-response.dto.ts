@@ -7,7 +7,6 @@ const READINESS_REASON_VALUES = [
     'error',
     'not_primary',
     'no_majority',
-    'unreachable_members',
     'unexpected_reply',
 ] as const;
 
@@ -31,9 +30,9 @@ export class ReadinessCheckDto {
 
     @ApiPropertyOptional({
         description:
-            'Код причины провала, без текстов ошибок и адресов: timeout, error, not_primary (Router привёл не на главный), no_majority (меньше двух ONLINE), unreachable_members (узел видит недоступных соседей), unexpected_reply.',
+            'Код причины провала, без текстов ошибок и адресов: timeout, error, not_primary (Router привёл не на главный), no_majority (главный не видит большинства группы), unexpected_reply.',
         enum: READINESS_REASON_VALUES,
-        example: 'unreachable_members',
+        example: 'no_majority',
     })
     reason?: string;
 }

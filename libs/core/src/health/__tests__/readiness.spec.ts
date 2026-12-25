@@ -52,30 +52,45 @@ describe('режим готовности', () => {
 describe('состав группы (режим cluster)', () => {
     it('главный, три ONLINE — готов', () => {
         expect(
-            evaluateGroupView({ role: 'PRIMARY', online: 3, unreachable: 0 }),
+            evaluateGroupView({ role: 'PRIMARY', online: 3, total: 3 }),
         ).toBeNull();
     });
-    it('после потери одного узла: главный, два ONLINE — готов', () => {
+    it('после потери одного узла (исключён из группы): главный, два ONLINE из двух — готов', () => {
         expect(
-            evaluateGroupView({ role: 'PRIMARY', online: 2, unreachable: 0 }),
+            evaluateGroupView({ role: 'PRIMARY', online: 2, total: 2 }),
         ).toBeNull();
     });
-    it('отрезанный главный видит соседей UNREACHABLE — не готов (super_read_only у него 0)', () => {
+    it('один участник из трёх недоступен, большинство на месте — готов (25.12.2026: обрыв связи одного узла снимал готовность со всех)', () => {
         expect(
-            evaluateGroupView({ role: 'PRIMARY', online: 1, unreachable: 2 }),
-        ).toBe('unreachable_members');
+            evaluateGroupView({ role: 'PRIMARY', online: 2, total: 3 }),
+        ).toBeNull();
+    });
+    it('отрезанный главный видит соседей UNREACHABLE — нет большинства (super_read_only у него 0)', () => {
+        expect(
+            evaluateGroupView({ role: 'PRIMARY', online: 1, total: 3 }),
+        ).toBe('no_majority');
+    });
+    it('в группе двое, второй недоступен — нет большинства', () => {
+        expect(
+            evaluateGroupView({ role: 'PRIMARY', online: 1, total: 2 }),
+        ).toBe('no_majority');
+    });
+    it('пять участников, ONLINE двое — нет большинства', () => {
+        expect(
+            evaluateGroupView({ role: 'PRIMARY', online: 2, total: 5 }),
+        ).toBe('no_majority');
     });
     it('Router привёл не на главного — не готов', () => {
         expect(
-            evaluateGroupView({ role: 'SECONDARY', online: 3, unreachable: 0 }),
+            evaluateGroupView({ role: 'SECONDARY', online: 3, total: 3 }),
         ).toBe('not_primary');
-        expect(
-            evaluateGroupView({ role: null, online: 0, unreachable: 0 }),
-        ).toBe('not_primary');
+        expect(evaluateGroupView({ role: null, online: 0, total: 0 })).toBe(
+            'not_primary',
+        );
     });
-    it('один узел без соседей — нет большинства', () => {
+    it('один узел без соседей — готовым не считается', () => {
         expect(
-            evaluateGroupView({ role: 'PRIMARY', online: 1, unreachable: 0 }),
+            evaluateGroupView({ role: 'PRIMARY', online: 1, total: 1 }),
         ).toBe('no_majority');
     });
 });
@@ -131,7 +146,7 @@ describe('ReadinessService', () => {
             fakes.queryRaw.mockImplementation(() => {
                 bypassed.push(isDbRetryBypassed());
                 return Promise.resolve([
-                    { role: 'PRIMARY', online: 3, unreachable: 0 },
+                    { role: 'PRIMARY', online: 3, total: 3 },
                 ]);
             });
 
@@ -164,23 +179,32 @@ describe('ReadinessService', () => {
         process.env[READINESS_MODE_ENV] = 'cluster';
         const { service, fakes } = makeService();
         fakes.queryRaw.mockResolvedValueOnce([
-            { role: 'PRIMARY', online: 1n, unreachable: 2n },
+            { role: 'PRIMARY', online: 1n, total: 3n },
         ]);
         const result = await service.check(0);
         expect(result.mode).toBe('cluster');
         expect(result.checks.db).toEqual(
             expect.objectContaining({
                 ok: false,
-                reason: 'unreachable_members',
+                reason: 'no_majority',
             }),
         );
+    });
+
+    it('cluster: один участник из трёх недоступен — готов', async () => {
+        process.env[READINESS_MODE_ENV] = 'cluster';
+        const { service, fakes } = makeService();
+        fakes.queryRaw.mockResolvedValueOnce([
+            { role: 'PRIMARY', online: 2n, total: 3n },
+        ]);
+        expect((await service.check(0)).ok).toBe(true);
     });
 
     it('cluster: главный в здоровой группе — готов', async () => {
         process.env[READINESS_MODE_ENV] = 'cluster';
         const { service, fakes } = makeService();
         fakes.queryRaw.mockResolvedValueOnce([
-            { role: 'PRIMARY', online: 3n, unreachable: 0n },
+            { role: 'PRIMARY', online: 3n, total: 3n },
         ]);
         expect((await service.check(0)).ok).toBe(true);
     });

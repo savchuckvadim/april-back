@@ -21,7 +21,7 @@ import {
 interface GroupRow {
     role: string | null;
     online: bigint | number;
-    unreachable: bigint | number;
+    total: bigint | number;
 }
 
 class CheckTimeout extends Error {}
@@ -110,14 +110,13 @@ export class ReadinessService implements OnModuleInit {
                 WHERE MEMBER_ID = @@server_uuid) AS role,
               (SELECT COUNT(*) FROM performance_schema.replication_group_members
                 WHERE MEMBER_STATE = 'ONLINE') AS online,
-              (SELECT COUNT(*) FROM performance_schema.replication_group_members
-                WHERE MEMBER_STATE = 'UNREACHABLE') AS unreachable`;
+              (SELECT COUNT(*) FROM performance_schema.replication_group_members) AS total`;
         const row = rows[0];
         if (!row) return 'unexpected_reply';
         const view: GroupView = {
             role: row.role,
             online: Number(row.online),
-            unreachable: Number(row.unreachable),
+            total: Number(row.total),
         };
         return evaluateGroupView(view);
     }

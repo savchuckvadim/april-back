@@ -43,16 +43,18 @@ const QUERY_TIMEOUT = 3000;
 
 async function readiness() {
     // Не @@super_read_only: отрезанный главный отвечает 0. Смотрим состав группы глазами того,
-    // к кому привёл Router: он должен быть PRIMARY и не видеть UNREACHABLE (ТЗ, раздел 8).
+    // к кому привёл Router: он должен быть PRIMARY и видеть ONLINE большинство группы — то же
+    // правило, что в libs/core/src/health/readiness (один недоступный участник — не отказ).
     const [rows] = await pool.query({
         sql: `SELECT
                 (SELECT MEMBER_ROLE FROM performance_schema.replication_group_members WHERE MEMBER_ID = @@server_uuid) AS role,
                 (SELECT COUNT(*) FROM performance_schema.replication_group_members WHERE MEMBER_STATE = 'ONLINE') AS online,
-                (SELECT COUNT(*) FROM performance_schema.replication_group_members WHERE MEMBER_STATE = 'UNREACHABLE') AS unreachable`,
+                (SELECT COUNT(*) FROM performance_schema.replication_group_members) AS total`,
         timeout: QUERY_TIMEOUT,
     });
     const db = rows[0];
-    const dbOk = db.role === 'PRIMARY' && Number(db.online) >= 2 && Number(db.unreachable) === 0;
+    const online = Number(db.online);
+    const dbOk = db.role === 'PRIMARY' && online >= 2 && online * 2 > Number(db.total);
     let redisOk = false;
     try {
         redisOk = (await redis.ping()) === 'PONG';
