@@ -68,6 +68,13 @@ export class CabinetOrganizationOwnerDto implements CabinetOrganizationOwner {
         example: false,
     })
     hasPassword!: boolean;
+
+    @ApiProperty({
+        description: 'Владелец подтвердил свою почту.',
+        type: Boolean,
+        example: false,
+    })
+    emailVerified!: boolean;
 }
 
 export class CabinetOrganizationPortalDto implements CabinetOrganizationPortal {
@@ -187,6 +194,13 @@ export class CabinetOrganizationPersonDto implements CabinetOrganizationPerson {
         example: true,
     })
     hasPassword!: boolean;
+
+    @ApiProperty({
+        description: 'Человек подтвердил свою почту.',
+        type: Boolean,
+        example: true,
+    })
+    emailVerified!: boolean;
 
     @ApiProperty({
         description: 'Порталы, к кабинету которых у человека доступ.',

@@ -44,7 +44,7 @@ export class CabinetTelegramInviteService {
         }
         if (!(await this.bot.isConfigured())) {
             throw new UserInputException(
-                'Telegram-бот April ещё не подключён — задайте его в «Настройках приложения» → «Telegram-боты»',
+                'Telegram-бот April ещё не подключён — задайте его в «Настройках April» → «Telegram-боты»',
             );
         }
         await this.revokePrevious(personKeys);

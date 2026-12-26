@@ -20,8 +20,28 @@ export class VendorSettingsPrismaRepository extends VendorSettingsRepository {
     }
 
     async upsert(row: VendorSettingUpsert): Promise<void> {
+        await this.upsertQuery(row);
+    }
+
+    async remove(key: string): Promise<void> {
+        await this.prisma.vendorSetting.deleteMany({ where: { key } });
+    }
+
+    async applyBatch(
+        upserts: readonly VendorSettingUpsert[],
+        removes: readonly string[],
+    ): Promise<void> {
+        await this.prisma.$transaction([
+            ...upserts.map(row => this.upsertQuery(row)),
+            this.prisma.vendorSetting.deleteMany({
+                where: { key: { in: [...removes] } },
+            }),
+        ]);
+    }
+
+    private upsertQuery(row: VendorSettingUpsert) {
         const now = new Date();
-        await this.prisma.vendorSetting.upsert({
+        return this.prisma.vendorSetting.upsert({
             where: { key: row.key },
             create: {
                 key: row.key,
@@ -38,10 +58,6 @@ export class VendorSettingsPrismaRepository extends VendorSettingsRepository {
                 updatedAt: now,
             },
         });
-    }
-
-    async remove(key: string): Promise<void> {
-        await this.prisma.vendorSetting.deleteMany({ where: { key } });
     }
 
     private toRow(row: VendorSetting): VendorSettingRow {

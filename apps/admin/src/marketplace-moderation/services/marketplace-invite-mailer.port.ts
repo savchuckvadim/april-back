@@ -12,7 +12,7 @@ export interface InviteMailPayload {
  * тот же приём, что у репозиториев модуля).
  *
  * Сервис выпуска зависит от этой абстракции, а не от реализации: рендер
- * React Email-шаблона (.tsx) и MailService живут в
+ * React Email-шаблона (.tsx) и MailSender живут в
  * MarketplaceInviteMailerService и в сервис выпуска не протекают.
  */
 export abstract class MarketplaceInviteMailer {

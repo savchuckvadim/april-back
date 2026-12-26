@@ -16,6 +16,7 @@ import {
     DAY,
     freshPortal,
     installRow,
+    invitedOwner,
     member,
     portalRow,
     settingsOf,
@@ -53,7 +54,13 @@ describe('строки базы → факты подключения', () => {
             approval: 'approved',
             updatedAt: DAY,
         });
-        expect(facts.ownerName).toBe('Петрова Анна');
+        expect(facts.owner).toEqual({
+            name: 'Петрова Анна',
+            email: 'anna@example.ru',
+            emailVerified: true,
+            hasPassword: true,
+            linked: true,
+        });
         expect(facts.webhook).toEqual({ set: true, looksLikeWebhook: true });
         expect(facts.widgets).toEqual({
             selected: 1,
@@ -74,10 +81,27 @@ describe('строки базы → факты подключения', () => {
         expect(facts.portal.client).toBeNull();
         expect(facts.portal.origin).toBe('manual');
         expect(facts.portal.approval).toBe('not_required');
-        expect(facts.ownerName).toBeNull();
+        expect(facts.owner).toBeNull();
         expect(facts.install.active).toBe(false);
         expect(facts.authMode).toEqual({ mode: 'auto', stored: false });
         expect(facts.entities).toEqual({ kind: 'legacy', marked: false });
+    });
+
+    it('владелец ещё не открыл письмо; без связи с Битрикс24', async () => {
+        const facts = await factsOf(
+            connectedPortal({
+                members: [
+                    member('member'),
+                    { ...invitedOwner(), bitrixUserId: null },
+                ],
+            }),
+        );
+        expect(facts.owner).toMatchObject({
+            emailVerified: false,
+            hasPassword: false,
+            linked: false,
+        });
+        expect(JSON.stringify(facts.owner)).not.toContain('unusable');
     });
 
     it('сотрудники: владелец входит в счёт, но сам по себе не «сотрудники»', async () => {

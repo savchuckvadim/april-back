@@ -72,16 +72,6 @@ export class PortalPrismaRepository implements PortalRepository {
 
         return createPortalEntityFromPrisma(result);
     }
-    async delete(id: number): Promise<void> {
-        await this.prisma.portal.delete({
-            where: { id: BigInt(id) },
-        });
-    }
-    async deleteByClientId(clientId: number): Promise<void> {
-        await this.prisma.portal.deleteMany({
-            where: { client_id: BigInt(clientId) },
-        });
-    }
     async findById(id: number): Promise<PortalEntity | null> {
         const result = await this.prisma.portal.findUnique({
             where: { id: BigInt(id) },
@@ -107,13 +97,6 @@ export class PortalPrismaRepository implements PortalRepository {
         });
         if (!result) return null;
         return createPortalEntityFromPrisma(result as PortalWithRelations);
-    }
-    async findByClientId(clientId: number): Promise<PortalEntity[] | null> {
-        const result = await this.prisma.portal.findMany({
-            where: { client_id: BigInt(clientId.toString()) },
-        });
-        if (!result) return null;
-        return result.map(portal => createPortalEntityFromPrisma(portal));
     }
     async findMany(): Promise<PortalEntity[] | null> {
         const result = await this.prisma.portal.findMany();

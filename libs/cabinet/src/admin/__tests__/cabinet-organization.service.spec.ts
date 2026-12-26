@@ -16,6 +16,8 @@ import { CabinetAdminService } from '../cabinet-admin.service';
 import { CabinetAppStatusService } from '../cabinet-app-status.service';
 import { CabinetOrganizationService } from '../cabinet-organization.service';
 
+const VERIFIED_AT = new Date('2026-12-20T09:00:00Z');
+
 const ctx = (clientId: bigint | null = null): CabinetContext =>
     ({
         portal: {
@@ -48,6 +50,7 @@ const member = (
             surname: 'Иванов',
             email: `u${userId}@alfacentr.ru`,
             password: userId === 1n ? 'hash' : null,
+            email_verified_at: userId === 1n ? VERIFIED_AT : null,
         },
         ...overrides,
     }) as unknown as MembershipWithUser;
@@ -177,6 +180,7 @@ describe('CabinetOrganizationService.overview', () => {
                 name: 'Иванов Пётр',
                 email: 'u1@alfacentr.ru',
                 hasPassword: true,
+                emailVerified: true,
             },
             members: 2,
             pending: 1,
@@ -198,6 +202,7 @@ describe('CabinetOrganizationService.overview', () => {
             name: 'Иванов Пётр',
             email: 'u1@alfacentr.ru',
             hasPassword: true,
+            emailVerified: true,
             portals: [
                 {
                     portalId: 12,
@@ -207,7 +212,10 @@ describe('CabinetOrganizationService.overview', () => {
                 { portalId: 13, domain: 'alfa-2.bitrix24.ru', role: 'member' },
             ],
         });
-        expect(people[1]?.hasPassword).toBe(false);
+        expect(people[1]).toMatchObject({
+            hasPassword: false,
+            emailVerified: false,
+        });
     });
 
     it('нет организации — 404', async () => {

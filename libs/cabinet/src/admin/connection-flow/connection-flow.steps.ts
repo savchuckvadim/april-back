@@ -32,7 +32,7 @@ export function connectionFlowSteps(
     const worksThroughApp = installActive && facts.authMode.mode === 'app';
     const steps: Record<ConnectionFlowStepCode, ConnectionFlowStep> = {
         client: clientStep(client),
-        owner: ownerStep(client, facts.ownerName),
+        owner: ownerStep(client, facts.owner),
         webhook: webhookStep(facts.webhook, worksThroughApp),
         app_keys: appKeysStep(facts.appKeys),
         install: installStep(facts.install),

@@ -38,6 +38,14 @@ export class MemoryVendorSettingsRepository extends VendorSettingsRepository {
         this.rows.delete(key);
         return Promise.resolve();
     }
+
+    async applyBatch(
+        upserts: readonly VendorSettingUpsert[],
+        removes: readonly string[],
+    ): Promise<void> {
+        for (const row of upserts) await this.upsert(row);
+        for (const key of removes) await this.remove(key);
+    }
 }
 
 /** «Шифрование» наоборот — достаточно, чтобы отличить хранимое от открытого. */

@@ -19,7 +19,7 @@ export function moscowDateTime(date: Date): string {
     return `${pad(msk.getUTCDate())}.${pad(msk.getUTCMonth() + 1)}.${msk.getUTCFullYear()} ${pad(msk.getUTCHours())}:${pad(msk.getUTCMinutes())}`;
 }
 
-/** Шаг мастера с названием из справочника. */
+/** Шаг мастера с названием из справочника; клиента он не ждёт. */
 export function flowStep(
     code: ConnectionFlowStepCode,
     status: ConnectionFlowStatus,
@@ -32,5 +32,6 @@ export function flowStep(
         status,
         summary,
         hint,
+        waiting: false,
     };
 }

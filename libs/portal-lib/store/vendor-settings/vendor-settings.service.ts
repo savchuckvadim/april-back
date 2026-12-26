@@ -14,6 +14,7 @@ import { PortalKeyCryptoService } from '../keys/portal-key-crypto.service';
 import {
     VendorSettingRow,
     VendorSettingsRepository,
+    VendorSettingUpsert,
 } from './vendor-settings.repository';
 
 /** TTL кэша таблицы, мс: правка в админке действует в течение минуты без выкладки. */
@@ -34,6 +35,13 @@ function sourceOf(
     if (admin !== null) return 'admin';
     if (env !== null) return 'env';
     return defaultValue !== null ? 'default' : 'none';
+}
+
+/** Одна настройка из набора, сохраняемого разом. */
+export interface VendorSettingChange {
+    key: VendorSettingKey;
+    /** Как в save: пусто или null — снять, маска секрета — оставить прежнее. */
+    value: string | null;
 }
 
 /** Настройка глазами админки: описание из реестра плюс состояние. */
@@ -146,6 +154,41 @@ export class VendorSettingsService implements VendorSettingsReader {
         this.invalidate();
         const rows = await this.rows();
         return this.view(definition, rows.get(key));
+    }
+
+    /**
+     * Сохранить набор настроек: сначала проверяются все значения, потом они
+     * пишутся одной транзакцией. Правила значения — как в save.
+     * @throws BadRequestException — не подошло хоть одно; не записано ничего
+     */
+    async saveMany(
+        changes: readonly VendorSettingChange[],
+        updatedBy: string | null,
+    ): Promise<VendorSettingView[]> {
+        const upserts: VendorSettingUpsert[] = [];
+        const removes: VendorSettingKey[] = [];
+        for (const { key, value } of changes) {
+            const definition = vendorSettingOf(key);
+            const trimmed = (value ?? '').trim();
+            if (!trimmed) {
+                removes.push(key);
+                continue;
+            }
+            if (trimmed === VENDOR_SECRET_MASK) continue;
+            const problem = definition.validate?.(trimmed) ?? null;
+            if (problem) throw new BadRequestException(problem);
+            upserts.push({
+                key,
+                value: definition.secret
+                    ? this.crypto.encrypt(trimmed)
+                    : trimmed,
+                isSecret: definition.secret,
+                updatedBy,
+            });
+        }
+        await this.repository.applyBatch(upserts, removes);
+        this.invalidate();
+        return this.views(changes.map(change => change.key));
     }
 
     /**

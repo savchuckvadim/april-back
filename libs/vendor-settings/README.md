@@ -17,6 +17,7 @@ env. Секреты хранятся зашифрованными и наруж�
 | Конструктор КП: цены | `KONSTRUKTOR_RABS_VAT_COEFFICIENT` — множитель НДС рабса региона, по умолчанию 1.22; читает `RabsVatService` из `@lib/garant` |
 | DaData: реквизиты | `DADATA_API_KEY`, `DADATA_SECRET_KEY` (секреты; поиск организации по ИНН/ОГРН и банка по БИК, читает `@lib/dadata`; имена ключей экспортируются как `DADATA_API_KEY_KEY`, `DADATA_SECRET_KEY_KEY`) |
 | Сервер оплат СБП | `APRIL_CONNECT_PAY_API_KEY` (секрет), `APRIL_CONNECT_PAY_BASE_URL` (по умолчанию `https://april-garant.ru`; допустим только `https:`, для `localhost` / `127.0.0.1` — и `http:`; проверка `validateHttpsUrl`, читает `@lib/april-connect`) |
+| Почта | `MAIL_HOST`, `MAIL_PORT`, `MAIL_LOGIN`, `MAIL_PASSWORD` (секрет), `SMTP_FROM` (пусто — адрес ящика); сохраняются только целиком через `admin/mail-settings` («Настройки → Почта»), общая ручка `PUT admin/vendor-settings/:key` их не принимает; ключи — `MAIL_SETTING_KEYS`, читает `@lib/mail` (`MailSettingsService`). Окружение — запасное |
 
 Реализация читателя (БД + env + кэш в минуту + шифрование) и админ-роуты —
 в `libs/portal-lib/store/vendor-settings` (`VendorSettingsModule` глобальный,

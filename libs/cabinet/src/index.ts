@@ -9,7 +9,6 @@ export {
     CabinetAdminModule,
     CabinetTelegramWebhookModule,
 } from './cabinet-api.module';
-export { CabinetMailTransportModule } from './infrastructure/cabinet-mail-transport.module';
 
 // Доставка в Telegram — для продуктов (отчёт собственнику, карточки, алерты)
 export { CabinetTelegramDeliveryService } from './telegram/cabinet-telegram-delivery.service';

@@ -13,9 +13,14 @@ import { connectionFlowSteps } from '../connection-flow/connection-flow.steps';
 export interface ConnectionBoardStep {
     code: ConnectionFlowStepCode;
     status: ConnectionFlowStatus;
+    /** Ждём клиента — шаг не держит остальные. */
+    waiting: boolean;
 }
 
-/** С чего продолжить: первый несделанный обязательный шаг. */
+/**
+ * С чего продолжить: первый несделанный обязательный шаг. Шаг, где ждём
+ * клиента, пропускается; остались только такие — первый из них.
+ */
 export type ConnectionBoardNextStep = Pick<
     ConnectionFlowStep,
     'code' | 'title' | 'hint'
@@ -55,10 +60,15 @@ export function toBoardPortal(
     const steps = connectionFlowSteps(facts);
     // Необязательный шаг не держит портал среди незаконченных.
     const required = steps.filter(step => !isOptionalFlowStep(step.code));
-    const next = required.find(step => step.status !== 'done');
+    const left = required.filter(step => step.status !== 'done');
+    const next = left.find(step => !step.waiting) ?? left[0];
     return {
         ...portal,
-        steps: steps.map(({ code, status }) => ({ code, status })),
+        steps: steps.map(({ code, status, waiting }) => ({
+            code,
+            status,
+            waiting,
+        })),
         doneCount: required.filter(step => step.status === 'done').length,
         totalCount: required.length,
         nextStep: next

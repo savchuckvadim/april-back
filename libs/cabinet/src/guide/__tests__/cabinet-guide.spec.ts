@@ -1,4 +1,5 @@
 import { ConfigService } from '@nestjs/config';
+import type { MailSettingsService } from '@lib/mail';
 import { Prisma } from 'generated/prisma';
 import { PrismaService } from '@lib/core/prisma/prisma.service';
 import { CabinetConfig } from '../../config/cabinet.config';
@@ -95,7 +96,7 @@ describe('чек-лист кабинета', () => {
         }
     });
 
-    it('вкладка «Сотрудники» описана: завести, роль, рассылки, Telegram, письмо', () => {
+    it('раздел «Сотрудники» описан: завести, роль, рассылки, Telegram, письмо', () => {
         const people = CABINET_GUIDE_SECTIONS.find(
             section => section.key === 'people',
         );
@@ -123,13 +124,34 @@ describe('чек-лист кабинета', () => {
         }
     });
 
-    it('виджеты меняются на своей странице, а не в «Настройках приложения»', () => {
+    it('у портала — разделы меню, а не вкладки: названия как в админке', () => {
+        const texts = [
+            ...CABINET_GUIDE_SECTIONS.map(section => section.markdown),
+            JSON.stringify(buildCabinetChecklist(READY)),
+        ];
+        for (const text of texts) {
+            expect(text).not.toMatch(/вкладк\S* (портала )?«/i);
+            expect(text).not.toContain('«Настройки приложения»');
+            expect(text).not.toContain('«Начать подключение»');
+        }
+    });
+
+    it('владелец подтверждает почту ссылкой, и шаги его не ждут', () => {
+        const connect = CABINET_GUIDE_SECTIONS.find(
+            section => section.key === 'connect',
+        );
+        expect(connect?.markdown).toContain('подтверждает почту');
+        expect(connect?.markdown).toContain('остальные шаги этого не ждут');
+        expect(LOCAL_APP_GUIDE).not.toContain('Подтверждение почты не нужно');
+    });
+
+    it('виджеты меняются на своей странице, а не в «Настройках April»', () => {
         const content = CABINET_GUIDE_SECTIONS.map(
             section => section.markdown,
         ).join('\n');
         for (const text of [content, LOCAL_APP_GUIDE]) {
             expect(text).toContain('«Подключение» → «Виджеты приложения»');
-            expect(text).not.toContain('«Настройки приложения» → «Виджеты»');
+            expect(text).not.toContain('«Настройки April» → «Виджеты»');
         }
         expect(LOCAL_APP_GUIDE).not.toContain('через запятую');
     });
@@ -166,7 +188,6 @@ describe('CabinetGuideService', () => {
         const env: Record<string, string> = {
             AUTH_JWT_SECRET: 'x',
             AUTH_ENABLED: 'true',
-            MAIL_HOST: '',
         };
         return new CabinetGuideService(
             prisma as PrismaService,
@@ -183,6 +204,9 @@ describe('CabinetGuideService', () => {
             {
                 check: () => Promise.resolve('ok'),
             } as unknown as CabinetCorsProbe,
+            {
+                current: () => Promise.resolve({ host: null }),
+            } as unknown as MailSettingsService,
         );
     }
 

@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma } from 'generated/prisma';
+import { MailSettingsService } from '@lib/mail';
 import { PrismaService } from '@lib/core/prisma/prisma.service';
 import { CabinetConfig } from '../config/cabinet.config';
 import type { CabinetRole } from '../domain/cabinet.constants';
@@ -40,16 +41,19 @@ export class CabinetGuideService {
         private readonly config: ConfigService,
         private readonly bot: ClientTelegramBotClient,
         private readonly corsProbe: CabinetCorsProbe,
+        private readonly mail: MailSettingsService,
     ) {}
 
     async build(): Promise<CabinetGuide> {
         const siteUrl = this.cabinetConfig.siteUrl();
-        const [counters, botTokenSet, botUsername, cors] = await Promise.all([
-            this.counters(),
-            this.bot.isConfigured(),
-            this.bot.botUsername(),
-            this.corsProbe.check(siteUrl),
-        ]);
+        const [counters, botTokenSet, botUsername, cors, mail] =
+            await Promise.all([
+                this.counters(),
+                this.bot.isConfigured(),
+                this.bot.botUsername(),
+                this.corsProbe.check(siteUrl),
+                this.mail.current(),
+            ]);
         const facts: CabinetGuideFacts = {
             tablesReady: counters !== null,
             authJwtSecretSet: Boolean(this.env('AUTH_JWT_SECRET')),
@@ -60,7 +64,7 @@ export class CabinetGuideService {
             botTokenSet,
             botUsername,
             webhookUrl: this.cabinetConfig.telegramWebhookUrl(),
-            mailHost: this.env('MAIL_HOST'),
+            mailHost: mail.host ?? '',
         };
         return {
             summary: CABINET_GUIDE_SUMMARY,

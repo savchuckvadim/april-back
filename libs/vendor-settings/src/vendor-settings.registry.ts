@@ -35,6 +35,7 @@ import {
     TRANSCRIPTION_WHISPER_SETTING_KEYS,
     TRANSCRIPTION_WHISPER_SETTINGS,
 } from './vendor-settings.transcription';
+import { MAIL_SETTING_KEYS, MAIL_SETTINGS } from './vendor-settings.mail';
 import { validateHosts, validateUrl } from './vendor-settings.validators';
 import {
     WIDGET_SETTING_KEYS,
@@ -51,6 +52,7 @@ export const VENDOR_SETTING_GROUPS = [
     'konstructor',
     'dadata',
     'april-connect',
+    'mail',
 ] as const;
 export type VendorSettingGroup = (typeof VENDOR_SETTING_GROUPS)[number];
 
@@ -79,6 +81,7 @@ export const VENDOR_SETTING_KEYS = [
     ...KONSTRUKTOR_SETTING_KEYS,
     ...DADATA_SETTING_KEYS,
     ...APRIL_CONNECT_SETTING_KEYS,
+    ...MAIL_SETTING_KEYS,
     'REPORT_SALES_PUBLIC_URL',
     'SUPPORT_CHAT_URL',
 ] as const;
@@ -160,6 +163,11 @@ export const VENDOR_SETTING_GROUP_INFO: Readonly<
         title: 'Сервер оплат СБП (april-garant.ru)',
         description:
             'Сервер, который по счёту выдаёт клиенту постоянную ссылку на оплату через СБП (ЮKassa) и сообщает нам об оплате. Значения действуют в течение минуты, без перезапуска.',
+    },
+    mail: {
+        title: 'Почта',
+        description:
+            'Исходящая почта: письма кабинета и коды подключения. Сохраняется целиком на странице «Настройки» → «Почта»; пока там не задано — действуют переменные окружения сервера.',
     },
 };
 
@@ -257,6 +265,7 @@ export const VENDOR_SETTINGS: readonly VendorSettingDefinition[] = [
     ...KONSTRUKTOR_SETTINGS,
     ...DADATA_SETTINGS,
     ...APRIL_CONNECT_SETTINGS,
+    ...MAIL_SETTINGS,
     ...WIDGET_SETTINGS,
     {
         key: 'REPORT_SALES_PUBLIC_URL',

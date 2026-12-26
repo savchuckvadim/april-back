@@ -82,9 +82,21 @@ export const member = (
         name: 'Анна',
         surname: 'Петрова',
         email: 'anna@example.ru',
+        email_verified_at: DAY,
+        password: '$2b$12$hash',
     },
     ...patch,
 });
+
+/** Владелец, который письмо ещё не открыл: ни пароля, ни подтверждения. */
+export const invitedOwner = (): ActiveMemberRow =>
+    member('owner', {
+        user: {
+            ...member('owner').user,
+            email_verified_at: null,
+            password: '!unusable!x',
+        },
+    });
 
 type PortalSettings = PortalAppSettingsValues<EnumPortalAppCode.portal>;
 

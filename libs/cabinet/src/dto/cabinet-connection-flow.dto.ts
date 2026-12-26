@@ -114,6 +114,14 @@ export class ConnectionFlowStepDto implements ConnectionFlowStep {
             'Токен обновляется сам; проверить сейчас — кнопка «Проверить подключение» в этом шаге.',
     })
     hint!: string;
+
+    @ApiProperty({
+        description:
+            'Ждём клиента, дальше по шагам можно идти: true — только у шага owner, пока владелец не подтвердил почту (status у него при этом warn).',
+        type: Boolean,
+        example: false,
+    })
+    waiting!: boolean;
 }
 
 export class ConnectionFlowDto

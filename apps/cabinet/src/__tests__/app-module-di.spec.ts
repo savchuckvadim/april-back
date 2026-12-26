@@ -1,7 +1,7 @@
 import { ConfigService } from '@nestjs/config';
 import { GlobalExceptionFilter } from '@lib/core';
 import { findMissingDependenciesDeep } from '@lib/core/testing/module-di-deep';
-import { MailerService } from '@nestjs-modules/mailer';
+import { MailSender } from '@lib/mail';
 import { TelegramService } from '@lib/telegram';
 import { VENDOR_SETTINGS_READER } from '@lib/vendor-settings';
 import { AppModule } from '../app.module';
@@ -28,7 +28,7 @@ describe('DI-граф приложения cabinet', () => {
             GlobalExceptionFilter,
             // Письма кабинета, тревоги логгера, настройки вендора: у
             // потребителей они необязательны, без модуля пропали бы молча
-            MailerService,
+            MailSender,
             TelegramService,
             VENDOR_SETTINGS_READER,
         ]) {

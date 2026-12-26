@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AdminClientModule } from './client/client.module';
+import { DeletionAdminModule } from './deletion/deletion-admin.module';
 import { AdminAppModule } from './app/app.module';
 import { AdminPortalModule } from './portal/portal.module';
 import { PortalBitrixLoadModule } from './portal/bitrix-load/portal-bitrix-load.module';
@@ -39,6 +40,7 @@ import { PortalSmartAdminModule } from '@lib/portal-lib/pbx-domain/portal-smart'
 import { PortalStoreAdminModule } from '@lib/portal-lib/store/portal-store.admin.module';
 import { VendorSettingsModule } from '@lib/portal-lib/store/vendor-settings/vendor-settings.module';
 import { VendorSettingsAdminModule } from './vendor-settings/vendor-settings-admin.module';
+import { MailSettingsAdminModule } from './mail-settings/mail-settings-admin.module';
 import { WidgetsAdminModule } from './widgets/widgets-admin.module';
 import { RenewalOfferLinkAdminModule } from '@lib/renewal-offer';
 import {
@@ -103,6 +105,9 @@ import {
 @Module({
     imports: [
         AdminClientModule,
+        // Удаление портала и клиента (26.12.2026): только пустых, с проверкой,
+        // что к ним ничего не привязано.
+        DeletionAdminModule,
         AdminAppModule,
         AdminPortalModule,
         PortalBitrixLoadModule,
@@ -216,9 +221,12 @@ import {
         PortalAppSettingsAdminModule,
         // Настройки уровня вендора (прокси за рубеж, ключи AI-сервисов
         // приложения): глобальный читатель для библиотек + админ-роуты
-        // страницы «Настройки приложения» (29.10.2026).
+        // страницы «Настройки April» (29.10.2026).
         VendorSettingsModule,
         VendorSettingsAdminModule,
+        // Почта: настройки из админки целиком и тестовое письмо
+        // (`admin/mail-settings`).
+        MailSettingsAdminModule,
         // Виджеты приложения April (25.12.2026): название, адрес фронта и
         // места встройки каждого виджета и справочник мест Битрикс24 —
         // страница «Подключение» → «Виджеты приложения»; хранение — те же
@@ -272,8 +280,7 @@ import {
         // Персональные ссылки на КП на следующий год: выдача, список, отзыв
         RenewalOfferLinkAdminModule,
         // Кабинет клиента-портала (07.11.2026): связь портала с организацией,
-        // участники и владелец, ссылки на пароль, Telegram. Почтовый
-        // транспорт даёт MarketplaceModerationModule (MailerModule глобальный).
+        // участники и владелец, ссылки на пароль, Telegram.
         CabinetAdminModule,
         // Картинки и видео сайта по местам кадров (09.11.2026): файлы в
         // storage/public/site-media, сайт читает их через apps/bot.

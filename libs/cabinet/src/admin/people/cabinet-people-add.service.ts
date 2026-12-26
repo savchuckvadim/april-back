@@ -12,10 +12,7 @@ import {
     CabinetMembershipService,
     requirePortal,
 } from '../../members/cabinet-membership.service';
-import {
-    CabinetMembershipRepository,
-    MembershipWithUser,
-} from '../../persistence/cabinet-membership.repository';
+import { CabinetMembershipRepository } from '../../persistence/cabinet-membership.repository';
 import { normalizeEmail } from '../../persistence/cabinet-user.repository';
 import { CabinetEmailConfirmService } from '../../session/cabinet-email-confirm.service';
 import type { IssuedLink } from '../../session/issued-link';
@@ -23,7 +20,7 @@ import {
     CabinetPeopleReadService,
     personOfMembership,
 } from './cabinet-people-read.service';
-import { assertBitrixUserFree } from './people-membership.util';
+import { assertPersonFree } from './people-membership.util';
 import type { PersonView } from './people.view';
 
 /** Письмо новому человеку: ссылка на пароль, на подтверждение почты, ничего. */
@@ -123,7 +120,10 @@ export class CabinetPeopleAddService {
         };
         try {
             assertPerson(person, seen);
-            await this.assertFree(ctx, person);
+            assertPersonFree(
+                await this.memberships.listByPortal(requirePortal(ctx).id),
+                person,
+            );
             const added = await this.members.add(ctx, {
                 email: person.email,
                 firstName: person.firstName.trim(),
@@ -140,31 +140,6 @@ export class CabinetPeopleAddService {
                 : reason;
         }
         return outcome;
-    }
-
-    /**
-     * Пользователь Битрикса свободен, а учётка с этим email не занята
-     * другим сотрудником: общий ящик двух людей переставил бы связь молча.
-     */
-    private async assertFree(
-        ctx: CabinetContext,
-        person: AddPersonInput,
-    ): Promise<void> {
-        const rows = await this.memberships.listByPortal(requirePortal(ctx).id);
-        const own =
-            rows.find(
-                row => normalizeEmail(row.user.email ?? '') === person.email,
-            ) ?? null;
-        if (own && isLinkedElsewhere(own, person.bitrixUserId)) {
-            throw new UserInputException(
-                'Учётка с этим email уже привязана к другому сотруднику Битрикс24 — укажите другой email или смените связь у неё',
-            );
-        }
-        // У снятой учётки связь осталась — с ней доступ и вернётся.
-        const bitrixUserId = person.bitrixUserId ?? own?.bitrixUserId;
-        if (bitrixUserId) {
-            assertBitrixUserFree(rows, bitrixUserId, own?.id ?? null);
-        }
     }
 
     /** Должность — после добавления; владельцу её не ставим. */
@@ -220,16 +195,4 @@ function assertPerson(person: AddPersonInput, seen: ReadonlySet<string>): void {
     if (!person.firstName.trim() || !person.lastName.trim()) {
         throw new UserInputException('Укажите имя и фамилию');
     }
-}
-
-function isLinkedElsewhere(
-    row: MembershipWithUser,
-    bitrixUserId: string | undefined,
-): boolean {
-    return Boolean(
-        !row.revokedAt &&
-            bitrixUserId &&
-            row.bitrixUserId &&
-            row.bitrixUserId !== bitrixUserId,
-    );
 }

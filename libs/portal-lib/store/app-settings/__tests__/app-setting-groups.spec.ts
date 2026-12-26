@@ -100,7 +100,7 @@ describe('категории настроек приложений', () => {
         },
     );
 
-    it('принадлежность сотрудников — своя группа со ссылкой на вкладку «Сотрудники»', () => {
+    it('принадлежность сотрудников — своя группа со ссылкой на раздел «Сотрудники»', () => {
         const schema = PORTAL_APP_SETTINGS_SCHEMA[EnumPortalAppCode.portal];
         for (const descriptor of [
             schema.peoplePartOpUserIds,

@@ -3,7 +3,6 @@ import {
     Get,
     Post,
     Put,
-    Delete,
     Body,
     Param,
     Query,
@@ -138,23 +137,5 @@ export class AdminPortalController {
     ): Promise<AdminPortalResponseDto> {
         const portal = await this.portalService.update(id, updatePortalDto);
         return portal;
-    }
-
-    @ApiOperation({ summary: 'Delete portal' })
-    @ApiResponse({
-        status: 200,
-        description: 'Portal deleted successfully',
-        type: Boolean,
-    })
-    @ApiResponse({
-        status: 404,
-        description: 'Portal not found',
-    })
-    @Delete(':id')
-    async deletePortal(
-        @Param('id', ParseIntPipe) id: number,
-    ): Promise<boolean> {
-        await this.portalService.delete(id);
-        return true;
     }
 }

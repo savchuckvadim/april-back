@@ -21,10 +21,10 @@ const portalWorld = (id: bigint): ConnectionFlowSources =>
             member('owner', {
                 portalId: id,
                 user: {
+                    ...member('owner').user,
                     id,
                     name: `Имя${id}`,
                     surname: 'Владелец',
-                    email: null,
                 },
             }),
         ],
@@ -59,12 +59,12 @@ describe('ConnectionFlowFactsReader', () => {
 
         const [first, fresh, third] = await reader.read();
 
-        expect(first.ownerName).toBe('Владелец Имя1');
+        expect(first.owner?.name).toBe('Владелец Имя1');
         expect(first.entities).toMatchObject({ status: 'installed' });
-        expect(fresh.ownerName).toBeNull();
+        expect(fresh.owner).toBeNull();
         expect(fresh.install.active).toBe(false);
         expect(fresh.webhook.set).toBe(false);
-        expect(third.ownerName).toBe('Владелец Имя3');
+        expect(third.owner?.name).toBe('Владелец Имя3');
         expect(third.portal.portalId).toBe(3);
     });
 

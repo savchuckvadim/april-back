@@ -143,7 +143,7 @@ Cookies не используются вовсе → нет проблем SameS
   обсуждение: повестка в docs/AUTH.md §5
 - Состав `SALES_PROVISION_STEPS` — подтвердить с владельцем (departament/konstructor-исключения помечены TODO в манифесте)
 - Включить AUTH_ENABLED=true в env admin (иначе @Roles не защищает модерацию); env: MARKETPLACE_CLIENT_ID/SECRET (pbx + pbx-install), PBX_API_URL+MARKETPLACE_ADMIN_KEY (admin), TELEGRAM_* (pbx/admin)
-- Письмо клиенту об одобрении (сейчас Telegram вендору + журнал; MailModule в admin не подключён сознательно — тянет Bull-процессор почты)
+- Письмо клиенту об одобрении (сейчас Telegram вендору + журнал; отправитель писем — `MailSender` из `@lib/mail`)
 - LicenseService: `app.info` + обработка ONAPPPAYMENT (этап 7 плана)
 - Типизированные домены `libs/bitrix` вместо MarketplaceBxClient (этап 3 плана)
 - Материалы модерации: сузить scope карточки (сейчас ≈все скоупы!), архив умных сценариев, скриншоты — [реестр](../../../../ai/marketplace/APP_PUBLICATION_DATA.md)

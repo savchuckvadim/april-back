@@ -17,7 +17,7 @@ import {
     installStep,
     webhookStep,
 } from '../connection-flow-portal.steps';
-import { InstallFacts } from '../connection-flow.facts';
+import { InstallFacts, OwnerFacts } from '../connection-flow.facts';
 import { moscowDateTime } from '../connection-flow.format';
 
 const AT = new Date('2026-12-15T07:05:00Z');
@@ -48,20 +48,74 @@ describe('шаги мастера подключения портала', () => 
     });
 
     describe('владелец кабинета', () => {
+        const owner: OwnerFacts = {
+            name: 'Петрова Анна',
+            email: 'anna@example.ru',
+            emailVerified: true,
+            hasPassword: true,
+            linked: true,
+        };
+
         it('нет организации — пока нельзя, отсылка к шагу «Клиент и портал»', () => {
             const step = ownerStep(null, null);
             expect(step.status).toBe('blocked');
+            expect(step.waiting).toBe(false);
             expect(step.hint).toContain('«Клиент и портал»');
         });
 
-        it('владелец не назначен — сделать', () => {
-            expect(ownerStep(CLIENT, null).status).toBe('todo');
+        it('владелец не назначен — сделать, ждать некого', () => {
+            const step = ownerStep(CLIENT, null);
+            expect(step.status).toBe('todo');
+            expect(step.waiting).toBe(false);
+            expect(step.hint).toContain('в этом шаге');
         });
 
-        it('назначен — сделано, с именем', () => {
-            const step = ownerStep(CLIENT, 'Петрова Анна');
+        it('почта подтверждена — сделано, с именем', () => {
+            const step = ownerStep(CLIENT, owner);
             expect(step.status).toBe('done');
+            expect(step.waiting).toBe(false);
             expect(step.summary).toBe('Владелец кабинета — Петрова Анна.');
+            expect(step.hint).toContain('Ничего делать не нужно');
+        });
+
+        it('подтверждена, но связи с Битрикс24 нет — сделано, в подсказке — что связать', () => {
+            const step = ownerStep(CLIENT, { ...owner, linked: false });
+            expect(step.status).toBe('done');
+            expect(step.waiting).toBe(false);
+            expect(step.hint).toContain('не связан с пользователем Битрикс24');
+            expect(step.hint).toContain('в этом шаге');
+        });
+
+        it.each([
+            ['пароля ещё нет', false, 'задаст пароль'],
+            ['пароль уже есть', true, 'нажмёт «Подтвердить»'],
+        ])(
+            'почта не подтверждена, %s — оговорка, ждём человека, остальные шаги не держит',
+            (_name, hasPassword, byPerson) => {
+                const step = ownerStep(CLIENT, {
+                    ...owner,
+                    emailVerified: false,
+                    hasPassword,
+                });
+                expect(step.status).toBe('warn');
+                expect(step.waiting).toBe(true);
+                expect(step.summary).toBe(
+                    'Владелец кабинета — Петрова Анна, почта anna@example.ru не подтверждена.',
+                );
+                expect(step.hint).toContain(byPerson);
+                expect(step.hint).toContain('можно в этом шаге');
+                expect(step.hint).toContain('Остальные шаги');
+            },
+        );
+
+        it('у учётки нет адреса — строка без пустого места', () => {
+            expect(
+                ownerStep(CLIENT, {
+                    ...owner,
+                    email: null,
+                    emailVerified: false,
+                }).summary,
+            ).toBe('Владелец кабинета — Петрова Анна, почта не подтверждена.');
         });
     });
 
@@ -208,7 +262,7 @@ describe('шаги мастера подключения портала', () => 
             const step = employeesStep(facts);
             expect(step.status).toBe('todo');
             expect(step.hint).toContain('необязательный');
-            expect(step.hint).toContain('вкладку портала «Сотрудники»');
+            expect(step.hint).toContain('раздел портала «Сотрудники»');
         });
 
         it('есть несвязанные — оговорка со счётом', () => {
@@ -222,7 +276,7 @@ describe('шаги мастера подключения портала', () => 
                 'Участников кабинета: 4, без связи с пользователем Битрикс24: 1.',
             );
             expect(step.hint).toContain('необязательный');
-            expect(step.hint).toContain('вкладке портала «Сотрудники»');
+            expect(step.hint).toContain('разделе портала «Сотрудники»');
         });
 
         it('все связаны — сделано со счётом', () => {
@@ -243,11 +297,11 @@ describe('шаги мастера подключения портала', () => 
             installed: [] as string[],
         };
 
-        it('не выбраны — сделать, где выбрать — вкладка «Настройки»', () => {
+        it('не выбраны — сделать, где выбрать — «Настройки приложений»', () => {
             const step = widgetsStep({ ...facts, selected: 0 }, true);
             expect(step.status).toBe('todo');
             expect(step.hint).toContain(
-                '«Настройки» → «Приложение April на портале»',
+                '«Настройки приложений» → «Приложение April на портале»',
             );
         });
 

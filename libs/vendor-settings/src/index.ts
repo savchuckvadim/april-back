@@ -15,4 +15,6 @@ export {
     type IntegerSettingRule,
     integerSettingValue,
     validateHttpsUrl,
+    validatePort,
 } from './vendor-settings.validators';
+export * from './vendor-settings.mail';

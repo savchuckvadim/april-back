@@ -19,8 +19,13 @@ import {
 } from '@nestjs/swagger';
 import { AprilConnectHealthClient } from '@lib/april-connect';
 import { CurrentUser } from '@lib/auth';
+import { UserInputException } from '@lib/core/filters/user-input.exception';
 import { VendorSettingsService } from '@lib/portal-lib/store/vendor-settings/vendor-settings.service';
-import { VENDOR_SETTING_KEYS, isVendorSettingKey } from '@lib/vendor-settings';
+import {
+    VENDOR_SETTING_KEYS,
+    isMailSettingKey,
+    isVendorSettingKey,
+} from '@lib/vendor-settings';
 import {
     UpdateVendorSettingDto,
     VendorSettingDto,
@@ -40,7 +45,7 @@ import {
 } from './services/telegram-bots.catalog';
 
 /**
- * Настройки приложения уровня вендора (April): исходящий прокси за рубеж и
+ * «Настройки April» — общие для всех порталов: исходящий прокси за рубеж и
  * ключи AI-сервисов. Значение из админки важнее переменной окружения с тем
  * же именем, применяется в течение минуты без выкладки. Секреты хранятся
  * зашифрованными и наружу не отдаются.
@@ -57,7 +62,7 @@ export class VendorSettingsController {
 
     @Get()
     @ApiOperation({
-        summary: 'Настройки приложения по группам',
+        summary: 'Настройки April по группам',
         description:
             'Все настройки реестра с описанием, инструкцией «где взять» и тем, что действует сейчас: админка, окружение или ничего.',
     })
@@ -138,7 +143,7 @@ export class VendorSettingsController {
     @ApiOperation({
         summary: 'Сохранить настройку',
         description:
-            'Пустое значение снимает настройку из админки — снова действует переменная окружения. Для секрета маска означает «оставить прежнее». Значение проверяется: адрес прокси должен быть полным https-адресом, хосты — именами через запятую.',
+            'Пустое значение снимает настройку из админки — снова действует переменная окружения. Для секрета маска означает «оставить прежнее». Значение проверяется: адрес прокси должен быть полным https-адресом, хосты — именами через запятую. Настройки почты этой ручкой не сохраняются.',
     })
     @ApiParam({
         name: 'key',
@@ -157,7 +162,7 @@ export class VendorSettingsController {
     })
     @ApiBadRequestResponse({
         description:
-            'Значение не прошло проверку реестра: кривой адрес прокси или мусор в списке хостов.',
+            'Значение не прошло проверку реестра: кривой адрес прокси или мусор в списке хостов; либо это настройка почты.',
     })
     @ApiNotFoundResponse({
         description: 'Такого ключа нет в реестре настроек.',
@@ -169,6 +174,11 @@ export class VendorSettingsController {
     ): Promise<VendorSettingDto> {
         if (!isVendorSettingKey(key)) {
             throw new NotFoundException(`Настройки «${key}» нет в реестре`);
+        }
+        if (isMailSettingKey(key)) {
+            throw new UserInputException(
+                'Почта сохраняется целиком: Настройки → Почта',
+            );
         }
         return new VendorSettingDto(
             await this.service.save(key, dto.value ?? null, login ?? null),

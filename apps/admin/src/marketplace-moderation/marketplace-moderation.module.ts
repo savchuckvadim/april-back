@@ -1,12 +1,8 @@
 import { Module } from '@nestjs/common';
 import { HttpModule } from '@nestjs/axios';
-import { ConfigModule, ConfigService } from '@nestjs/config';
-import { MailerModule } from '@nestjs-modules/mailer';
 import { TelegramService } from '@lib/telegram';
 import { EgressProxyModule } from '@lib/egress-proxy';
-import { MailService } from '@lib/mail';
-import { StorageService } from '@lib/core/storage';
-import { getMailerConfig } from '@lib/core/config/mail/mailer.config';
+import { MailModule } from '@lib/mail';
 import { PrismaModule } from '@lib/core/prisma/prisma.module';
 import { MarketplaceModerationController } from './controllers/marketplace-moderation.controller';
 import { MarketplaceModerationService } from './services/marketplace-moderation.service';
@@ -30,11 +26,7 @@ import { MarketplaceInvitePrismaRepository } from './repositories/marketplace-in
  * TelegramService — провайдером, НЕ модулем: TelegramController открыл бы
  * публичную ручку отправки. Уведомления — best-effort.
  *
- * MailService — тем же приёмом провайдером, а НЕ через MailModule: тот
- * @Global и тянет за собой публичный MailController и Bull-процессор
- * очереди писем (в admin.module MailModule сознательно закомментирован).
- * Транспорт письмам даёт MailerModule.forRootAsync ниже; StorageService —
- * зависимость конструктора MailService (нужен только его offer-сценарию).
+ * Письма с кодом уходят общим отправителем из MailModule.
  */
 @Module({
     imports: [
@@ -42,11 +34,7 @@ import { MarketplaceInvitePrismaRepository } from './repositories/marketplace-in
         HttpModule,
         // Для TelegramService-провайдера: Bot API только через исходящий прокси.
         EgressProxyModule,
-        MailerModule.forRootAsync({
-            imports: [ConfigModule],
-            useFactory: getMailerConfig,
-            inject: [ConfigService],
-        }),
+        MailModule,
     ],
     controllers: [MarketplaceModerationController],
     providers: [
@@ -64,8 +52,6 @@ import { MarketplaceInvitePrismaRepository } from './repositories/marketplace-in
         },
         MarketplaceModerationService,
         MarketplaceInviteService,
-        MailService,
-        StorageService,
         TelegramService,
     ],
 })

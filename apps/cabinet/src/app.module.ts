@@ -4,7 +4,7 @@ import { LoggerModule } from '@lib/logger';
 import { MetricsModule } from '@lib/metrics';
 import { PrismaModule } from '@/core/prisma/prisma.module';
 import { GlobalExceptionFilter, HealthModule } from '@/core';
-import { CabinetApiModule, CabinetMailTransportModule } from '@lib/cabinet';
+import { CabinetApiModule } from '@lib/cabinet';
 import { VendorSettingsModule } from '@lib/portal-lib/store/vendor-settings/vendor-settings.module';
 import { TelegramSenderModule } from '@lib/telegram';
 import { AiSettingsModule } from './ai-settings/ai-settings.module';
@@ -33,8 +33,6 @@ import { AiSettingsModule } from './ai-settings/ai-settings.module';
         // Настройки вендора из админки (клиентский Telegram-бот, прокси за
         // рубеж) — глобальный читатель для библиотек приложения
         VendorSettingsModule,
-        // Письма кабинета; без MAIL_HOST не уходят, приложение работает
-        CabinetMailTransportModule.forApp(),
         CabinetApiModule,
         // Материалы AI клиента по его порталам (/ai-settings/*)
         AiSettingsModule,
