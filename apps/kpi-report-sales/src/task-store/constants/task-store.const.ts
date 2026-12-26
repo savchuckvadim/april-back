@@ -37,9 +37,17 @@ export const KPI_TASK_STORE_SELECT: readonly string[] = [
 
 /**
  * Наименьший правдоподобный год даты задачи: раньше — «нулевая» дата
- * Битрикса (0000-00-00 у старых задач), в хранилище она пишется пустой.
+ * Битрикса (0000-00-00 у старых задач) или опечатка в годе (0203 вместо
+ * 2026). Такие даты в хранилище пишутся пустыми, срок — началом этого года.
  */
 export const KPI_TASK_STORE_MIN_YEAR = 2000;
+
+/** Начало `KPI_TASK_STORE_MIN_YEAR` (UTC, мс) — самый ранний срок в хранилище. */
+export const KPI_TASK_STORE_MIN_MOMENT_MS = Date.UTC(
+    KPI_TASK_STORE_MIN_YEAR,
+    0,
+    1,
+);
 
 /** Сколько id в одном фильтре `ID: [...]` (страница Битрикса — 50). */
 export const KPI_TASK_STORE_BY_ID_CHUNK = 50;

@@ -7,6 +7,8 @@ import {
 import { rawTask } from './task-store.fixture';
 
 const MSK = ETimeZone.EUROPE_MOSCOW;
+/** Самый ранний срок хранилища — вместо срока с невозможным годом. */
+const EARLIEST_DEADLINE = new Date('2000-01-01T00:00:00Z');
 
 describe('kpiTaskFactRowOf (строка tasks.task.list → строка хранилища)', () => {
     it('даты со смещением → моменты UTC, номера — числа, статус — REAL_STATUS', () => {
@@ -73,7 +75,7 @@ describe('kpiTaskFactRowOf (строка tasks.task.list → строка хра
         '-0001-11-30T00:00:00+02:30',
         '1899-12-30T00:00:00+02:30',
     ])(
-        '«нулевая» дата %s — null: задача пишется, перечитка не срывается',
+        '«нулевая» дата %s: задача пишется — срок самый ранний, остальное пусто',
         zero => {
             const row = kpiTaskFactRowOf(
                 {
@@ -92,11 +94,32 @@ describe('kpiTaskFactRowOf (строка tasks.task.list → строка хра
                     taskId: 11,
                     status: 5,
                     createdAt: null,
-                    deadlineAt: null,
+                    deadlineAt: EARLIEST_DEADLINE,
                     closedAt: null,
                     changedAt: new Date('2026-12-21T16:30:05Z'),
                 }),
             );
+        },
+    );
+
+    it.each([
+        '0003-12-21T10:59:17+03:00',
+        '0007-02-27T14:29:17+03:00',
+        '0203-12-08T16:27:17+03:00',
+    ])('срок с опечаткой в годе %s остаётся прошедшим, как в Битриксе', typo => {
+        const row = kpiTaskFactRowOf({ ...rawTask(12), deadline: typo }, MSK);
+        expect(row?.deadlineAt).toEqual(EARLIEST_DEADLINE);
+    });
+
+    it.each([null, undefined, '', '  ', false])(
+        'срок не указан (%p) — null, задача не просрочена',
+        empty => {
+            const row = kpiTaskFactRowOf(
+                { ...rawTask(13), deadline: empty },
+                MSK,
+            );
+            expect(row).not.toBeNull();
+            expect(row?.deadlineAt).toBeNull();
         },
     );
 
