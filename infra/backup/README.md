@@ -4,6 +4,9 @@
 ключей от хранилищ не знает: взлом прода не даёт доступа к копиям. Каждая забирающая сторона работает
 независимо, своим ключом.
 
+Исключение — узел кластера (`infra/ha`): он снимает копию сам с себя, без SSH (`PROD_SSH=local`). Настройки,
+переключение и что при этом теряется — в [infra/ha/backup](../ha/backup/README.md); ниже — про прод и SSH.
+
 | Часть | Что | Как |
 |---|---|---|
 | `db` | дамп MySQL из `DATABASE_URL` прода | `mysqldump --single-transaction` из образа `mysql:8.0`, gzip, потоком |
@@ -74,6 +77,8 @@ docker exec -e MYSQL_PWD=check restore-check mysql -uroot -e \
    WHERE table_schema NOT IN ('mysql','sys','performance_schema','information_schema') GROUP BY table_schema"
 docker rm -f restore-check
 ```
+
+На Linux то же самое делает `pull/backup-verify.sh` (настройки — те же, что у `backup-pull.sh`).
 
 Числа таблиц и строк сверить с админкой («Журналы» / статистика). Копия, которую ни разу не
 восстанавливали, — не копия.

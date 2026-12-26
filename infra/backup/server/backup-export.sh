@@ -15,6 +15,13 @@
 #   FRONT_DIR=/var/www/html/next/monorepo
 #   MYSQL_CLIENT_IMAGE=mysql:8.0     # клиент mysqldump из образа, на хост ставить не нужно
 #   DUMP_DATABASES=                  # пусто — база из DATABASE_URL; иначе список через пробел
+#   CONFIG_PATHS=                    # свой список для config: абсолютные пути и маски через пробел;
+#                                    # чего нет — пропускается. Пусто — список из export_config
+# На узле кластера (образец — infra/ha/backup/backup.env.example):
+#   DB_SOURCE=cluster                # дамп из MySQL этого узла; DATABASE_URL не читается вовсе —
+#                                    # в .env узла там старая база. Тогда DUMP_DATABASES обязателен
+#   CLUSTER_MYSQL_CONTAINER=cluster-mysql-1
+#   CLUSTER_ENV_FILE=/opt/april/cluster/.env   # отсюда берётся MYSQL_ROOT_PASSWORD
 set -euo pipefail
 
 ENV_FILE="${BACKUP_ENV:-/etc/april-backup/backup.env}"
@@ -24,8 +31,15 @@ ENV_FILE="${BACKUP_ENV:-/etc/april-backup/backup.env}"
 PROD_DIR="${PROD_DIR:-/var/www/html/back-mono.april-app}"
 FRONT_DIR="${FRONT_DIR:-/var/www/html/next/monorepo}"
 MYSQL_CLIENT_IMAGE="${MYSQL_CLIENT_IMAGE:-mysql:8.0}"
+DB_SOURCE="${DB_SOURCE:-url}"
+CLUSTER_MYSQL_CONTAINER="${CLUSTER_MYSQL_CONTAINER:-cluster-mysql-1}"
+CLUSTER_ENV_FILE="${CLUSTER_ENV_FILE:-/opt/april/cluster/.env}"
+# --single-transaction: без блокировок таблиц InnoDB
+DUMP_OPTIONS=(--single-transaction --quick --routines --triggers --events --hex-blob
+    --set-gtid-purged=OFF --no-tablespaces)
 
 fail() { echo "backup-export: $*" >&2; exit 1; }
+case "$DB_SOURCE" in url|cluster) ;; *) fail "DB_SOURCE=${DB_SOURCE}: можно cluster или пусто" ;; esac
 
 # DATABASE_URL из .env проекта: mysql://user:pass@host:port/db?params
 database_url() {
@@ -51,16 +65,50 @@ parse_url() {
     DB_NAME="${rest%%\?*}"
 }
 
-export_db() {
+export_db_url() {
     parse_url "$(database_url)"
     local dbs="${DUMP_DATABASES:-$DB_NAME}"
-    # --single-transaction: без блокировок таблиц InnoDB; пароль — через окружение, не в ps.
+    # пароль — через окружение, не в ps.
     # shellcheck disable=SC2086
     docker run --rm -i --network host -e MYSQL_PWD="$DB_PASS" "$MYSQL_CLIENT_IMAGE" \
         mysqldump -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" \
-        --single-transaction --quick --routines --triggers --events --hex-blob \
-        --set-gtid-purged=OFF --no-tablespaces --databases $dbs \
+        "${DUMP_OPTIONS[@]}" --databases $dbs \
         | gzip -6
+}
+
+# ---------- узел кластера ----------
+# Команда в контейнере MySQL этого узла. -e MYSQL_PWD без значения: docker берёт его из своего
+# окружения, поэтому пароля нет ни в одной командной строке.
+in_cluster() { MYSQL_PWD="$DB_PASS" docker exec -e MYSQL_PWD "$CLUSTER_MYSQL_CONTAINER" "$@"; }
+
+# Пароль root и проверка, что узел в строю: догоняющий или выпавший узел отдал бы устаревшую копию.
+open_cluster() {
+    local state
+    [ -n "${DUMP_DATABASES:-}" ] || fail "DB_SOURCE=cluster: задай DUMP_DATABASES в ${ENV_FILE}"
+    [ -r "$CLUSTER_ENV_FILE" ] || fail "нет файла ${CLUSTER_ENV_FILE} с паролем базы узла"
+    DB_PASS=$(tr -d '\r' < "$CLUSTER_ENV_FILE" | sed -n 's/^MYSQL_ROOT_PASSWORD=//p' | tail -n 1)
+    DB_PASS="${DB_PASS%\"}"; DB_PASS="${DB_PASS#\"}"; DB_PASS="${DB_PASS%\'}"; DB_PASS="${DB_PASS#\'}"
+    [ -n "$DB_PASS" ] || fail "в ${CLUSTER_ENV_FILE} нет MYSQL_ROOT_PASSWORD"
+    state=$(in_cluster mysql -uroot -N -B -e "SELECT member_state
+        FROM performance_schema.replication_group_members WHERE member_id = @@server_uuid") ||
+        fail "MySQL узла не отвечает (контейнер ${CLUSTER_MYSQL_CONTAINER})"
+    [ "$state" = ONLINE ] ||
+        fail "узел не в строю кластера (состояние: ${state:-вне группы}, нужно ONLINE) — копия была бы устаревшей"
+}
+
+export_db_cluster() {
+    open_cluster
+    # shellcheck disable=SC2086
+    in_cluster mysqldump -uroot "${DUMP_OPTIONS[@]}" --databases $DUMP_DATABASES | gzip -6
+}
+
+export_db() { if [ "$DB_SOURCE" = cluster ]; then export_db_cluster; else export_db_url; fi; }
+
+# На узле «ok» значит ещё и «дамп снять можно»: забирающая сторона остановится до того,
+# как положит в архив пустой снимок базы.
+answer_ping() {
+    [ "$DB_SOURCE" != cluster ] || open_cluster
+    echo ok
 }
 
 export_files() {
@@ -70,19 +118,33 @@ export_files() {
     tar -C "$PROD_DIR" -czf - "${parts[@]}"
 }
 
+# Существующие файлы из CONFIG_PATHS, без начального «/» — для tar -C /
+custom_config_paths() {
+    local path
+    # без кавычек: список через пробел, маски раскрывает оболочка
+    for path in $CONFIG_PATHS; do
+        [[ "$path" == /* ]] || fail "CONFIG_PATHS: нужен абсолютный путь, получено «${path}»"
+        if [ -e "$path" ]; then echo "${path#/}"; fi
+    done
+}
+
 # Всё, что не лежит в git и нужно, чтобы поднять бэк и фронт на другом сервере:
 # .env бэка и фронта (корневые и apps/*/.env), ports.env бэка, настройки nginx.
-# Пути в архиве: back/…, front/…, nginx/…
+# Пути в архиве: back/…, front/…, nginx/…; остальное из CONFIG_PATHS — полным путём (opt/april/…).
 export_config() {
     local list
     list=$(mktemp)
     # shellcheck disable=SC2064
     trap "rm -f '$list'" EXIT
-    (cd / && {
-        ls -d "${PROD_DIR#/}/.env" "${PROD_DIR#/}"/apps/*/.env "${PROD_DIR#/}/infra/compose/ports.env" 2>/dev/null || true
-        ls -d "${FRONT_DIR#/}/.env" "${FRONT_DIR#/}"/apps/*/.env 2>/dev/null || true
-        ls -d etc/nginx/sites-available etc/nginx/nginx.conf etc/nginx/conf.d 2>/dev/null || true
-    }) > "$list"
+    if [ -n "${CONFIG_PATHS:-}" ]; then
+        custom_config_paths > "$list"
+    else
+        (cd / && {
+            ls -d "${PROD_DIR#/}/.env" "${PROD_DIR#/}"/apps/*/.env "${PROD_DIR#/}/infra/compose/ports.env" 2>/dev/null || true
+            ls -d "${FRONT_DIR#/}/.env" "${FRONT_DIR#/}"/apps/*/.env 2>/dev/null || true
+            ls -d etc/nginx/sites-available etc/nginx/nginx.conf etc/nginx/conf.d 2>/dev/null || true
+        }) > "$list"
+    fi
     [ -s "$list" ] || fail "не найдено ни одного файла настроек"
     tar -C / -czf - \
         --transform "s|^${PROD_DIR#/}|back|" \
@@ -95,6 +157,6 @@ case "${SSH_ORIGINAL_COMMAND:-${1:-}}" in
     db) export_db ;;
     files) export_files ;;
     config) export_config ;;
-    ping) echo ok ;;
+    ping) answer_ping ;;
     *) fail "неизвестная команда; можно: db, files, config, ping" ;;
 esac
