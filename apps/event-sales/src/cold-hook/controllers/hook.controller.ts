@@ -27,8 +27,11 @@ export class EventSalesHookController {
      */
     @Post('cold-call')
     @ApiOperation({
+        deprecated: true,
         summary: 'Поставить холодный звонок',
         description:
+            'Устарело: первая версия холодного звонка выводится из работы и ' +
+            'будет удалена, вместо неё — `cold-call-v2`. ' +
             'Принимает хук холодного звонка и кладёт его в silence-буфер на ' +
             'отложенную обработку. Создание сделок, задачи и элементов KPI в ' +
             'Bitrix выполняется асинхронно после окна тишины. Дедлайн (query ' +
@@ -53,6 +56,9 @@ export class EventSalesHookController {
         @Query() dto: ColdCallQueryDto,
     ): Promise<ColdCallHookResponseDto> {
         const domain = body.auth.domain;
+        this.logger.warn(
+            `Устаревший хук холодного звонка v1 (cold-call) всё ещё зовёт портал ${domain} — перевести на cold-call-v2`,
+        );
         this.logger.log(
             `[DEADLINE][controller] POST cold-call domain=${domain} ` +
                 `entityType=${dto.entityType} entityId=${dto.entityId} ` +

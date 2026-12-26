@@ -4,6 +4,7 @@ import {
     AppRole,
     currentAppRole,
     isActiveRole,
+    queuesWorkInRole,
     resolveAppRole,
 } from '../app-role';
 
@@ -43,6 +44,15 @@ describe('isActiveRole', () => {
     it('любая роль, кроме active, прав прода не получает', () => {
         const active = APP_ROLE_VALUES.filter(isActiveRole);
         expect(active).toEqual([AppRole.ACTIVE]);
+    });
+});
+
+describe('queuesWorkInRole', () => {
+    it('резерв очереди не разбирает, прод и репетиция — разбирают', () => {
+        expect(APP_ROLE_VALUES.filter(queuesWorkInRole)).toEqual([
+            AppRole.ACTIVE,
+            AppRole.REHEARSAL,
+        ]);
     });
 });
 

@@ -5,6 +5,7 @@ export const QUEUE_METRIC = {
     running: 'queue_jobs_running',
     backlog: 'queue_jobs',
     stalled: 'queue_jobs_stalled_total',
+    strictOwner: 'queue_strict_owner',
 } as const;
 
 /** Состояния задач в `queue_jobs`: ждут, считаются, отложены. */

@@ -17,6 +17,9 @@ import {
 /**
  * Обрабатывает множество хуков
  *
+ * @deprecated Холодный звонок v1 не используется и будет удалён; рабочая
+ * версия — cold-hook-v2. Перед удалением: этот же обработчик зовёт
+ * `event-sales-lead-hook/cold-call` (lead-hook/services).
  */
 @Injectable()
 export class ColdHooksHandlerService {

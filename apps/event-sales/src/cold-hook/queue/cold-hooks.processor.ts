@@ -14,6 +14,10 @@ import { IColdHookSilenceHandlerData } from '../type/cold-hook-silence.interface
 import { Job } from 'bull';
 import { ColdHooksHandlerService } from '../services/silence/cold-hooks-handler.service';
 
+/**
+ * @deprecated Холодный звонок v1 не используется и будет удалён; рабочая
+ * версия — cold-hook-v2.
+ */
 @Injectable()
 @Processor(QueueNames.EVENT_SALES_COLD_CALL)
 export class ColdHooksProcessor {

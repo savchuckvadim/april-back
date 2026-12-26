@@ -6,6 +6,7 @@ import { QueueDispatcherService } from './dispatch/queue-dispatcher.service';
 import { QueueConcurrencyService } from './concurrency/queue-concurrency.service';
 import { QueueLaneService } from './concurrency/queue-lane.service';
 import { QueueNames } from './constants/queue-names.enum';
+import { strictQueueOwnerProvider } from './strict-owner/strict-queue-owner.service';
 import { createRedisOptions } from '@lib/core/redis/redis.config';
 
 @Module({
@@ -27,6 +28,8 @@ import { createRedisOptions } from '@lib/core/redis/redis.config';
         QueueDispatcherService,
         QueueConcurrencyService,
         QueueLaneService,
+        // Строгие очереди разбирает один сервер (флаг STRICT_QUEUE_OWNER)
+        strictQueueOwnerProvider,
     ],
     exports: [
         QueueDispatcherService,
