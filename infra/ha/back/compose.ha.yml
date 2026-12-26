@@ -85,7 +85,7 @@ x-ha-env-small: &ha-env-small
 # Порт приложения публикуется ещё и на адресе WireGuard узла (в прод-файле — только 127.0.0.1;
 # списки ports складываются). Снаружи он не виден, а nginx соседнего узла ходит на него как на
 # запасной: пока приложение здесь перезапускается при выкладке, запрос обслуживает сосед
-# (infra/ha/nginx). У rq и cabinet имён снаружи нет — им это не нужно.
+# (infra/ha/nginx). У rq имени снаружи нет — ему это не нужно.
 services:
   back:
     <<: *mem-small
@@ -154,6 +154,8 @@ services:
     environment: *ha-env-small
   cabinet:
     <<: *mem-small
+    # то же имя переменной с запасным старым, что и в docker-compose.prod.yml
+    ports: ['${WG_IP}:${CABINET_HOST_PORT:-${BITRIX_APP_CLIENT_HOST_PORT:-8345}}:3000']
     depends_on: !reset {}
     networks: [app-network, april]
     environment: *ha-env-small
