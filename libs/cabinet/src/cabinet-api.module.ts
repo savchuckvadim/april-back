@@ -33,6 +33,7 @@ import { CabinetConnectionFlowAdminController } from './admin/connection-flow/ca
 import { CabinetConnectionFlowService } from './admin/connection-flow/cabinet-connection-flow.service';
 import { ConnectionFlowFactsReader } from './admin/connection-flow/connection-flow-facts.reader';
 import { CabinetConnectionBoardService } from './admin/connections/cabinet-connection-board.service';
+import { CabinetConnectionOwnerService } from './admin/connections/cabinet-connection-owner.service';
 import { CabinetConnectionStartService } from './admin/connections/cabinet-connection-start.service';
 import { CabinetConnectionsAdminController } from './admin/connections/cabinet-connections.admin.controller';
 import { CabinetFeaturesAdminController } from './admin/features/cabinet-features.admin.controller';
@@ -111,6 +112,7 @@ export class CabinetApiModule {}
         CabinetConnectionFlowService,
         ConnectionFlowFactsReader,
         CabinetConnectionStartService,
+        CabinetConnectionOwnerService,
         CabinetConnectionBoardService,
         CabinetPeopleReadService,
         CabinetPeopleListsService,

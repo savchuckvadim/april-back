@@ -31,6 +31,14 @@ export class ConnectionBoardStepDto implements ConnectionBoardStep {
         example: 'todo',
     })
     status!: ConnectionFlowStatus;
+
+    @ApiProperty({
+        description:
+            'Ждём клиента, дальше по шагам можно идти: true — только у шага owner, пока владелец не подтвердил почту.',
+        type: Boolean,
+        example: false,
+    })
+    waiting!: boolean;
 }
 
 export class ConnectionBoardNextStepDto implements ConnectionBoardNextStep {
@@ -85,7 +93,7 @@ export class ConnectionBoardPortalDto
 
     @ApiProperty({
         description:
-            'Первый несделанный обязательный шаг — с него продолжать; null — обязательные шаги сделаны все.',
+            'С чего продолжить: первый несделанный обязательный шаг, где не ждём клиента; остались только ждущие — первый из них; null — обязательные шаги сделаны все.',
         type: ConnectionBoardNextStepDto,
         nullable: true,
     })

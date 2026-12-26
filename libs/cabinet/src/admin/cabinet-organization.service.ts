@@ -4,9 +4,10 @@ import {
     Injectable,
     NotFoundException,
 } from '@nestjs/common';
-import { Portal } from 'generated/prisma';
+import { Portal, User } from 'generated/prisma';
 import { CabinetContext } from '../domain/cabinet-context';
 import { PasswordHasher } from '../infrastructure/password-hasher';
+import { isEmailVerified } from '../members/cabinet-member.view';
 import { requirePortal } from '../members/cabinet-membership.service';
 import {
     CabinetMembershipRepository,
@@ -25,6 +26,7 @@ import { CabinetAppStatusService } from './cabinet-app-status.service';
 import { normalizeClientEmail } from './client-email.util';
 import {
     CabinetOrganizationOverview,
+    CabinetOrganizationOwner,
     CabinetOrganizationPerson,
     CabinetOrganizationPortal,
     personName,
@@ -123,13 +125,7 @@ export class CabinetOrganizationService {
             approvalStatus: portal.approval_status,
             appInstalled: app.installed,
             bitrixAuthMode: app.bitrixAuthMode,
-            owner: owner
-                ? {
-                      name: personName(owner.user),
-                      email: owner.user.email,
-                      hasPassword: this.hasher.isUsable(owner.user.password),
-                  }
-                : null,
+            owner: owner ? this.account(owner.user) : null,
             members: rows.filter(isActiveMember).length,
             pending: rows.filter(
                 row => row.revokedAt === null && row.role === 'pending',
@@ -149,9 +145,7 @@ export class CabinetOrganizationService {
                 const key = String(row.userId);
                 const person = byUser.get(key) ?? {
                     userId: Number(row.userId),
-                    name: personName(row.user),
-                    email: row.user.email,
-                    hasPassword: this.hasher.isUsable(row.user.password),
+                    ...this.account(row.user),
                     portals: [],
                 };
                 person.portals.push({
@@ -163,5 +157,14 @@ export class CabinetOrganizationService {
             }
         });
         return [...byUser.values()];
+    }
+
+    private account(user: User): CabinetOrganizationOwner {
+        return {
+            name: personName(user),
+            email: user.email,
+            hasPassword: this.hasher.isUsable(user.password),
+            emailVerified: isEmailVerified(user),
+        };
     }
 }

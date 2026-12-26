@@ -21,6 +21,8 @@ import {
     DAY,
     freshPortal,
     installRow,
+    invitedOwner,
+    member,
     portalRow,
     readerOf,
     settingsOf,
@@ -88,6 +90,7 @@ describe('CabinetConnectionFlowService (мастер подключения по
             ...CONNECTION_FLOW_STEPS,
         ]);
         expect(flow.steps.every(step => step.status === 'done')).toBe(true);
+        expect(flow.steps.some(step => step.waiting)).toBe(false);
         for (const step of flow.steps) {
             expect(step.title.length).toBeGreaterThan(5);
             expect(step.summary.length).toBeGreaterThan(5);
@@ -131,6 +134,22 @@ describe('CabinetConnectionFlowService (мастер подключения по
             widgets: 'todo',
             entities: 'todo',
             auth_mode: 'todo',
+        });
+    });
+
+    it('владелец не подтвердил почту — ждёт только его шаг, остальные сделаны', async () => {
+        const { service } = setup(
+            connectedPortal({ members: [invitedOwner(), member('member')] }),
+        );
+
+        const { steps } = await service.flow(ctxOf());
+
+        const notDone = steps.filter(step => step.status !== 'done');
+        expect(notDone).toHaveLength(1);
+        expect(notDone[0]).toMatchObject({
+            code: 'owner',
+            status: 'warn',
+            waiting: true,
         });
     });
 

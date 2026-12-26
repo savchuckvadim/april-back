@@ -6,6 +6,7 @@ export interface CabinetOrganizationOwner {
     email: string | null;
     /** Пароль задан — может входить с сайта. */
     hasPassword: boolean;
+    emailVerified: boolean;
 }
 
 /** Портал организации: кто владелец, сколько людей, есть ли приложение. */
@@ -39,6 +40,7 @@ export interface CabinetOrganizationPerson {
     name: string;
     email: string | null;
     hasPassword: boolean;
+    emailVerified: boolean;
     portals: CabinetOrganizationPersonPortal[];
 }
 

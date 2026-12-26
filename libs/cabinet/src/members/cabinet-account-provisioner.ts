@@ -22,6 +22,22 @@ export interface ProvisionAccountInput {
 export class CabinetAccountProvisioner {
     constructor(private readonly users: CabinetUserRepository) {}
 
+    /**
+     * Проверка без записи: учётку с этим email можно взять в организацию.
+     *
+     * @param clientId null — организация ещё не создана: чужая для неё любая
+     *   учётка, у которой организация уже есть
+     * @throws ConflictException — учётка принадлежит другой организации
+     */
+    async assertAvailable(
+        email: string,
+        clientId: bigint | null,
+    ): Promise<void> {
+        const existing = await this.users.findByEmail(email);
+        if (!existing || existing.client_id === null) return;
+        if (existing.client_id !== clientId) throw foreignAccount();
+    }
+
     async ensure(
         input: ProvisionAccountInput,
     ): Promise<{ user: User; isNew: boolean }> {
@@ -46,13 +62,17 @@ export class CabinetAccountProvisioner {
             clientId !== null &&
             user.client_id !== clientId
         ) {
-            throw new ConflictException(
-                'Этот email уже используется учётной записью другой организации — укажите другой адрес',
-            );
+            throw foreignAccount();
         }
         if (user.client_id === null && clientId !== null) {
             return this.users.setClient(user.id, clientId);
         }
         return user;
     }
+}
+
+function foreignAccount(): ConflictException {
+    return new ConflictException(
+        'Этот email уже используется учётной записью другой организации — укажите другой адрес',
+    );
 }

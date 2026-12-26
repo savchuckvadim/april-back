@@ -80,6 +80,14 @@ export class CabinetMemberDto implements CabinetMemberView {
     })
     hasPassword!: boolean;
 
+    @ApiProperty({
+        description:
+            'Почта подтверждена: человек открыл ссылку из письма и задал пароль либо нажал кнопку подтверждения.',
+        type: Boolean,
+        example: true,
+    })
+    emailVerified!: boolean;
+
     @ApiPropertyOptional({
         description: 'Когда дан доступ (ISO).',
         type: String,

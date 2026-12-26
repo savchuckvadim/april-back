@@ -14,7 +14,15 @@ export interface CabinetMemberView {
     revoked: boolean;
     /** Пароль задан — может входить с сайта. */
     hasPassword: boolean;
+    /** Человек подтвердил, что почта — его. */
+    emailVerified: boolean;
     createdAt: string | null;
+}
+
+export function isEmailVerified(
+    user: Pick<User, 'email_verified_at'>,
+): boolean {
+    return user.email_verified_at !== null;
 }
 
 /** Маска email для экранов без прав: `a***@mail.ru`. */
@@ -39,6 +47,7 @@ export function toMemberView(
         bitrixUserId: row.bitrixUserId,
         revoked: row.revokedAt !== null,
         hasPassword: hasPassword(row.user),
+        emailVerified: isEmailVerified(row.user),
         createdAt: row.createdAt ? row.createdAt.toISOString() : null,
     };
 }

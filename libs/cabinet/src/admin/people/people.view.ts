@@ -204,7 +204,7 @@ function toPersonMember(
         role: member.role,
         revoked: member.revoked,
         hasPassword: member.hasPassword,
-        emailVerified: row.user.email_verified_at !== null,
+        emailVerified: member.emailVerified,
     };
 }
 

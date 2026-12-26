@@ -8,6 +8,7 @@ import {
     connectedPortal,
     DAY,
     freshPortal,
+    invitedOwner,
     member,
     portalRow,
     widgetCatalog,
@@ -40,7 +41,11 @@ describe('строка доски подключений', () => {
         expect(row.steps.map(step => step.code)).toEqual([
             ...CONNECTION_FLOW_STEPS,
         ]);
-        expect(Object.keys(row.steps[0]).sort()).toEqual(['code', 'status']);
+        expect(Object.keys(row.steps[0]).sort()).toEqual([
+            'code',
+            'status',
+            'waiting',
+        ]);
     });
 
     it('следующий шаг — первый несделанный, с подсказкой из мастера', async () => {
@@ -55,6 +60,36 @@ describe('строка доски подключений', () => {
             code: 'webhook',
             title: 'Вебхук портала',
             hint: webhook?.hint,
+        });
+    });
+
+    it('ждём клиента — продолжать со следующего несделанного шага', async () => {
+        const row = toBoardPortal(
+            await factsOf(
+                connectedPortal({ members: [invitedOwner()], nestKey: null }),
+            ),
+        );
+
+        expect(row.steps.find(step => step.code === 'owner')).toEqual({
+            code: 'owner',
+            status: 'warn',
+            waiting: true,
+        });
+        expect(row.steps.filter(step => step.waiting)).toHaveLength(1);
+        // Ждущий шаг не сделан, просто продолжают не с него.
+        expect(row.doneCount).toBe(6);
+        expect(row.nextStep?.code).toBe('webhook');
+    });
+
+    it('осталось только дождаться клиента — следующий шаг тот, где ждём', async () => {
+        const row = toBoardPortal(
+            await factsOf(connectedPortal({ members: [invitedOwner()] })),
+        );
+
+        expect(row.doneCount).toBe(7);
+        expect(row.nextStep).toMatchObject({
+            code: 'owner',
+            title: 'Владелец кабинета',
         });
     });
 

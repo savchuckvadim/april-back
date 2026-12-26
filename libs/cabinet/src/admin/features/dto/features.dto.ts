@@ -113,7 +113,7 @@ export class FeatureRequirementDto implements FeatureRequirement {
 
 export class FeatureRecipientsDto implements FeatureRecipients {
     @ApiProperty({
-        description: 'Код рассылки — как на вкладке портала «Сотрудники».',
+        description: 'Код рассылки — как в разделе портала «Сотрудники».',
         type: String,
         enum: PEOPLE_LIST_CODES,
         example: 'deal_audit',

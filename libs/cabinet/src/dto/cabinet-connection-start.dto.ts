@@ -1,5 +1,5 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
+import { ApiProperty, OmitType } from '@nestjs/swagger';
+import { Transform, Type } from 'class-transformer';
 import {
     IsEmail,
     IsInt,
@@ -9,9 +9,29 @@ import {
     MaxLength,
     Min,
     ValidateIf,
+    ValidateNested,
 } from 'class-validator';
+import type { ConnectionOwnerInput } from '../admin/connections/cabinet-connection-owner.service';
 import type { StartedConnection } from '../admin/connections/cabinet-connection-start.service';
+import {
+    OWNER_LINK_KINDS,
+    type OwnerLinkKind,
+    type StartedConnectionOwner,
+    type StartedOwnerLink,
+} from '../admin/connections/connection-owner.view';
+import {
+    AddPersonDto,
+    PersonLinkDto,
+} from '../admin/people/dto/people-add.dto';
 import { emptyToNull } from './cabinet-organization.dto';
+
+/**
+ * Владелец кабинета — как человек в разделе «Сотрудники», но без роли.
+ * Почта и имя проверяются при заведении: так ошибка приходит словами.
+ */
+export class StartConnectionOwnerDto
+    extends OmitType(AddPersonDto, ['role'] as const)
+    implements ConnectionOwnerInput {}
 
 export class StartConnectionDto {
     @ApiProperty({
@@ -54,7 +74,7 @@ export class StartConnectionDto {
 
     @ApiProperty({
         description:
-            'Email организации, уникален на всю базу. Организация с таким email уже есть — берётся она; пусто — без email.',
+            'Email организации, уникален на всю базу. Организация с таким email уже есть — берётся она. Пусто — новой организации достаётся email владельца, а без владельца она заводится без email.',
         type: String,
         nullable: true,
         required: false,
@@ -65,6 +85,78 @@ export class StartConnectionDto {
     @IsEmail({}, { message: 'Email вида name@example.ru или пусто' })
     @MaxLength(255)
     clientEmail?: string | null;
+
+    @ApiProperty({
+        description:
+            'Владелец кабинета портала: ему уйдёт письмо со ссылкой, по которой он задаст пароль и этим подтвердит почту. Не передан — владельца заводят позже, в шаге «Владелец кабинета».',
+        type: StartConnectionOwnerDto,
+        required: false,
+    })
+    @IsOptional()
+    @Type(() => StartConnectionOwnerDto)
+    @ValidateNested()
+    owner?: StartConnectionOwnerDto;
+}
+
+export class StartedOwnerLinkDto
+    extends PersonLinkDto
+    implements StartedOwnerLink
+{
+    @ApiProperty({
+        description:
+            'Что человек сделает по ссылке: password — задаст пароль и этим подтвердит почту; confirm — подтвердит почту, пароль у него уже есть.',
+        type: String,
+        enum: OWNER_LINK_KINDS,
+        example: 'password',
+    })
+    kind!: OwnerLinkKind;
+}
+
+export class StartedConnectionOwnerDto implements StartedConnectionOwner {
+    @ApiProperty({
+        description:
+            'ID членства (portal_users.id) — адрес действий над владельцем: новая ссылка, связь с сотрудником Битрикс24.',
+        type: String,
+        example: '6f1c2b8e-3a1d-4c5e-9b7a-2d4e6f8a0b1c',
+    })
+    membershipId!: string;
+
+    @ApiProperty({
+        description: 'Фамилия и имя владельца.',
+        type: String,
+        example: 'Смирнова Анна',
+    })
+    name!: string;
+
+    @ApiProperty({
+        description: 'Email владельца (строчными буквами).',
+        type: String,
+        example: 'smirnova@company.ru',
+    })
+    email!: string;
+
+    @ApiProperty({
+        description:
+            'true — назначен этим запросом; false — этот человек уже был владельцем, ничего не изменилось.',
+        type: Boolean,
+        example: true,
+    })
+    created!: boolean;
+
+    @ApiProperty({
+        description: 'Владелец подтвердил свою почту.',
+        type: Boolean,
+        example: false,
+    })
+    emailVerified!: boolean;
+
+    @ApiProperty({
+        description:
+            'Выпущенная ссылка — есть, даже если письмо не ушло; null — подтверждать нечего или этот человек уже был владельцем.',
+        type: StartedOwnerLinkDto,
+        nullable: true,
+    })
+    link!: StartedOwnerLinkDto | null;
 }
 
 export class StartedConnectionDto implements StartedConnection {
@@ -107,4 +199,12 @@ export class StartedConnectionDto implements StartedConnection {
         example: true,
     })
     createdPortal!: boolean;
+
+    @ApiProperty({
+        description:
+            'Владелец кабинета портала; null — в запросе владельца не было.',
+        type: StartedConnectionOwnerDto,
+        nullable: true,
+    })
+    owner!: StartedConnectionOwnerDto | null;
 }

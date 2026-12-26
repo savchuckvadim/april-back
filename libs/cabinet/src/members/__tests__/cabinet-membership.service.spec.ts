@@ -24,6 +24,7 @@ const USER = {
     surname: 'Смирнова',
     client_id: BigInt(5),
     password: '!unusable!x',
+    email_verified_at: null,
 } as User;
 
 const row = (patch: Partial<PortalUser> = {}): MembershipWithUser =>
@@ -216,5 +217,23 @@ describe('CabinetMembershipService (участники и владелец)', ()
         const [member] = await service.list(ctxOf('owner'));
         expect(member.hasPassword).toBe(false);
         expect(JSON.stringify(member)).not.toContain('unusable');
+    });
+
+    it('список показывает, кто подтвердил почту', async () => {
+        const verified = {
+            ...USER,
+            email_verified_at: new Date('2026-12-20T09:00:00Z'),
+        };
+        repo.listByPortal.mockResolvedValue([
+            row(),
+            { ...row({ id: 'm-2' }), user: verified },
+        ]);
+
+        const members = await service.list(ctxOf('owner'));
+
+        expect(members.map(member => member.emailVerified)).toEqual([
+            false,
+            true,
+        ]);
     });
 });

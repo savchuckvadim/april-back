@@ -13,7 +13,7 @@ import type { ConnectionPortal } from './connection-flow.constants';
 export interface ConnectionFlowFacts {
     portal: ConnectionPortalFacts;
     /** Владелец кабинета портала; null — не назначен. */
-    ownerName: string | null;
+    owner: OwnerFacts | null;
     webhook: {
         /** Ключ `nestKey` задан. */
         set: boolean;
@@ -59,6 +59,16 @@ export interface ConnectionFlowFacts {
 export interface ConnectionPortalFacts extends ConnectionPortal {
     /** Когда строку портала меняли последний раз. */
     updatedAt: Date | null;
+}
+
+export interface OwnerFacts {
+    name: string;
+    email: string | null;
+    emailVerified: boolean;
+    /** Пароль задан — может входить с сайта. */
+    hasPassword: boolean;
+    /** Связан с пользователем Битрикс24. */
+    linked: boolean;
 }
 
 export interface InstallFacts {

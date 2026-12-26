@@ -13,7 +13,16 @@ const ACTIVE_MEMBER_SELECT = {
     portalId: true,
     role: true,
     bitrixUserId: true,
-    user: { select: { id: true, name: true, surname: true, email: true } },
+    user: {
+        select: {
+            id: true,
+            name: true,
+            surname: true,
+            email: true,
+            email_verified_at: true,
+            password: true,
+        },
+    },
 } as const satisfies Prisma.PortalUserSelect;
 
 /** Действующий участник портала — для сводок по многим порталам. */

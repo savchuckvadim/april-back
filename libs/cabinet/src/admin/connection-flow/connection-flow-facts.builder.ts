@@ -18,6 +18,8 @@ import {
     PortalAppSettingsResolved,
 } from '@lib/portal-lib/store/app-settings';
 import { isBitrixWebhookKey } from '@lib/portal-lib/store/keys/portal-webhook-key.util';
+import { isUsablePassword } from '../../infrastructure/password-hasher';
+import { isEmailVerified } from '../../members/cabinet-member.view';
 import { ActiveMemberRow } from '../../persistence/cabinet-membership.repository';
 import {
     ConnectionInstallRow,
@@ -35,6 +37,7 @@ import {
     ConnectionPortalFacts,
     EntitiesFacts,
     InstallFacts,
+    OwnerFacts,
 } from './connection-flow.facts';
 
 /** Всё, что прочитано из базы об одном портале. */
@@ -78,7 +81,7 @@ export function toConnectionFlowFacts(
     };
     return {
         portal: portalFactsOf(portal),
-        ownerName: owner ? personName(owner.user) : null,
+        owner: owner ? ownerFactsOf(owner) : null,
         webhook: {
             set: Boolean(nestKey),
             looksLikeWebhook: isBitrixWebhookKey(nestKey),
@@ -113,6 +116,16 @@ function portalFactsOf(portal: ConnectionPortalRow): ConnectionPortalFacts {
         origin: connectionOriginOf(portal.source),
         approval: connectionApprovalOf(portal.approval_status),
         updatedAt: portal.updated_at,
+    };
+}
+
+function ownerFactsOf({ user, bitrixUserId }: ActiveMemberRow): OwnerFacts {
+    return {
+        name: personName(user),
+        email: user.email,
+        emailVerified: isEmailVerified(user),
+        hasPassword: isUsablePassword(user.password),
+        linked: Boolean(bitrixUserId),
     };
 }
 

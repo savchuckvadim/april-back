@@ -105,6 +105,8 @@ import { CabinetAppStatusService } from './admin/cabinet-app-status.service';
         PasswordHasher,
         CabinetAccessService,
         CabinetAccessGuard,
+        // «Начать подключение» проверяет учётку владельца до первой записи.
+        CabinetAccountProvisioner,
         CabinetMembershipService,
         CabinetInviteService,
         CabinetPortalService,

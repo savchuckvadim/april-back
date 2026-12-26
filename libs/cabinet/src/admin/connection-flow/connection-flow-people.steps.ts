@@ -3,7 +3,7 @@ import {
     ConnectionClient,
     ConnectionFlowStep,
 } from './connection-flow.constants';
-import { ConnectionFlowFacts } from './connection-flow.facts';
+import { ConnectionFlowFacts, OwnerFacts } from './connection-flow.facts';
 import { flowStep } from './connection-flow.format';
 
 /**
@@ -32,7 +32,7 @@ export function clientStep(
 
 export function ownerStep(
     client: ConnectionClient | null,
-    ownerName: string | null,
+    owner: OwnerFacts | null,
 ): ConnectionFlowStep {
     if (!client) {
         return flowStep(
@@ -42,20 +42,40 @@ export function ownerStep(
             `Сначала выберите или создайте организацию клиента (шаг «${CONNECTION_FLOW_STEP_TITLES.client}»).`,
         );
     }
-    if (!ownerName) {
+    if (!owner) {
         return flowStep(
             'owner',
             'todo',
             'Владелец кабинета не назначен.',
-            'Добавьте в этом шаге человека клиента и сделайте его владельцем — он сможет входить в кабинет и вносить ключи сам.',
+            'Заведите в этом шаге владельца — человека клиента: он сможет входить в кабинет и вносить ключи сам.',
         );
     }
+    if (!owner.emailVerified) return unverifiedOwnerStep(owner);
     return flowStep(
         'owner',
         'done',
-        `Владелец кабинета — ${ownerName}.`,
-        'Ничего делать не нужно; передать права другому человеку можно в этом шаге.',
+        `Владелец кабинета — ${owner.name}.`,
+        owner.linked
+            ? 'Ничего делать не нужно; передать права другому человеку можно в этом шаге.'
+            : 'Владелец не связан с пользователем Битрикс24 — приложение April на портале его не узнает. Выбрать сотрудника можно в этом шаге.',
     );
+}
+
+/** Почта не подтверждена: дело за человеком, остальные шаги его не ждут. */
+function unverifiedOwnerStep(owner: OwnerFacts): ConnectionFlowStep {
+    const email = owner.email ? ` ${owner.email}` : '';
+    const byPerson = owner.hasPassword
+        ? 'Человек подтвердит почту, когда откроет ссылку из письма и нажмёт «Подтвердить».'
+        : 'Человек подтвердит почту, когда откроет ссылку из письма и задаст пароль.';
+    return {
+        ...flowStep(
+            'owner',
+            'warn',
+            `Владелец кабинета — ${owner.name}, почта${email} не подтверждена.`,
+            `${byPerson} Отправить ссылку ещё раз или скопировать её можно в этом шаге. Остальные шаги это не задерживает.`,
+        ),
+        waiting: true,
+    };
 }
 
 export function employeesStep(
@@ -68,7 +88,7 @@ export function employeesStep(
             facts.total > 0
                 ? 'Сотрудники не заведены: в кабинете только владелец.'
                 : 'Сотрудники не заведены.',
-            'Шаг необязательный. Откройте вкладку портала «Сотрудники»: отметьте тех, кому нужен доступ к кабинету, и заведите их сразу из списка Битрикс24.',
+            'Шаг необязательный. Откройте раздел портала «Сотрудники»: отметьте тех, кому нужен доступ к кабинету, и заведите их сразу из списка Битрикс24.',
         );
     }
     if (facts.unlinked > 0) {
@@ -76,13 +96,13 @@ export function employeesStep(
             'employees',
             'warn',
             `Участников кабинета: ${facts.total}, без связи с пользователем Битрикс24: ${facts.unlinked}.`,
-            'Шаг необязательный. Без связи приложение April на портале не узнает человека. Связать уже заведённого с пользователем Битрикс24 — на вкладке портала «Сотрудники».',
+            'Шаг необязательный. Без связи приложение April на портале не узнает человека. Связать уже заведённого с пользователем Битрикс24 — в разделе портала «Сотрудники».',
         );
     }
     return flowStep(
         'employees',
         'done',
         `Участников кабинета: ${facts.total}, все связаны с пользователями Битрикс24.`,
-        'Шаг необязательный. Завести ещё людей, сменить роль, настроить рассылки и Telegram — на вкладке портала «Сотрудники».',
+        'Шаг необязательный. Завести ещё людей, сменить роль, настроить рассылки и Telegram — в разделе портала «Сотрудники».',
     );
 }
