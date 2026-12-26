@@ -105,11 +105,6 @@ export class AdminPortalService {
         }
     }
 
-    async delete(id: number): Promise<void> {
-        await this.assertExists(id);
-        await this.repository.delete(id);
-    }
-
     /** Проверка «портал есть» одним id, без чтения строки и связей. */
     private async assertExists(id: number): Promise<void> {
         if (!(await this.repository.exists(id))) {

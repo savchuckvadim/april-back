@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AdminClientModule } from './client/client.module';
+import { DeletionAdminModule } from './deletion/deletion-admin.module';
 import { AdminAppModule } from './app/app.module';
 import { AdminPortalModule } from './portal/portal.module';
 import { PortalBitrixLoadModule } from './portal/bitrix-load/portal-bitrix-load.module';
@@ -104,6 +105,9 @@ import {
 @Module({
     imports: [
         AdminClientModule,
+        // Удаление портала и клиента (26.12.2026): только пустых, с проверкой,
+        // что к ним ничего не привязано.
+        DeletionAdminModule,
         AdminAppModule,
         AdminPortalModule,
         PortalBitrixLoadModule,

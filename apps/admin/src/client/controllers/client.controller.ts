@@ -3,7 +3,6 @@ import {
     Get,
     Post,
     Put,
-    Delete,
     Body,
     Param,
     Query,
@@ -130,23 +129,5 @@ export class AdminClientController {
     ): Promise<ClientResponseDto> {
         const client = await this.clientService.update(id, updateClientDto);
         return client;
-    }
-
-    @ApiOperation({ summary: 'Delete client' })
-    @ApiResponse({
-        status: 200,
-        description: 'Client deleted successfully',
-        type: Boolean,
-    })
-    @ApiResponse({
-        status: 404,
-        description: 'Client not found',
-    })
-    @Delete(':id')
-    async deleteClient(
-        @Param('id', ParseIntPipe) id: number,
-    ): Promise<boolean> {
-        await this.clientService.delete(id);
-        return true;
     }
 }

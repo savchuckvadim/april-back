@@ -3,7 +3,6 @@ import { Client } from 'generated/prisma';
 import { PrismaService } from '@lib/core/prisma';
 import { ClientRepository } from './client.repository';
 import { ClientWithRelations } from '../entity/client.entity';
-// import { createPortalEntityFromPrisma } from '@lib/portal-lib/store/lib/portal-entity.util';
 
 @Injectable()
 export class ClientPrismaRepository implements ClientRepository {
@@ -108,12 +107,5 @@ export class ClientPrismaRepository implements ClientRepository {
             data: client,
         });
         return result;
-    }
-
-    async delete(id: number): Promise<boolean> {
-        const result = await this.prisma.client.delete({
-            where: { id: BigInt(id) },
-        });
-        return result ? true : false;
     }
 }

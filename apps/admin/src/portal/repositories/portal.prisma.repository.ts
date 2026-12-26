@@ -82,11 +82,4 @@ export class AdminPortalPrismaRepository implements AdminPortalRepository {
         });
         return result;
     }
-
-    async delete(id: number): Promise<boolean> {
-        const result = await this.prisma.portal.delete({
-            where: { id: BigInt(id) },
-        });
-        return result ? true : false;
-    }
 }

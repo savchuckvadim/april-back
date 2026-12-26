@@ -17,5 +17,4 @@ export abstract class ClientRepository {
         id: number,
         client: Partial<Client>,
     ): Promise<Client | null>;
-    abstract delete(id: number): Promise<boolean>;
 }

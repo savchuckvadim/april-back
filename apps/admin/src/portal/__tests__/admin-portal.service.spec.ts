@@ -15,7 +15,6 @@ function setup(found: AdminPortalRow | null, exists = found !== null) {
             .mockImplementation((_id: number, data: Partial<Portal>) =>
                 Promise.resolve({ ...portalRow(), ...data } as Portal),
             ),
-        delete: jest.fn().mockResolvedValue(true),
     };
     const registration = {
         create: jest.fn().mockResolvedValue({
@@ -152,27 +151,6 @@ describe('AdminPortalService', () => {
                 service.update(404, { domain: 'x.bitrix24.ru' }),
             ).rejects.toBeInstanceOf(NotFoundException);
             expect(repository.update).not.toHaveBeenCalled();
-        });
-    });
-
-    describe('delete', () => {
-        it('проверяет портал через exists, карточку не читает', async () => {
-            const { service, repository } = setup(portalRow());
-
-            await service.delete(7);
-
-            expect(repository.exists).toHaveBeenCalledWith(7);
-            expect(repository.findById).not.toHaveBeenCalled();
-            expect(repository.delete).toHaveBeenCalledWith(7);
-        });
-
-        it('нет портала — 404 и без удаления', async () => {
-            const { service, repository } = setup(null);
-
-            await expect(service.delete(404)).rejects.toBeInstanceOf(
-                NotFoundException,
-            );
-            expect(repository.delete).not.toHaveBeenCalled();
         });
     });
 });
