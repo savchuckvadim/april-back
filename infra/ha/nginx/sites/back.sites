@@ -2,8 +2,7 @@
 # Порты — host-порты приложений из infra/compose/ports.env.example (поменяли там — поменяйте здесь).
 # Вид api отдаёт наружу только /socket.io/, /api/ и /docs/; всё остальное — 404.
 # На старом сервере корень отдавал 302 на старую страницу Vercel, здесь — 404.
-# У rq (RQ_HOST_PORT, 8342) и cabinet (CABINET_HOST_PORT, 8345) имён снаружи нет — строк нет.
-# Имя api.cabinet.april-app.ru добавляется вместе с новым содержимым cabinet (@lib/cabinet), не раньше.
+# У rq (RQ_HOST_PORT, 8342) имени снаружи нет — строки нет.
 #
 # имя                            вид      порт   пометки
 api.back.april-app.ru            api      8334   body=150m          # BACK_HOST_PORT
@@ -18,3 +17,5 @@ api.konstructor.april-app.ru     api      8341   body=150m          # KONSTRUCTO
 api.pbx.april-app.ru             api-all  8343   body=500m timeout=300s ws-long   # PBX_HOST_PORT
 # bot: в прежнем конфиге таймауты были 60s
 api.bot.april-app.ru             api-all  8344   body=10m timeout=60s              # BOT_HOST_PORT
+# cabinet: кабинет клиента (вход, сессия, свои данные) — больших тел запросов нет
+api.cabinet.april-app.ru         api      8345   body=20m           # CABINET_HOST_PORT
