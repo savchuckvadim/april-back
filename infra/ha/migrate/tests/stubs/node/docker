@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# Контейнеры узла — строки «имя|сервис|образ|состояние» в $ROOT/sim/{back,front}; база кластера — $SIM/db
+R="$MIGRATE_NODE_ROOT"; S="$R/sim"
+printf '%s\n' "$*" >> "$S/docker.log"
+turn() { sed -i "s/^\($1|.*\)|[a-z]*\$/\1|$2/" "$S/back" "$S/front"; } # <контейнер> <состояние>
+connections() { cat "$SIM"/node?/sim/back | grep -c '|running$' || true; }
+
+fake_mysql() { # <файл базы>
+    local db="$1" sql
+    sql=$(cat)
+    case "$sql" in
+        *'IFNULL((SELECT member_state'*) printf '%s\t3\t3\t1\t10.10.0.2\t0\n' "$(cat "$S/db-state" 2>/dev/null || echo ONLINE)" ;;
+        "SELECT CONCAT('SELECT '"*) cut -f1 "$db" | sed "s/.*/SELECT '&', COUNT(*) FROM \`online\`.\`&\`;/" ;;
+        "SELECT '"*) sed -n "s/^SELECT '\([a-z_]*\)'.*/\1/p" <<<"$sql" | while read -r t; do grep "^$t	" "$db"; done
+            [ ! -e "$S/extra-row" ] || printf 'extra\t1\n' ;;
+        *'COUNT(*) FROM performance_schema.processlist WHERE user = '*'member_id'*) printf 'PRIMARY\t0\t3\t%s\n' "$(connections)" ;;
+        *'performance_schema.processlist'*) connections ;;
+        *gtid_executed*) echo 'aaaa-bbbb:1-500,cccc:1-7' ;;
+        *WAIT_FOR_EXECUTED*) echo 0 ;;
+        *'PRIMARY KEY'*) echo 0 ;;
+        *mysql.db*) echo 1 ;;
+        *"member_role = 'PRIMARY'"*) echo 10.10.0.2 ;;
+        *'SELECT member_state'*) echo ONLINE ;;
+        *max_allowed_packet*) echo 67108864 ;;
+        'DROP DATABASE'*) : > "$db"; echo drop >> "$SIM/db.log" ;;
+        '-- MySQL dump'*) [ ! -e "$SIM/load-fails" ] || exit 1; sed -n 's/^-- sim //p' <<<"$sql" | tr ' ' '\t' > "$db"; echo "load $(basename "$db")" >> "$SIM/db.log" ;;
+        *) echo "неизвестный SQL: $sql" >&2; exit 1 ;;
+    esac
+}
+fake_redis() {
+    case "$*" in
+        'info replication') printf 'role:master\r\n' ;;
+        EVAL*) cat "$SIM/leftover-jobs" ;;
+        mget\ strict*) shift; for _ in "$@"; do echo '2:11:uuid'; done ;;
+        mget\ cron*) echo 3 ;;
+        *strict-queue-owner*) [ ! -e "$SIM/active" ] || for i in 1 2 3 4 5 6 7 8 9; do echo "strict-queue-owner:q$i"; done ;;
+        *cron:once*) [ ! -e "$SIM/active" ] || echo cron:once:x:1 ;;
+        *sentinel*) echo 10.10.0.3 ;;
+    esac
+}
+
+case "$1" in
+    ps) case "$*" in *project=back*) cat "$S/back" ;; *) cat "$S/front" ;; esac ;;
+    stop) shift 3; for name in "$@"; do turn "$name" exited; done ;;
+    inspect)
+        case "$3" in
+            *Config.Env*) shift 3; for _ in "$@"; do echo 'CRON_ONCE_PER_CLUSTER=true'; [ -e "$S/no-strict" ] || echo 'STRICT_QUEUE_OWNER=true'; echo "SECRET=$APP_SECRET"; done ;;
+            *Config.Image*) echo mysql:8.4 ;;
+            *) echo healthy ;;
+        esac ;;
+    cp) [ -e "$S/no-strict" ] || echo 'const key = "strict-queue-owner:" + queue' ;;
+    exec)
+        shift; container=""; envs=""
+        while :; do case "$1" in -i) shift ;; -e) envs="$envs $2"; shift 2 ;; *) container="$1"; shift; break ;; esac; done
+        case "$container $1" in
+            'cluster-mysql-1 mysql') [ "$MYSQL_PWD" = "$DB_SECRET" ] || { echo 'Access denied' >&2; exit 1; }; fake_mysql "$SIM/db/online" ;;
+            'cluster-mysql-1 mysqldump') "$STUBS/make-dump" "$SIM/db/online" ;;
+            'april-migrate-trial mysql') case "$*" in *'SELECT 1'*) ;; *) fake_mysql "$S/trial" ;; esac ;;
+            *redis*) shift; [ "$1" != -p ] || shift 2; fake_redis "$@" ;;
+        esac ;;
+    compose)
+        case "$*" in
+            *'config -q') ;;
+            *' up '*)
+                name="${*: -1}"
+                if [ -e "$S/broken.$name" ]; then echo 'не поднялся' >&2; exit 1; fi
+                turn "app-$name" running; turn "front-$name" running
+                role=$(sed -n 's/^APP_ROLE=//p' "$R/opt/april/back/node.env")
+                echo "$role" > "$S/role.$name"
+                [ "$role" != active ] || : > "$SIM/active" ;;
+        esac ;;
+    run) : > "$S/trial" ;;
+    rm|logs) ;;
+esac

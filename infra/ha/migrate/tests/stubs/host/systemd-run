@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Служба не наследует окружение запустившего — только --setenv. Сверх него — переменные самих заглушек
+wait=no; vars=()
+for name in SIM STUBS NODE_STEP NODE_EXTRA REAL_SLEEP DB_SECRET APP_SECRET OLD_DB_SECRET TMPDIR; do vars+=("$name=${!name:-}"); done
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --wait) wait=yes ;;
+        --setenv=*) vars+=("${1#--setenv=}") ;;
+        --) shift; break ;;
+    esac
+    shift
+done
+if [ "$wait" = yes ]; then exec env -i "${vars[@]}" "$@"; fi
+nohup env -i "${vars[@]}" "$@" </dev/null >/dev/null 2>&1 &

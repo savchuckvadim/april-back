@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# В Git Bash замков нет: всегда «свободно»
+while [ $# -gt 0 ]; do case "$1" in -w) shift 2 ;; -*) shift ;; *) shift; break ;; esac; done
+[ $# -eq 0 ] || exec "$@"

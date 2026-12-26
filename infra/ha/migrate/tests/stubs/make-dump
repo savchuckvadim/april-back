@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Похоже на mysqldump: начало, одна база, конец. Строки «-- sim таблица число» читает поддельный mysql
+echo '-- MySQL dump 10.13'
+echo 'CREATE DATABASE /*!32312 IF NOT EXISTS*/ `online`;'
+echo 'USE `online`;'
+while IFS=$'\t' read -r table rows; do echo "-- sim $table $rows"; done < "$1"
+echo '-- Dump completed on 2026-12-31'

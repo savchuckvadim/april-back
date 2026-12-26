@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Архив: $SIM/archive/<часть>.time и содержимое; номер снимка — <часть>-id
+case "$1" in
+    snapshots)
+        part=$(sed 's/.*--tag \([a-z]*\).*/\1/' <<<"$*")
+        time=$(cat "$SIM/archive/$part.time")
+        printf '[{"time":"%s","tree":"x","id":"long","short_id":"%s-id"}]\n' "$(date -u -d "@$time" +%FT%T.123456789Z)" "$part" ;;
+    dump)
+        case "$2" in db-id) cat "$SIM/archive/mysql.sql" ;; files-id) cat "$SIM/archive/files.tar" ;; config-id) cat "$SIM/archive/config.tar.gz" ;; *) exit 1 ;; esac ;;
+esac
