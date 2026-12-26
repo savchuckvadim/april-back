@@ -7,6 +7,7 @@
 import type { KpiTaskFactRow } from '@lib/kpi-task-store';
 import { parseBitrixField, type ETimeZone } from '@lib/shared/lib/date';
 import { reportTaskRowsOf } from '../../report/lib/report-tasks-overdue.util';
+import { KPI_TASK_STORE_MIN_YEAR } from '../constants/task-store.const';
 
 /** Наибольший статус, который помещается в колонку (UnsignedTinyInt). */
 const MAX_STATUS = 255;
@@ -22,8 +23,17 @@ export function positiveIntOf(raw: unknown): number | null {
     return Number.isSafeInteger(value) && value > 0 ? value : null;
 }
 
-const momentOf = (raw: unknown, timezone: ETimeZone): Date | null =>
-    parseBitrixField(raw, timezone)?.toDate() ?? null;
+/**
+ * Момент из даты Битрикса; пусто или «нулевая» дата (год до
+ * `KPI_TASK_STORE_MIN_YEAR`) — null: 0000 год база не принимает, и одна
+ * такая задача срывала перечитку всего портала.
+ */
+function momentOf(raw: unknown, timezone: ETimeZone): Date | null {
+    const moment = parseBitrixField(raw, timezone)?.toDate() ?? null;
+    return moment && moment.getUTCFullYear() >= KPI_TASK_STORE_MIN_YEAR
+        ? moment
+        : null;
+}
 
 /** Настоящий статус (realStatus), иначе status — если это код статуса. */
 function statusOf(row: Readonly<Record<string, unknown>>): number | null {
