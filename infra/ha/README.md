@@ -205,7 +205,12 @@ infra/ha/lab/lab.sh down                    # удалить всё вместе
   подписка на мёртвый узел ждёт ~10 с. Ранний замер «≈ 10 с» был удачей — упавший контейнер успевал
   отвечать отказом. На проде выключенный сервер будет молчать;
 - пауза MySQL — в основном переключение Router и клиента (≈ 10 с), обнаружение падения ≈ 5 с;
-  по умолчанию `expelTimeout: 0`, перепроверить на сети между хостерами;
+  `expelTimeout: 20` с 25.12.2026 (было 0): на настоящей сети обрывы 15–17 с исключали главный узел.
+  Замер 25.12.2026 на трёх узлах под писателем (0,18 с на запись, через Router узла 1):
+  убит MySQL главного — запись стояла 37,7 с; связь сервера главного отрезана на 60 с — 39,3 с.
+  Подтверждённых записей не потеряно, главный вернулся в группу сам (через 20 с после запуска и через
+  46 с после возврата связи). Ход: 5–6 с до «не отвечает», ещё ~31 с до нового главного, 1–3 с на Router.
+  Это дольше, чем ждут приложения (`DB_RETRY`, 20 с): цепочку ожиданий согласовать до переезда;
 - **запись может сохраниться, хотя клиент получил ошибку** (в разрыве сети: 300 строк при
   299 подтверждённых). Повтор после ошибки в приложениях должен быть безопасным;
 - **запросы пережидают сбой базы — флаг `DB_RETRY`** (`libs/core/src/prisma/db-retry`, одно место
@@ -409,7 +414,7 @@ docker compose -p cluster exec mysql mysqlsh --no-defaults --js --uri root@127.0
 ```bash
 docker compose -p cluster exec mysql mysqlsh --no-defaults --js --uri clusteradmin@10.10.0.2:3306 -e "
   var c = dba.createCluster('april', {consistency: 'BEFORE_ON_PRIMARY_FAILOVER',
-          expelTimeout: 0, autoRejoinTries: 3, exitStateAction: 'OFFLINE_MODE', memberWeight: 80});
+          expelTimeout: 20, autoRejoinTries: 3, exitStateAction: 'OFFLINE_MODE', memberWeight: 80});
   c.addInstance('clusteradmin@10.10.0.1:3306', {recoveryMethod: 'clone'});   // вес по умолчанию 50
   c.addInstance('clusteradmin@10.10.0.3:3306', {recoveryMethod: 'clone', memberWeight: 30});   // медленный диск; голосующему — 0
   print(c.status());"
