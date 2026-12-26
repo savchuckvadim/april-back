@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Старый прод ($SIM/old-code), приложения узла, его nginx и Syncthing
+R="$MIGRATE_NODE_ROOT"; format=""; resolve=""; url=""; post=no
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -w) format="$2"; shift ;;
+        --resolve) resolve="$2"; shift ;;
+        -o|-m|-H|-X) [ "$2" != POST ] || post=yes; shift ;;
+        http*) url="$1" ;;
+    esac
+    shift
+done
+say() { [ -z "$format" ] || printf '%s' "${format//%\{http_code\}/$1}" | sed "s/%{size_download}/${2:-0}/"; }
+case "$url" in
+    https://control.example/) say 200 ;;
+    http://127.0.0.1:8384/rest/db/scan*)
+        # «Syncthing»: побеждает новое, а новое в этой истории появляется только на узле с копией
+        [ "$R" != "$SIM/node2" ] || for other in "$SIM"/node?; do [ "$other" = "$R" ] || cp -a "$R/opt/april/back/storage/." "$other/opt/april/back/storage/"; done ;;
+    http://127.0.0.1:8384/rest/db/status*) echo '{ "globalFiles": 2, "localFiles": 2, "needFiles": 0, "pullErrors": 0, "state": "idle" }' ;;
+    http://127.0.0.1:8384/rest/system/connections) echo '{ "a": {"connected": true}, "b": {"connected": true} }' ;;
+    http://127.0.0.1:*)
+        port="${url#http://127.0.0.1:}"; path="${port#*/}"; port="${port%%/*}"
+        name=$(sed -n "s/^\([A-Z_]*\)_HOST_PORT=$port\$/\1/p" "$R/opt/april/back/ports.env")
+        name="${name,,}"; name="${name//_/-}"
+        grep -q "^app-$name|.*|running\$" "$R/sim/back" || { say 000; exit 7; }
+        if [ "$path" = api/health ]; then printf '{"status":"ok","role":"%s"}' "$(cat "$R/sim/role.$name")"; else say 200; fi ;;
+    *)
+        case "$resolve" in
+            *:127.0.0.1)
+                case "$url" in
+                    */socket.io/*) say 101 ;;
+                    */files/*) say 200 "$(stat -c %s "$R/opt/april/back/storage/public/site-media/platform/${url##*/}")" ;;
+                    *) say 200 ;;
+                esac ;;
+            *) say "$(cat "$SIM/old-code")" ;;
+        esac ;;
+esac
+[ "$post" = no ] || true

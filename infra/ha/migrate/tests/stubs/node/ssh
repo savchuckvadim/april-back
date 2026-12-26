@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# С узла по ssh ходят только на старый сервер — за копией
+if [ -e "$SIM/old-host-down" ]; then exit 255; fi
+echo ok

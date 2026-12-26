@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+F="$MIGRATE_NODE_ROOT/sim/egress"
+case "$1" in status) cat "$F" ;; open) echo open > "$F" ;; close) echo closed > "$F" ;; esac

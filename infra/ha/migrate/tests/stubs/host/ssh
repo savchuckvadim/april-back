@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Вместо ssh: выполняет node-step.sh на «узле» — папке $SIM/<узел>. Команда идёт через
+# SSH_ORIGINAL_COMMAND, как у ключа с принудительной командой: разбор проверяется заодно.
+while [ $# -gt 2 ]; do shift; done
+host="$1"
+printf '%s %s\n' "$host" "$2" >> "$SIM/ssh.log"
+[ ! -e "$SIM/down.$host" ] || exit 255
+# Связь рвётся один раз: проверяет повтор
+if [ -e "$SIM/flaky.$host" ]; then rm "$SIM/flaky.$host"; exit 255; fi
+SSH_ORIGINAL_COMMAND="$2" MIGRATE_NODE_ROOT="$SIM/$host" PATH="$STUBS/node:$NODE_EXTRA$PATH" exec bash "$NODE_STEP"

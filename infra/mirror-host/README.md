@@ -101,6 +101,7 @@ ssh april-mirror2 'mirror nightly'   # ночной таймер включае�
 mirror status     роль, замок, дата последней копии, контейнеры
 mirror fetch      забрать копию с прода
 mirror offsite    отправить новые снимки в бакет Яндекса
+mirror verify     проба восстановления: последняя копия базы во временной MySQL (infra/ha/backup)
 mirror restore    развернуть последнюю копию (приложения останавливаются)
 mirror up | down  поднять / остановить приложения
 mirror check      health всех приложений и фронтов

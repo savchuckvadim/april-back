@@ -3,6 +3,7 @@
 #
 #   mirror.sh fetch      забрать копию с прода в архив restic (база, файлы, настройки)
 #   mirror.sh offsite    отправить архив во второй архив вне серверов — бакет Яндекса (offsite.env)
+#   mirror.sh verify     проба восстановления: последняя копия базы во временной MySQL, итог в Telegram
 #   mirror.sh restore    развернуть последнюю копию: настройки, keys/storage, база
 #   mirror.sh up         поднять бэк и фронт (APP_ROLE из mirror.env, обычно standby)
 #   mirror.sh check      health всех приложений и фронтов
@@ -17,6 +18,7 @@
 # MIRROR_MODE=backup-only в mirror.env — зеркало с сервера снято (он стал узлом кластера):
 # ночной цикл только забирает копию с прода в архив и отправляет её в бакет, без восстановления
 # и запуска приложений; restore, up, down, check, activate, certs и standby в этом режиме отказывают.
+# PROD_SSH=local там же — копия снимается с самого узла, а не с прода (infra/ha/backup/README.md).
 set -Eeuo pipefail
 
 CONF=/etc/april-mirror/mirror.env
@@ -85,6 +87,19 @@ cmd_offsite() {
     fi
     log "$OFFSITE_RESULT"
     [ "$OFFSITE_OK" = 1 ]
+}
+
+# Проба восстановления (backup-verify.sh). Приложения и живую базу не трогает, поэтому работает
+# и при MIRROR_MODE=backup-only. Запускать раз в неделю, таймер — в infra/ha/backup/README.md.
+VERIFY_SUMMARY="$STATE_DIR/verify-last"
+cmd_verify() {
+    local ok=1 text
+    rm -f "$VERIFY_SUMMARY"
+    BACKUP_PULL_ENV="$CONF" VERIFY_SUMMARY_FILE="$VERIFY_SUMMARY" "$KIT/backup/backup-verify.sh" || ok=0
+    text=$(cat "$VERIFY_SUMMARY" 2>/dev/null || echo "итога нет")
+    if [ "$ok" = 1 ]; then notify "✅ Проба восстановления: $text"; return 0; fi
+    notify "❌ Проба восстановления: $text. Журнал: /var/log/april-mirror.log"
+    return 1
 }
 
 # Значение переменной из .env-файла (без кавычек).
@@ -285,13 +300,13 @@ cmd_status() {
 case "${1:-status}" in
     restore|up|down|check|activate|certs|standby)
         [ "$MIRROR_MODE" != backup-only ] ||
-            die "зеркало с этого сервера снято (MIRROR_MODE=backup-only), он узел кластера. Работают только fetch, offsite, nightly, status и notify" ;;
+            die "зеркало с этого сервера снято (MIRROR_MODE=backup-only), он узел кластера. Работают только fetch, offsite, verify, nightly, status и notify" ;;
 esac
 
 case "${1:-status}" in
-    fetch|offsite|restore|down|check|nightly|certs|standby|status) "cmd_$1" ;;
+    fetch|offsite|verify|restore|down|check|nightly|certs|standby|status) "cmd_$1" ;;
     up) shift; cmd_up "$@" ;;
     notify) shift; notify "${*:-🧪 Зеркало: проверка уведомлений}" ;;
     activate) shift; cmd_activate "$@" ;;
-    *) sed -n '2,16p' "$0"; exit 2 ;;
+    *) sed -n '2,17p' "$0"; exit 2 ;;
 esac

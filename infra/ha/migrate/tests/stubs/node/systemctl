@@ -1,0 +1,2 @@
+#!/usr/bin/env bash
+case "$*" in *april-mirror-nightly*) exit 3 ;; esac
