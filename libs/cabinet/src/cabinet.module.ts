@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { HttpModule } from '@nestjs/axios';
 import { AuthModule } from '@lib/auth';
 import { PrismaModule } from '@lib/core/prisma/prisma.module';
+import { MailModule } from '@lib/mail';
 import { RedisModule } from '@lib/core/redis/redis.module';
 import { EgressProxyModule } from '@lib/egress-proxy';
 import { TelegramService } from '@lib/telegram';
@@ -45,8 +46,8 @@ import { CabinetAppStatusService } from './admin/cabinet-app-status.service';
  * (до переключения адреса и pbx), {@link CabinetAdminModule} — admin,
  * {@link CabinetTelegramWebhookModule} — bot.
  *
- * Требует от приложения: глобальный ConfigModule; почтовый транспорт —
- * необязателен (без него письма «не уходят», ссылки отдаются админу).
+ * Требует от приложения: глобальный ConfigModule. Почта — из MailModule
+ * (пока не настроена, письма «не уходят», ссылки отдаются админу).
  * AuthModule.forIssuer — выпуск/проверка токенов на общем секрете.
  */
 @Module({
@@ -56,6 +57,7 @@ import { CabinetAppStatusService } from './admin/cabinet-app-status.service';
         HttpModule,
         EgressProxyModule,
         PortalAppSettingsModule,
+        MailModule,
         AuthModule.forIssuer(),
     ],
     providers: [
@@ -118,9 +120,6 @@ import { CabinetAppStatusService } from './admin/cabinet-app-status.service';
         CabinetAdminService,
         CabinetChannelCheckService,
         CabinetOrganizationService,
-        // Проверка почты из админки (CabinetMailCheckService) шлёт тестовое
-        // письмо тем же транспортом.
-        CabinetMailer,
     ],
 })
 export class CabinetModule {}

@@ -22,14 +22,14 @@ const TELEGRAM_REASONS: ReadonlyArray<readonly [RegExp, string]> = [
     ],
     [
         /unauthorized|not found/i,
-        'Telegram не узнал токен клиентского бота — проверьте «Настройки приложения» → «Telegram-боты»',
+        'Telegram не узнал токен клиентского бота — проверьте «Настройки April» → «Telegram-боты»',
     ],
 ];
 
 /**
  * Проверка Telegram-канала кабинета из админки: тестовое сообщение в
  * привязанный чат клиентского бота — с причиной отказа, а не только «не
- * ушло». Почта — {@link CabinetMailCheckService}.
+ * ушло». Почта проверяется на странице «Настройки → Почта».
  */
 @Injectable()
 export class CabinetChannelCheckService {
@@ -58,7 +58,7 @@ export class CabinetChannelCheckService {
             return {
                 ok: false,
                 message:
-                    'Токен клиентского бота не задан — «Настройки приложения» → «Telegram-боты».',
+                    'Токен клиентского бота не задан — «Настройки April» → «Telegram-боты».',
             };
         }
         const error = await this.bot.trySendMessage(

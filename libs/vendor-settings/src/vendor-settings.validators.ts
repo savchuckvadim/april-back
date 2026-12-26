@@ -154,3 +154,23 @@ export function oneOf(
     return value =>
         values.includes(value) ? null : `Допустимо: ${values.join(' или ')}`;
 }
+
+const MAIL_HOST_RE = /^(localhost|[a-z0-9-]+(\.[a-z0-9-]+)+)$/i;
+const EMAIL_ADDRESS_RE = /^[^@\s<>",;]+@[^@\s<>",;]+\.[^@\s<>",;]+$/;
+
+/** Имя хоста почтового сервера: без схемы, порта, пути и пробелов. */
+export const validateMailHost = (value: string): string | null =>
+    MAIL_HOST_RE.test(value)
+        ? null
+        : 'Сервер — только имя, например smtp.yandex.ru: без https://, порта и пробелов';
+
+/** Порт: целое число от 1 до 65535. */
+export const validatePort = (value: string): string | null =>
+    /^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= 65535
+        ? null
+        : 'Порт — целое число от 1 до 65535';
+
+export const validateEmailAddress = (value: string): string | null =>
+    EMAIL_ADDRESS_RE.test(value)
+        ? null
+        : `«${value}» — не адрес почты, нужно вроде name@example.ru`;

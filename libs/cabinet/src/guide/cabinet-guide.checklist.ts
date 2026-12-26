@@ -10,12 +10,12 @@ export const CABINET_GUIDE_PAGES = {
     clients: { title: 'Клиенты', href: '/client' },
     portals: { title: 'Порталы', href: '/portal/list' },
     vendorSettings: {
-        title: 'Настройки приложения → «Telegram-боты»',
+        title: 'Настройки April → «Telegram-боты»',
         href: '/settings',
     },
     mailSettings: {
-        title: 'Настройки приложения → «Почта»',
-        href: '/settings',
+        title: 'Настройки → Почта',
+        href: '/settings/mail',
     },
     secrets: { title: 'Ключи приложений', href: '/marketplace/secrets' },
 } as const satisfies Record<string, CabinetGuideLink>;
@@ -105,7 +105,7 @@ export function buildCabinetChecklist(
             `Telegram узнал бота: @${facts.botUsername ?? ''}.`,
             facts.botTokenSet
                 ? 'Токен задан, но Telegram его не узнал: токен неверный или отозван, либо api.telegram.org нет в хостах прокси.'
-                : 'Вставить токен @AprilReportBot в «Настройки приложения» → «Telegram-боты» → «Клиентский бот: токен».',
+                : 'Вставить токен @AprilReportBot в «Настройки April» → «Telegram-боты» → «Клиентский бот: токен».',
             CABINET_GUIDE_PAGES.vendorSettings,
         ),
         check(
@@ -118,15 +118,15 @@ export function buildCabinetChecklist(
         manual(
             'webhook-live',
             'Бот принимает сообщения',
-            '«Настройки приложения» → «Telegram-боты»: у клиентского бота виден вебхук (адрес, очередь, последняя ошибка). Проверка доставки — «Проверить» у привязанного чата на вкладке портала «Кабинет». Смена токена подхватывается за ~2 минуты, без перезапуска.',
+            '«Настройки April» → «Telegram-боты»: у клиентского бота виден вебхук (адрес, очередь, последняя ошибка). Проверка доставки — «Проверить» у привязанного чата в разделе портала «Кабинет». Смена токена подхватывается за ~2 минуты, без перезапуска.',
             CABINET_GUIDE_PAGES.vendorSettings,
         ),
         check(
             'mail',
             'Почта для ссылок на пароль',
             Boolean(facts.mailHost),
-            `SMTP: \`${facts.mailHost}\`. Отправку проверить тестовым письмом: «Настройки приложения» → «Почта» (при отказе там же — причина, порты 465/587 с сервера и что поменять).`,
-            'Без `MAIL_HOST` письма не уходят — ссылку на пароль копируют из карточки портала и передают лично. Для почты: `MAIL_HOST`, `MAIL_PORT`, `MAIL_LOGIN`, `MAIL_PASSWORD`, `SMTP_FROM` (= ящик) — все пять, иначе pbx и admin не стартуют.',
+            `SMTP: \`${facts.mailHost}\`. Отправку проверить тестовым письмом: «Настройки → Почта» (при отказе там же — причина, порты 465/587 с сервера и что поменять).`,
+            'Пока почта не задана, письма не уходят — ссылку на пароль копируют из карточки портала и передают лично. Заполнить «Настройки → Почта»: сервер, порт, ящик и пароль приложения; окружение сервера (`MAIL_*`) — запасное.',
             CABINET_GUIDE_PAGES.mailSettings,
         ),
         manual(

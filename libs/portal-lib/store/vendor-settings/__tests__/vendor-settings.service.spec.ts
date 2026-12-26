@@ -79,6 +79,42 @@ describe('VendorSettingsService', () => {
         expect(repository.rows.size).toBe(0);
     });
 
+    it('saveMany: набор пишется разом; одно плохое значение — не пишется ничего', async () => {
+        const { service, repository } = setup();
+        const apply = jest.spyOn(repository, 'applyBatch');
+
+        await expect(
+            service.saveMany(
+                [
+                    { key: 'MAIL_HOST', value: 'smtp.example.ru' },
+                    { key: 'MAIL_PORT', value: '99999' },
+                ],
+                'vadim',
+            ),
+        ).rejects.toBeInstanceOf(BadRequestException);
+        expect(apply).not.toHaveBeenCalled();
+        expect(repository.rows.size).toBe(0);
+
+        await service.saveMany(
+            [
+                { key: 'MAIL_HOST', value: 'smtp.example.ru' },
+                { key: 'MAIL_PASSWORD', value: 'pass' },
+            ],
+            'vadim',
+        );
+        expect(apply).toHaveBeenCalledTimes(1);
+        expect(repository.rows.get('MAIL_PASSWORD')?.value).toBe('enc(pass)');
+
+        await service.saveMany(
+            [
+                { key: 'MAIL_HOST', value: null },
+                { key: 'MAIL_PASSWORD', value: VENDOR_SECRET_MASK },
+            ],
+            'vadim',
+        );
+        expect([...repository.rows.keys()]).toEqual(['MAIL_PASSWORD']);
+    });
+
     it('list: все настройки реестра по порядку с источником; битый шифртекст — как не задано', async () => {
         const { service, repository } = setup({ GROQ_API_KEY: 'env-groq' });
         repository.rows.set('ANTHROPIC_API_KEY', {

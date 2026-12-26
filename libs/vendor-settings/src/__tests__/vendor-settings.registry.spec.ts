@@ -60,6 +60,7 @@ describe('реестр настроек вендора', () => {
             'EGRESS_PROXY_TOKEN',
             'GROQ_API_KEY',
             'LLM_FALLBACK_API_KEY',
+            'MAIL_PASSWORD',
             'SUPPORT_TELEGRAM_BOT_TOKEN',
         ]);
     });

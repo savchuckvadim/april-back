@@ -55,6 +55,10 @@ export function CabinetPasswordLinkTemplate({
                             {name ? `${name}, здравствуйте!` : 'Здравствуйте!'}
                         </Text>
                         <Text className="text-gray-700">{lead}</Text>
+                        <Text className="text-gray-700">
+                            Задав пароль по этой ссылке, вы подтвердите эту
+                            почту.
+                        </Text>
                         <Section className="my-6 text-center">
                             <Button
                                 href={url}

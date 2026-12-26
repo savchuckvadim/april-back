@@ -63,7 +63,6 @@ describe('CabinetPasswordService (ссылки и пароль)', () => {
         mailer = {
             sendPasswordLink,
             sendEmailConfirm: jest.fn().mockResolvedValue(false),
-            sendTest: jest.fn().mockResolvedValue({ ok: true, error: null }),
         };
         const config = {
             siteUrl: () => 'https://bitrix.april-app.ru',

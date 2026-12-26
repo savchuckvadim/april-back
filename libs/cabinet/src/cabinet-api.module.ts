@@ -1,4 +1,5 @@
 import { HttpModule } from '@nestjs/axios';
+import { MailModule } from '@lib/mail';
 import { Module } from '@nestjs/common';
 import { BitrixServiceFactoryModule } from '@lib/bitrix/bitrix-service-factory.module';
 import { MarketplaceCoreModule } from '@lib/marketplace-core';
@@ -20,8 +21,6 @@ import { PortalStoreModule } from '@lib/portal-lib/store/portal-store.module';
 import { CabinetAdminController } from './admin/cabinet-admin.controller';
 import { CabinetBitrixAppAdminController } from './admin/cabinet-bitrix-app.admin.controller';
 import { CabinetChecksAdminController } from './admin/cabinet-checks.admin.controller';
-import { CabinetMailCheckService } from './admin/cabinet-mail-check.service';
-import { SmtpNetworkProbe } from './infrastructure/smtp-network.probe';
 import { CabinetGuideAdminController } from './admin/cabinet-guide.admin.controller';
 import { CabinetOrganizationAdminController } from './admin/cabinet-organization.admin.controller';
 import { CabinetGuideService } from './guide/cabinet-guide.service';
@@ -85,6 +84,7 @@ export class CabinetApiModule {}
 @Module({
     imports: [
         CabinetModule,
+        MailModule,
         MarketplaceCoreModule,
         HttpModule,
         PBXModule,
@@ -122,8 +122,6 @@ export class CabinetApiModule {}
         BitrixWebhookProbe,
         CabinetGuideService,
         CabinetCorsProbe,
-        CabinetMailCheckService,
-        SmtpNetworkProbe,
     ],
 })
 export class CabinetAdminModule {}
