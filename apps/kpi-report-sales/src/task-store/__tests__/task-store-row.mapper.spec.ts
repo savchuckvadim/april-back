@@ -72,30 +72,33 @@ describe('kpiTaskFactRowOf (строка tasks.task.list → строка хра
         '0000-00-00 00:00:00',
         '-0001-11-30T00:00:00+02:30',
         '1899-12-30T00:00:00+02:30',
-    ])('«нулевая» дата %s — null: задача пишется, перечитка не срывается', zero => {
-        const row = kpiTaskFactRowOf(
-            {
-                ...rawTask(11, {
-                    realStatus: '5',
-                    createdDate: zero,
-                    deadline: zero,
-                    closedDate: zero,
-                    changedDate: '2026-12-21T19:30:05+03:00',
+    ])(
+        '«нулевая» дата %s — null: задача пишется, перечитка не срывается',
+        zero => {
+            const row = kpiTaskFactRowOf(
+                {
+                    ...rawTask(11, {
+                        realStatus: '5',
+                        createdDate: zero,
+                        deadline: zero,
+                        closedDate: zero,
+                        changedDate: '2026-12-21T19:30:05+03:00',
+                    }),
+                },
+                MSK,
+            );
+            expect(row).toEqual(
+                expect.objectContaining({
+                    taskId: 11,
+                    status: 5,
+                    createdAt: null,
+                    deadlineAt: null,
+                    closedAt: null,
+                    changedAt: new Date('2026-12-21T16:30:05Z'),
                 }),
-            },
-            MSK,
-        );
-        expect(row).toEqual(
-            expect.objectContaining({
-                taskId: 11,
-                status: 5,
-                createdAt: null,
-                deadlineAt: null,
-                closedAt: null,
-                changedAt: new Date('2026-12-21T16:30:05Z'),
-            }),
-        );
-    });
+            );
+        },
+    );
 
     it('ВЕРХНИЕ ключи старых ответов читаются так же', () => {
         const row = kpiTaskFactRowOf(
