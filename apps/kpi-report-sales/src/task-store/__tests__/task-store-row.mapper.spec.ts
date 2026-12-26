@@ -106,10 +106,16 @@ describe('kpiTaskFactRowOf (строка tasks.task.list → строка хра
         '0003-12-21T10:59:17+03:00',
         '0007-02-27T14:29:17+03:00',
         '0203-12-08T16:27:17+03:00',
-    ])('срок с опечаткой в годе %s остаётся прошедшим, как в Битриксе', typo => {
-        const row = kpiTaskFactRowOf({ ...rawTask(12), deadline: typo }, MSK);
-        expect(row?.deadlineAt).toEqual(EARLIEST_DEADLINE);
-    });
+    ])(
+        'срок с опечаткой в годе %s остаётся прошедшим, как в Битриксе',
+        typo => {
+            const row = kpiTaskFactRowOf(
+                { ...rawTask(12), deadline: typo },
+                MSK,
+            );
+            expect(row?.deadlineAt).toEqual(EARLIEST_DEADLINE);
+        },
+    );
 
     it.each([null, undefined, '', '  ', false])(
         'срок не указан (%p) — null, задача не просрочена',
