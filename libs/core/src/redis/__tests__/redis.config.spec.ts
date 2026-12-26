@@ -119,6 +119,18 @@ describe('createRedisOptions', () => {
             expect(settings.options.reconnectOnError).toBe(reconnectOnReadonly);
         });
 
+        it('о смене главного клиент узнаёт от Sentinel, а не ждёт обрыва соединения', () => {
+            const settings = createRedisOptions(
+                config({ REDIS_SENTINELS: sentinels }),
+            );
+            expect(settings.options.failoverDetector).toBe(true);
+        });
+
+        it('в режиме одного Redis слежения за сменой главного нет', () => {
+            const settings = createRedisOptions(config({}));
+            expect(settings.options.failoverDetector).toBeUndefined();
+        });
+
         it('REDIS_URL и REDIS_HOST при этом не используются', () => {
             const settings = createRedisOptions(
                 config({
