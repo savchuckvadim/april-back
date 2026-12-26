@@ -43,6 +43,10 @@ x-ha-env: &ha-env
   # Сообщения WebSocket доходят до клиента, подключённого к другому узлу: пересылка через Redis
   # (libs/core/src/ws; в образе без этой правки переменная ничего не меняет)
   WS_CLUSTER: 'true'
+  # Очереди, где задачи обязаны идти строго по одной, разбирает один сервер: ключ-владелец в Redis,
+  # после смерти сервера очередь за полминуты берёт другой (libs/queue/src/strict-owner — список
+  # очередей; в образе без этой правки переменная ничего не меняет)
+  STRICT_QUEUE_OWNER: 'true'
   # /api/health/ready проверяет состав группы, а не SELECT 1 (libs/core/src/health/readiness):
   # главный, видит ONLINE большинство группы и не меньше двух узлов. Пользователю приложений нужен
   # GRANT SELECT ON performance_schema.replication_group_members (infra/ha/README.md)

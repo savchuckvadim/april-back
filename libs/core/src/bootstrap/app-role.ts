@@ -60,3 +60,13 @@ export const currentAppRole = (): AppRole =>
  * ещё одна роль — и она молча получит права прода.
  */
 export const isActiveRole = (role: AppRole): boolean => role === AppRole.ACTIVE;
+
+/** Record по всем ролям: новая роль без строки здесь не соберётся. */
+const QUEUES_WORK: Record<AppRole, boolean> = {
+    [AppRole.ACTIVE]: true,
+    [AppRole.STANDBY]: false,
+    [AppRole.REHEARSAL]: true,
+};
+
+/** Разбирает ли процесс с этой ролью очереди. */
+export const queuesWorkInRole = (role: AppRole): boolean => QUEUES_WORK[role];
