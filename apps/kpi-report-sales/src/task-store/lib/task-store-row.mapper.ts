@@ -7,7 +7,10 @@
 import type { KpiTaskFactRow } from '@lib/kpi-task-store';
 import { parseBitrixField, type ETimeZone } from '@lib/shared/lib/date';
 import { reportTaskRowsOf } from '../../report/lib/report-tasks-overdue.util';
-import { KPI_TASK_STORE_MIN_YEAR } from '../constants/task-store.const';
+import {
+    KPI_TASK_STORE_MIN_MOMENT_MS,
+    KPI_TASK_STORE_MIN_YEAR,
+} from '../constants/task-store.const';
 
 /** Наибольший статус, который помещается в колонку (UnsignedTinyInt). */
 const MAX_STATUS = 255;
@@ -33,6 +36,18 @@ function momentOf(raw: unknown, timezone: ETimeZone): Date | null {
     return moment && moment.getUTCFullYear() >= KPI_TASK_STORE_MIN_YEAR
         ? moment
         : null;
+}
+
+/**
+ * Срок задачи; не указан — null. Указан, но год невозможный («нулевая» дата,
+ * опечатка 0203 вместо 2026) — самый ранний момент хранилища: Битрикс
+ * считает такую задачу просроченной, база должна считать так же.
+ */
+function deadlineOf(raw: unknown, timezone: ETimeZone): Date | null {
+    const moment = momentOf(raw, timezone);
+    if (moment) return moment;
+    const isFilled = typeof raw === 'string' && raw.trim() !== '';
+    return isFilled ? new Date(KPI_TASK_STORE_MIN_MOMENT_MS) : null;
 }
 
 /** Настоящий статус (realStatus), иначе status — если это код статуса. */
@@ -76,7 +91,7 @@ export function kpiTaskFactRowOf(
             row['createdDate'] ?? row['CREATED_DATE'],
             timezone,
         ),
-        deadlineAt: momentOf(row['deadline'] ?? row['DEADLINE'], timezone),
+        deadlineAt: deadlineOf(row['deadline'] ?? row['DEADLINE'], timezone),
         closedAt: momentOf(row['closedDate'] ?? row['CLOSED_DATE'], timezone),
         changedAt: momentOf(
             row['changedDate'] ?? row['CHANGED_DATE'],
