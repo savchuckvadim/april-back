@@ -142,7 +142,7 @@ export class OpenAiCompatibleStructuredAdapter implements StructuredLlmAdapter {
     async configurationIssue(domain: string): Promise<string | null> {
         return (await this.endpoints.resolve(domain))
             ? null
-            : 'не настроен: нет кредов LLM портала, своего запасного поставщика, ключа Cloud.ru или Groq в «Настройках приложения»';
+            : 'не настроен: нет кредов LLM портала, своего запасного поставщика, ключа Cloud.ru или Groq в «Настройках April»';
     }
 
     /**
