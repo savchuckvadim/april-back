@@ -33,10 +33,10 @@ import { DepartmentTreeLoader } from './department-tree.loader';
 const MODE_CACHE_TTL_MS = 60_000;
 
 /**
- * Базовый отдел групп кроме продаж — исторический хардкод: для них отдел
- * из конфига портала не берётся. Оставлен как было.
+ * Базовый отдел групп кроме продаж, пока он не выбран в админке (страница
+ * «Отдел» портала). Историческое значение, верное только для gsr.
  */
-const LEGACY_NON_SALES_BASE_DEPARTMENT_ID = 9;
+const DEFAULT_NON_SALES_BASE_DEPARTMENT_ID = 9;
 
 /**
  * Снимок отдела группы (продаж/сервиса) со всеми сотрудниками — единый
@@ -112,7 +112,7 @@ export class BxDepartmentService {
         );
         const baseId = mode.isMultiple
             ? 0 // единого корневого id в мультирежиме нет
-            : this.getBaseDepartmentIdByGroup(targetGroup, PortalModel);
+            : this.getBaseDepartmentIdByGroup(targetGroup, mode, PortalModel);
         const tree = mode.isMultiple
             ? await loader.loadMultiple(targetGroup, mode.multipleTag)
             : await loader.loadSingle(baseId);
@@ -171,11 +171,12 @@ export class BxDepartmentService {
 
     private getBaseDepartmentIdByGroup(
         group: EDepartamentGroup,
+        mode: DepartmentMode,
         portal: PortalModel,
     ): number | undefined {
         if (group === EDepartamentGroup.sales) {
             return portal.getDepartamentIdByCode(group)?.bitrixId;
         }
-        return LEGACY_NON_SALES_BASE_DEPARTMENT_ID;
+        return mode.baseId ?? DEFAULT_NON_SALES_BASE_DEPARTMENT_ID;
     }
 }

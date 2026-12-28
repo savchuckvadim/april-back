@@ -50,6 +50,7 @@ describe('department-mode.util', () => {
                     departament({ is_multiple: false, multiple_tag: 'ОП' }),
                     departament({
                         group: EDepartamentGroup.service,
+                        bitrixId: 63,
                         is_multiple: true,
                         multiple_tag: 'ОС',
                     }),
@@ -61,7 +62,19 @@ describe('department-mode.util', () => {
             ).toEqual({ isMultiple: false, multipleTag: 'ОП' });
             expect(
                 resolveDepartmentMode(portal, EDepartamentGroup.service),
-            ).toEqual({ isMultiple: true, multipleTag: 'ОС' });
+            ).toEqual({ isMultiple: true, multipleTag: 'ОС', baseId: 63 });
+        });
+
+        it('базовый отдел — у сервиса из админки, у продаж не заполняется', () => {
+            const baseIdOf = (group: EDepartamentGroup, bitrixId: number) =>
+                resolveDepartmentMode(
+                    { departaments: [departament({ group, bitrixId })] },
+                    group,
+                ).baseId;
+
+            expect(baseIdOf(EDepartamentGroup.service, 63)).toBe(63);
+            expect(baseIdOf(EDepartamentGroup.service, 0)).toBeUndefined();
+            expect(baseIdOf(EDepartamentGroup.sales, 63)).toBeUndefined();
         });
 
         it('is_multiple 1/0 (как из JSON) приводится строго к boolean', () => {
@@ -106,6 +119,17 @@ describe('department-mode.util', () => {
                     multipleTag: '(ОП)',
                 }),
             ).toBe('single');
+        });
+
+        it('выбранный отдел входит в ключ одиночного режима', () => {
+            const mode = { multipleTag: null, baseId: 63 };
+
+            expect(departmentModeCacheKey({ ...mode, isMultiple: false })).toBe(
+                'single_63',
+            );
+            expect(departmentModeCacheKey({ ...mode, isMultiple: true })).toBe(
+                'multi_default',
+            );
         });
 
         it('мультирежим — multi_ + нормализованный тэг, без тэга — default', () => {

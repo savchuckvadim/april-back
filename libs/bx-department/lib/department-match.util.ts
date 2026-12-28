@@ -13,7 +13,10 @@ import {
 /** Шаблоны названий отделов по группе для поиска по всей структуре. */
 const DEPARTMENT_NAME_PATTERNS: Record<EDepartamentGroup, RegExp[]> = {
     [EDepartamentGroup.sales]: [/^оп(\s|$)/i, /отдел\s+продаж/i],
-    [EDepartamentGroup.service]: [/^ос(\s|$)/i, /отдел\s+сервиса/i],
+    [EDepartamentGroup.service]: [
+        /^ос(\s|$)/i,
+        /отдел\s+(сервиса|сопровождения)/i,
+    ],
     [EDepartamentGroup.tmc]: [],
 };
 
