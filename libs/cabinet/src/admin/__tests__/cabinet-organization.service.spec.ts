@@ -12,6 +12,7 @@ import {
 } from '../../persistence/cabinet-membership.repository';
 import { CabinetPortalRepository } from '../../persistence/cabinet-portal.repository';
 import { CabinetTelegramBindingRepository } from '../../persistence/cabinet-telegram-binding.repository';
+import { CabinetUserRepository } from '../../persistence/cabinet-user.repository';
 import { CabinetAdminService } from '../cabinet-admin.service';
 import { CabinetAppStatusService } from '../cabinet-app-status.service';
 import { CabinetOrganizationService } from '../cabinet-organization.service';
@@ -103,6 +104,7 @@ function setup() {
     const admin = {
         attachClient: jest.fn().mockResolvedValue({ portalId: 12 }),
     };
+    const users = { listByClient: jest.fn().mockResolvedValue([]) };
     const service = new CabinetOrganizationService(
         portals as unknown as CabinetPortalRepository,
         memberships as unknown as CabinetMembershipRepository,
@@ -110,8 +112,9 @@ function setup() {
         hasher as unknown as PasswordHasher,
         appStatus as unknown as CabinetAppStatusService,
         admin as unknown as CabinetAdminService,
+        users as unknown as CabinetUserRepository,
     );
-    return { service, portals, admin };
+    return { service, portals, admin, users };
 }
 
 describe('CabinetOrganizationService.createForPortal', () => {
@@ -215,6 +218,22 @@ describe('CabinetOrganizationService.overview', () => {
         expect(people[1]).toMatchObject({
             hasPassword: false,
             emailVerified: false,
+        });
+    });
+
+    it('учётка без доступа к порталам видна в конце, без повторов', async () => {
+        const { service, users } = setup();
+        users.listByClient.mockResolvedValue([
+            member(12n, 1n, 'owner').user,
+            member(12n, 9n, 'member').user,
+        ]);
+
+        const { people } = await service.overview(6);
+
+        expect(people.map(person => person.userId)).toEqual([1, 2, 9]);
+        expect(people[2]).toMatchObject({
+            email: 'u9@alfacentr.ru',
+            portals: [],
         });
     });
 

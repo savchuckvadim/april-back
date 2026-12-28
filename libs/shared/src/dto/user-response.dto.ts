@@ -7,7 +7,6 @@ export class UserResponseDto {
         this.name = user.name;
         this.surname = user.surname;
         this.email = user.email ?? '';
-        this.password = user.password ?? '';
         this.photo = user.photo ?? '';
         this.role_id = Number(user.role_id);
         this.email_verified_at = user.email_verified_at ?? undefined;
@@ -27,12 +26,6 @@ export class UserResponseDto {
 
     @ApiProperty({ description: 'User email', example: 'john.doe@example.com' })
     email: string;
-
-    @ApiPropertyOptional({
-        description: 'User password',
-        example: 'password123',
-    })
-    password?: string;
 
     @ApiPropertyOptional({
         description: 'User photo URL',

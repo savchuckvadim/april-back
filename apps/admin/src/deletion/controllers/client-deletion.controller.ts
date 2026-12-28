@@ -37,7 +37,7 @@ export class ClientDeletionController {
     @ApiOperation({
         summary: 'Можно ли удалить клиента',
         description:
-            'Считает порталы, учётки людей и коды подключения организации. Мешают порталы и учётки. Ничего не меняет.',
+            'Считает порталы, учётки людей и коды подключения организации. Мешают порталы и учётки с доступом к порталам; учётки без доступа исчезнут вместе с клиентом. Ничего не меняет.',
     })
     @ApiParam({ name: 'id', description: 'ID клиента.', example: 5 })
     @ApiOkResponse({
@@ -53,7 +53,7 @@ export class ClientDeletionController {
     @ApiOperation({
         summary: 'Удалить пустого клиента',
         description:
-            'Удаляет организацию насовсем. Проверка повторяется: с порталами или учётками людей удаления не будет. Название вводят целиком.',
+            'Удаляет организацию насовсем. Проверка повторяется: с порталами или учётками, у которых есть доступ к порталам, удаления не будет. Название вводят целиком.',
     })
     @ApiParam({ name: 'id', description: 'ID клиента.', example: 5 })
     @ApiBody({
@@ -68,7 +68,7 @@ export class ClientDeletionController {
     @ApiNotFoundResponse({ description: 'Клиента с таким ID нет.' })
     @ApiConflictResponse({
         description:
-            'У клиента есть порталы или учётки; что мешает — в тексте.',
+            'У клиента есть порталы или учётки с доступом; что мешает — в тексте.',
     })
     remove(
         @Param('id', ParseIntPipe) id: number,

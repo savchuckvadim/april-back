@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Client, Portal } from 'generated/prisma';
 import { PrismaService } from '@/core/prisma';
+import { CABINET_TOKENABLE_TYPE } from '@lib/cabinet/domain/cabinet.constants';
 
 /** Портал перед удалением: чей и какие старые ключи в строке. */
 export type PortalToDelete = Pick<
@@ -45,7 +46,37 @@ export class DeletionTargetRepository {
         await this.prisma.portal.delete({ where: { id } });
     }
 
+    /**
+     * Заготовка вместе с поставщиками: внешнего ключа на портал у них нет,
+     * сами они остались бы в базе ничьими.
+     */
+    async deletePlaceholderPortal(id: bigint): Promise<void> {
+        await this.prisma.$transaction(async tx => {
+            const providers = await tx.agents.findMany({
+                where: { portalId: id },
+                select: { id: true },
+            });
+            const agentIds = providers.map(provider => provider.id);
+            await tx.rqs.deleteMany({ where: { agentId: { in: agentIds } } });
+            await tx.agents.deleteMany({ where: { id: { in: agentIds } } });
+            await tx.portal.delete({ where: { id } });
+        });
+    }
+
+    /** Учётки организации база удаляет сама, их ссылки и входы — нет. */
     async deleteClient(id: bigint): Promise<void> {
-        await this.prisma.client.delete({ where: { id } });
+        await this.prisma.$transaction(async tx => {
+            const users = await tx.user.findMany({
+                where: { client_id: id },
+                select: { id: true },
+            });
+            await tx.personal_access_tokens.deleteMany({
+                where: {
+                    tokenable_type: CABINET_TOKENABLE_TYPE,
+                    tokenable_id: { in: users.map(user => user.id) },
+                },
+            });
+            await tx.client.delete({ where: { id } });
+        });
     }
 }

@@ -203,7 +203,8 @@ export class CabinetOrganizationPersonDto implements CabinetOrganizationPerson {
     emailVerified!: boolean;
 
     @ApiProperty({
-        description: 'Порталы, к кабинету которых у человека доступ.',
+        description:
+            'Порталы организации, к кабинету которых у человека доступ; пусто — доступа нет.',
         type: [CabinetOrganizationPersonPortalDto],
     })
     portals!: CabinetOrganizationPersonPortalDto[];
@@ -256,7 +257,8 @@ export class CabinetOrganizationOverviewDto
     portals!: CabinetOrganizationPortalDto[];
 
     @ApiProperty({
-        description: 'Люди с доступом к кабинетам порталов организации.',
+        description:
+            'Учётки организации и люди с доступом к кабинетам её порталов.',
         type: [CabinetOrganizationPersonDto],
     })
     people!: CabinetOrganizationPersonDto[];

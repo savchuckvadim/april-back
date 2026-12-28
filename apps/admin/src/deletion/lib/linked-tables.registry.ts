@@ -133,15 +133,27 @@ export const PORTAL_TABLE_RULES: LinkedTableRules = {
     report_settings: { title: 'Настройки отчётов сотрудников' },
 };
 
+/**
+ * Строка-заготовка вместо портала: поставщик в ней — образец реквизитов, он
+ * исчезнет вместе с ней. Остальное мешает так же, как у настоящего портала.
+ */
+export const PLACEHOLDER_PORTAL_TABLE_RULES: LinkedTableRules = {
+    ...PORTAL_TABLE_RULES,
+    agents: {
+        title: 'Поставщики',
+        removable: true,
+        hint: 'Вместе с реквизитами.',
+    },
+};
+
+/** Учётки людей: смотрим поимённо, а не числом строк. */
+export const CLIENT_ACCOUNTS_TABLE = 'users';
+
 /** Таблицы, которые относятся к организации-клиенту. */
 export const CLIENT_TABLE_RULES: LinkedTableRules = {
     portals: {
         title: 'Порталы',
         hint: 'Сначала удалите или отвяжите порталы клиента.',
-    },
-    users: {
-        title: 'Учётки людей',
-        hint: 'Вместе с клиентом исчезли бы их входы в кабинет.',
     },
     portal_invites: {
         title: 'Коды подключения',

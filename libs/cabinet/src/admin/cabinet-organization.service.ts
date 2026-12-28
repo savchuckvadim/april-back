@@ -18,6 +18,7 @@ import {
     toCabinetPortalRef,
 } from '../persistence/cabinet-portal.repository';
 import { CabinetTelegramBindingRepository } from '../persistence/cabinet-telegram-binding.repository';
+import { CabinetUserRepository } from '../persistence/cabinet-user.repository';
 import {
     CabinetAdminPortalCard,
     CabinetAdminService,
@@ -57,6 +58,7 @@ export class CabinetOrganizationService {
         private readonly hasher: PasswordHasher,
         private readonly appStatus: CabinetAppStatusService,
         private readonly admin: CabinetAdminService,
+        private readonly users: CabinetUserRepository,
     ) {}
 
     async createForPortal(
@@ -88,7 +90,10 @@ export class CabinetOrganizationService {
         if (!client) {
             throw new NotFoundException('Организация-клиент не найдена');
         }
-        const portals = await this.portals.listByClient(client.id);
+        const [portals, accounts] = await Promise.all([
+            this.portals.listByClient(client.id),
+            this.users.listByClient(client.id),
+        ]);
         const rows = await Promise.all(
             portals.map(portal => this.memberships.listByPortal(portal.id)),
         );
@@ -104,7 +109,7 @@ export class CabinetOrganizationService {
             status: client.status,
             isActive: client.is_active !== false,
             portals: summaries,
-            people: this.people(portals, rows),
+            people: this.people(portals, rows, accounts),
         };
     }
 
@@ -134,10 +139,14 @@ export class CabinetOrganizationService {
         };
     }
 
-    /** Люди организации: учётка и в каких порталах у неё доступ. */
+    /**
+     * Люди организации: учётка и в каких порталах у неё доступ. Учётки без
+     * доступа — в конце: их видно, иначе непонятно, что мешает удалению.
+     */
     private people(
         portals: readonly Portal[],
         rows: readonly (readonly MembershipWithUser[])[],
+        accounts: readonly User[],
     ): CabinetOrganizationPerson[] {
         const byUser = new Map<string, CabinetOrganizationPerson>();
         portals.forEach((portal, index) => {
@@ -156,6 +165,15 @@ export class CabinetOrganizationService {
                 byUser.set(key, person);
             }
         });
+        for (const user of accounts) {
+            const key = String(user.id);
+            if (byUser.has(key)) continue;
+            byUser.set(key, {
+                userId: Number(user.id),
+                ...this.account(user),
+                portals: [],
+            });
+        }
         return [...byUser.values()];
     }
 
