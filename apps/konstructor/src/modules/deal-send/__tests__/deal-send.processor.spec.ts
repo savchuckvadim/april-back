@@ -41,7 +41,7 @@ const job = (extra: Record<string, unknown> = {}): Job<DealSendJobDto> =>
         id: OPERATION_ID,
         name: 'konstructor-deal-send',
         attemptsMade: 0,
-        opts: { attempts: 5 },
+        opts: { attempts: 4 },
         data: {
             domain: DOMAIN,
             dealId: 217301,
@@ -195,7 +195,7 @@ describe('DealSendProcessor', () => {
             const discard = jest.fn().mockResolvedValue(undefined);
 
             await expect(
-                processor.handle(job({ attemptsMade: 3, discard })),
+                processor.handle(job({ attemptsMade: 2, discard })),
             ).rejects.toThrow('INTERNAL');
             expect(discard).not.toHaveBeenCalled();
         });
