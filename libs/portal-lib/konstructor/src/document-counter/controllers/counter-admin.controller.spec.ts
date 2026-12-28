@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/unbound-method */
 import { Test, TestingModule } from '@nestjs/testing';
+import { JwtAuthGuard, RolesGuard } from '@lib/auth';
 import { CounterAdminController } from './counter-admin.controller';
 import { CounterAdminService } from '../services/counter-admin.service';
 import { CreateDocumentCounterDto } from '../document-counter.dto';
@@ -24,7 +25,13 @@ describe('CounterAdminController', () => {
             providers: [
                 { provide: CounterAdminService, useValue: serviceMock },
             ],
-        }).compile();
+        })
+            // проверку входа держит provider-counter-access.spec.ts конструктора
+            .overrideGuard(JwtAuthGuard)
+            .useValue({ canActivate: () => true })
+            .overrideGuard(RolesGuard)
+            .useValue({ canActivate: () => true })
+            .compile();
 
         controller = module.get(CounterAdminController);
         adminService = module.get(CounterAdminService);

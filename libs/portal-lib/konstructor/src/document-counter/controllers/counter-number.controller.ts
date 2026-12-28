@@ -8,6 +8,7 @@ import {
     Put,
 } from '@nestjs/common';
 import { ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { PortalSessionProtected, SuperUserOnly } from '@lib/auth';
 import { CounterNumberService } from '../services/counter-number.service';
 import { CounterType } from '../lib/counter-type.enum';
 import { DocumentNumberResponseDto } from '../dto/counter-response.dto';
@@ -18,6 +19,12 @@ import { SetCurrentCounterDto } from '../dto/set-current-counter.dto';
 export class CounterNumberController {
     constructor(private readonly numberService: CounterNumberService) {}
 
+    /**
+     * GET меняет счётчик, поэтому проверяется как запись. Номер берут
+     * конструктор (шлёт сессию портала) и его старая версия (токена нет):
+     * пока она жива, режим PORTAL_SESSION_GUARD_MODE остаётся report.
+     */
+    @PortalSessionProtected({ vendor: true, viewAs: false })
     @ApiOperation({
         summary: 'Increment counter and get next document number (thread-safe)',
     })
@@ -81,9 +88,10 @@ export class CounterNumberController {
     }
 
     /**
-     * Почти админский эндпоинт: задаёт текущее значение счётчика,
-     * от которого будет вестись дальнейший отсчёт.
+     * Ручка админки: задаёт текущее значение счётчика, от которого будет
+     * вестись дальнейший отсчёт.
      */
+    @SuperUserOnly()
     @ApiOperation({
         summary: 'Set current counter value (admin)',
         description:

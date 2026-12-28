@@ -10,6 +10,7 @@ import {
     Post,
 } from '@nestjs/common';
 import { ApiBody, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { SuperUserOnly } from '@lib/auth';
 import { ProviderService } from './provider.service';
 import { ProviderEntityWithRq, RqEntity } from './provider.entity';
 import {
@@ -19,6 +20,10 @@ import {
     UpdateRqDto,
 } from './provider.dto';
 
+/**
+ * Поставщики для конструктора. Читает их фрейм (и старая версия, без
+ * токена), пишет только админка вендора: пишущие ручки под входом.
+ */
 @ApiTags('Portal Konstructor')
 @Controller('provider')
 export class ProviderController {
@@ -58,6 +63,7 @@ export class ProviderController {
     }
 
     @Post()
+    @SuperUserOnly()
     @ApiOperation({
         summary: 'Создать поставщика с реквизитами',
         description:
@@ -79,6 +85,7 @@ export class ProviderController {
     }
 
     @Patch('rq/:id')
+    @SuperUserOnly()
     @ApiOperation({
         summary: 'Обновить реквизиты',
         description:
@@ -101,6 +108,7 @@ export class ProviderController {
     }
 
     @Delete(':id')
+    @SuperUserOnly()
     @HttpCode(204)
     @ApiOperation({
         summary: 'Удалить поставщика',
