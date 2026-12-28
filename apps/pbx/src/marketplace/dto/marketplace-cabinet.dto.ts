@@ -3,7 +3,7 @@ import { PortalSessionState } from '../services/marketplace-session.service';
 import { MarketplaceProduct } from '../config/marketplace-manifest';
 
 /**
- * DTO сводки кабинета «Менеджер Гарант» (экран active): продукты портала
+ * DTO сводки кабинета приложения April (экран active): продукты портала
  * и статусы компонентов установки. Отдаётся ТОЛЬКО под portal-context
  * сессией (PortalSessionGuard) — контекст из проверенного токена.
  */
@@ -70,9 +70,18 @@ export class CabinetComponentDto {
         description:
             'Код компонента (пустая строка — агрегат всей оси pbx_entities)',
         type: String,
-        example: 'smart:cold',
+        example: 'CRM_DEAL_DETAIL_TAB:event-sales',
     })
     componentCode!: string;
+
+    @ApiProperty({
+        description:
+            'Название для человека: виджет и место, где он стоит. null — внутренний шаг установки, показывать его не нужно',
+        type: String,
+        nullable: true,
+        example: 'ОП Звонки — Вкладка в карточке сделки',
+    })
+    title!: string | null;
 
     @ApiProperty({
         description:
@@ -84,7 +93,7 @@ export class CabinetComponentDto {
 
     @ApiPropertyOptional({
         description:
-            'Код причины (awaiting_approval | tariff_restricted | bitrix_archive | partial_failure …)',
+            'Код причины (awaiting_approval | tariff_restricted | bitrix_archive | app_reinstalled | partial_failure …)',
         type: String,
         example: 'tariff_restricted',
     })
