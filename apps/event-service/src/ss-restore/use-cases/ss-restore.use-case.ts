@@ -9,6 +9,11 @@ import { RedisService } from '@lib/core/redis/redis.service';
 import { PBXService } from '@/modules/pbx';
 import { ORK_HISTORY_LIST } from '@lib/portal-lib/pbx/pbx-ork-history-bx-list';
 import {
+    EnumPortalAppCode,
+    PortalAppSettingsService,
+} from '@lib/portal-lib/store/app-settings';
+import { resolveSignalGroupIds } from '../../service-signals/lib/signal-settings.util';
+import {
     SsRestoreApplyResponseDto,
     SsRestoreScanResponseDto,
 } from '../dto/ss-restore.dto';
@@ -44,6 +49,7 @@ export class SsRestoreUseCase {
     constructor(
         private readonly pbxService: PBXService,
         private readonly redisService: RedisService,
+        private readonly appSettings: PortalAppSettingsService,
     ) {}
 
     async scan(options: {
@@ -62,9 +68,13 @@ export class SsRestoreUseCase {
                 `Список ОРК-история не найден на портале ${domain}`,
             );
         }
+        const settings = await this.appSettings.resolve(
+            domain,
+            EnumPortalAppCode.eventService,
+        );
         const groupIds = options.groupIds?.length
             ? options.groupIds
-            : [portal.getServiceSignalTaskGroupId()];
+            : resolveSignalGroupIds(settings.signalsTaskGroupIds, portal);
         const from = options.from ?? DEFAULT_FROM;
 
         const scanner = new SsTaskScanner(bitrix, portal, list);

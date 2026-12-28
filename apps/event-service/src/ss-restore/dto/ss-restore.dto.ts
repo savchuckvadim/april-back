@@ -43,8 +43,8 @@ export class SsRestoreScanDto {
     @ApiPropertyOptional({
         description:
             'ID рабочих групп СС (их может быть несколько). По умолчанию — ' +
-            'из PortalModel (gsr → 9, april → 34, dev → 17); в перспективе — ' +
-            'из app-settings.',
+            'настройка портала «Группы задач сервисных сигналов», а без неё ' +
+            'группа из кода (gsr → 9, april → 34).',
         example: [9],
         type: [Number],
     })
