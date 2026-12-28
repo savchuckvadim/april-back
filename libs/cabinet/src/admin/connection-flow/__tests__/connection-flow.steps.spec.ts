@@ -165,6 +165,13 @@ describe('шаги мастера подключения портала', () => 
         );
     });
 
+    it('ключи внесены: проверка — в шаге установки, здесь такой кнопки нет', () => {
+        const { hint } = appKeysStep({ set: true, updatedAt: AT });
+        expect(hint).toContain('«Проверить подключение»');
+        expect(hint).toContain('в шаге «Приложение April установлено»');
+        expect(hint).not.toContain('в этом шаге');
+    });
+
     describe('установка', () => {
         const none: InstallFacts = {
             active: false,
