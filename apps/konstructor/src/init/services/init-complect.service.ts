@@ -53,6 +53,8 @@ export interface IComplect {
         freeBlocks: string[];
         /** Блоки СТАР, входящие в комплект; непустой список — СТАР встроен */
         star: string[];
+        /** Консалтинг, который входит в комплект без доплаты (hotline, sovex) */
+        consalting: string[];
     };
     type: 'prof' | 'universal';
 }
@@ -155,6 +157,10 @@ export class InitComplectService {
                 star: this.codesOfGroupType(
                     complect.infoblocks,
                     STAR_GROUP_TYPE,
+                ),
+                consalting: this.codesOfGroupType(
+                    complect.infoblocks,
+                    InfogroupType.CONSALTING,
                 ),
             },
         };

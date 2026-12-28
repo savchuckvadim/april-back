@@ -28,6 +28,13 @@ export class ComplectCodesDto {
         type: [String],
     })
     star: string[];
+    @ApiProperty({
+        description:
+            'Коды консалтинга, который входит в комплект без доплаты: ' +
+            'горячая линия, «Советы экспертов», «Премиум»',
+        type: [String],
+    })
+    consalting: string[];
 }
 
 export class InitComplectDto implements IComplect {
