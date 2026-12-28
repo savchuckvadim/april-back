@@ -328,7 +328,7 @@ describe('шаги мастера подключения портала', () => 
             const step = employeesStep(facts);
             expect(step.status).toBe('todo');
             expect(step.hint).toContain('необязательный');
-            expect(step.hint).toContain('раздел портала «Сотрудники»');
+            expect(step.hint).toContain('«Завести выбранных»');
         });
 
         it('есть несвязанные — оговорка со счётом', () => {
@@ -342,7 +342,7 @@ describe('шаги мастера подключения портала', () => 
                 'Участников кабинета: 4, без связи с пользователем Битрикс24: 1.',
             );
             expect(step.hint).toContain('необязательный');
-            expect(step.hint).toContain('разделе портала «Сотрудники»');
+            expect(step.hint).toContain('«Связать с сотрудником Битрикс24»');
         });
 
         it('все связаны — сделано со счётом', () => {

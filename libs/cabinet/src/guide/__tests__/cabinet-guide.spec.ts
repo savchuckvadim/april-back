@@ -220,6 +220,16 @@ describe('инструкция «Локальное приложение: по �
         }
     });
 
+    it('у каждого шага есть снимок экрана', () => {
+        const without = CONNECTION_FLOW_STEPS.filter(
+            code =>
+                !LOCAL_APP_STEP_GUIDES[code].text.includes(
+                    '](/guide/local-app/',
+                ),
+        );
+        expect(without).toEqual([]);
+    });
+
     it('снимки — отдельной строкой, с подписью и из своей папки админки', () => {
         const images = LOCAL_APP_GUIDE.split('\n').filter(line =>
             line.includes('!['),
