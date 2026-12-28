@@ -15,6 +15,7 @@ import {
     HTTP_REQUESTS_ERRORS_TOTAL,
     HTTP_REQUESTS_TOTAL,
 } from './metrics.constants';
+import { recordPortalRequest } from './portal-requests/portal-request-metrics';
 
 const NS_IN_SECOND = 1e9;
 
@@ -25,6 +26,9 @@ const NS_IN_SECOND = 1e9;
  * В метку идёт ШАБЛОН роута ('/api/deal/:id'), а не реальный URL —
  * иначе каждый id порождал бы новый временной ряд (кардинальность
  * взорвала бы Prometheus). Сам эндпоинт /metrics не учитывается.
+ *
+ * Запрос с доменом портала считается ещё и по порталу клиента — отдельным
+ * счётчиком без маршрута (portal-requests/).
  */
 @Injectable()
 export class MetricsInterceptor implements NestInterceptor {
@@ -55,12 +59,7 @@ export class MetricsInterceptor implements NestInterceptor {
             tap({
                 next: () => {
                     const res = context.switchToHttp().getResponse<Response>();
-                    this.observe(
-                        req.method,
-                        route,
-                        String(res.statusCode),
-                        startedAt,
-                    );
+                    this.observe(req, route, String(res.statusCode), startedAt);
                 },
                 error: (error: unknown) => {
                     const status =
@@ -68,22 +67,23 @@ export class MetricsInterceptor implements NestInterceptor {
                             ? String(error.getStatus())
                             : '500';
                     this.errors.labels(req.method, route).inc();
-                    this.observe(req.method, route, status, startedAt);
+                    this.observe(req, route, status, startedAt);
                 },
             }),
         );
     }
 
     private observe(
-        method: string,
+        req: Request,
         route: string,
         status: string,
         startedAt: bigint,
     ): void {
         const seconds =
             Number(process.hrtime.bigint() - startedAt) / NS_IN_SECOND;
-        this.requests.labels(method, route, status).inc();
-        this.duration.labels(method, route).observe(seconds);
+        this.requests.labels(req.method, route, status).inc();
+        this.duration.labels(req.method, route).observe(seconds);
+        recordPortalRequest(req, status, seconds);
     }
 
     /** Шаблон роута ('/api/deal/:id'); для 404 и т.п. — путь без query. */

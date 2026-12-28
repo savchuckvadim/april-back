@@ -12,6 +12,7 @@ import {
     BxAuthType,
 } from '@/modules/bitrix/bitrix-service.factory';
 import { TimedCache } from '@lib/shared';
+import { knownPortals } from '@lib/metrics/portal-requests/known-portals';
 import { PortalAppSettingsService } from '@lib/portal-lib/store/app-settings';
 import { PortalRateLimitResolver } from './lib/portal-rate-limit.resolver';
 import { PortalBitrixAuthModeResolver } from './lib/portal-bitrix-auth-mode.resolver';
@@ -202,6 +203,7 @@ export class PBXService {
                 ),
         ); // ← полноценный BitrixService
 
+        knownPortals.admit(domain);
         return {
             bitrix,
             portal,
@@ -336,6 +338,7 @@ export class PBXService {
         );
         const PortalModel = this.modelFactory.create(portal);
 
+        knownPortals.admit(domain);
         return { bitrix, portal, PortalModel, internalPortal };
     }
 }

@@ -6,6 +6,7 @@ export * from './metrics-access';
 export * from './registry/metric-registry.util';
 export * from './labels/bounded-label';
 export * from './labels/portal-label';
+export * from './portal-requests/known-portals';
 export * from './jobs/job-timing.util';
 export * from './jobs/job-metrics.const';
 export * from './first-load';

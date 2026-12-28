@@ -32,6 +32,8 @@ import { MetricsModule } from '@lib/metrics';
 | `http_requests_total` | `method, route, status` (+`app, env`) | счётчик всех HTTP-запросов |
 | `http_requests_errors_total` | `method, route` | счётчик запросов, завершившихся исключением |
 | `http_request_duration_seconds` | `method, route` | гистограмма длительности (p50/p95/p99) |
+| `http_portal_requests_total` | `domain, status_class` | запросы по порталам клиентов: 2xx / 4xx / 5xx |
+| `http_portal_request_duration_seconds` | `domain` | время ответа по порталам |
 | `nodejs_*`, `process_*` | | heap, event loop lag, CPU, дескрипторы (defaultMetrics prom-client) |
 
 Особенности:
@@ -90,6 +92,17 @@ this.dealsProcessed.labels('ok').inc();
 - Прочие значения не из кода — через `BoundedLabel`.
 - Прежде чем добавить метку, посчитай ряды: сочетания × (границы + 3).
   Prometheus хранит 2 ГБ на все приложения.
+
+### Запросы по порталам
+
+`http_portal_requests_total` считает запросы, в которых есть домен портала:
+сессия портала, `domain` в теле, строке запроса или пути, `auth.domain` у хуков
+Битрикса. Запрос без домена не считается.
+
+Домену из тела верить нельзя, поэтому свою метку получает только портал,
+который приложение уже открыло (`PBXService.init` → `knownPortals.admit`), или
+домен из проверенной сессии. Остальные — `other`. Дашборд — «Клиенты: запросы и
+ошибки по порталам».
 
 ### Метрики вне DI
 

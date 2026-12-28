@@ -4,7 +4,10 @@ import {
     NotFoundException,
 } from '@nestjs/common';
 import { lastValueFrom, of, throwError } from 'rxjs';
+import { register } from 'prom-client';
+import { HTTP_PORTAL_REQUESTS_TOTAL } from '../metrics.constants';
 import { MetricsInterceptor } from '../metrics.interceptor';
+import { knownPortals } from '../portal-requests/known-portals';
 
 /** Фейк Counter/Histogram: записывает вызовы labels().inc()/observe(). */
 class FakeMetric {
@@ -24,6 +27,7 @@ interface FakeRequest {
     originalUrl?: string;
     baseUrl?: string;
     route?: { path?: string };
+    body?: unknown;
 }
 
 const makeContext = (
@@ -154,6 +158,31 @@ describe('MetricsInterceptor', () => {
 
         expect(errors.calls).toHaveLength(1);
         expect(requests.calls[0].labels[2]).toBe('500');
+    });
+
+    it('запрос с доменом портала считается и по порталу: успех и сбой', async () => {
+        const domain = 'interceptor.bitrix24.ru';
+        knownPortals.admit(domain);
+        const { interceptor } = makeInterceptor();
+        const ctx = makeContext({
+            method: 'POST',
+            originalUrl: '/api/x',
+            body: { domain },
+        });
+        const failing: CallHandler = {
+            handle: () => throwError(() => new Error('boom')),
+        };
+
+        await lastValueFrom(interceptor.intercept(ctx, okHandler));
+        await expect(
+            lastValueFrom(interceptor.intercept(ctx, failing)),
+        ).rejects.toThrow('boom');
+
+        const text = await register.getSingleMetricAsString(
+            HTTP_PORTAL_REQUESTS_TOTAL,
+        );
+        expect(text).toContain(`{domain="${domain}",status_class="2xx"} 1`);
+        expect(text).toContain(`{domain="${domain}",status_class="5xx"} 1`);
     });
 
     it('не-HTTP контекст (ws/rpc) пропускается без метрик', async () => {

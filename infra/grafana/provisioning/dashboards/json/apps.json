@@ -1,7 +1,7 @@
 {
   "uid": "april-apps",
   "title": "Приложения: запросы, ошибки, Node.js",
-  "description": "Nest-приложения монорепо (@lib/metrics): HTTP-нагрузка, ошибки, время ответа, память и event loop.",
+  "description": "Nest-приложения монорепо (@lib/metrics): HTTP-нагрузка, ошибки, время ответа, те же запросы по клиентам, память и event loop.",
   "tags": [
     "apps"
   ],
@@ -29,6 +29,29 @@
           "refId": "app"
         },
         "definition": "label_values(process_resident_memory_bytes, app)",
+        "includeAll": true,
+        "multi": true,
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "refresh": 2,
+        "sort": 1
+      },
+      {
+        "name": "domain",
+        "label": "Клиент (портал)",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "query": "label_values(bitrix_requests_total, domain)",
+          "refId": "domain"
+        },
+        "definition": "label_values(bitrix_requests_total, domain)",
         "includeAll": true,
         "multi": true,
         "allValue": ".*",
@@ -413,12 +436,547 @@
       ]
     },
     {
+      "id": 20,
+      "type": "row",
+      "title": "Клиенты: запросы и ошибки",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 30,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 21,
+      "type": "timeseries",
+      "title": "Запросы клиентов к нашим приложениям, в секунду",
+      "description": "Только запросы, где есть домен портала. other — домен, которого приложение не знает.",
+      "gridPos": {
+        "x": 0,
+        "y": 31,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "lineWidth": 1
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (domain) (rate(http_portal_requests_total{app=~\"$app\", domain=~\"$domain\"}[5m]))",
+          "legendFormat": "{{domain}}"
+        }
+      ]
+    },
+    {
+      "id": 22,
+      "type": "timeseries",
+      "title": "Ошибки наших приложений за 15 минут",
+      "description": "5xx — сбой у нас, 4xx — запрос отклонён (нет доступа, неверные данные).",
+      "gridPos": {
+        "x": 12,
+        "y": 31,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "lineWidth": 1
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (domain, status_class) (increase(http_portal_requests_total{app=~\"$app\", domain=~\"$domain\", status_class=~\"4xx|5xx\"}[15m])) > 0",
+          "legendFormat": "{{domain}} · {{status_class}}"
+        }
+      ]
+    },
+    {
+      "id": 23,
+      "type": "timeseries",
+      "title": "Запросы в Битрикс клиентов, в секунду",
+      "description": "Сколько наши приложения спрашивают у портала клиента: менеджеры и фон вместе.",
+      "gridPos": {
+        "x": 0,
+        "y": 39,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "lineWidth": 1
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (domain) (rate(bitrix_requests_total{app=~\"$app\", domain=~\"$domain\"}[5m]))",
+          "legendFormat": "{{domain}}"
+        }
+      ]
+    },
+    {
+      "id": 24,
+      "type": "timeseries",
+      "title": "Ошибки и таймауты Битрикса за 15 минут",
+      "description": "error — портал ответил ошибкой, timeout — не ответил вовремя.",
+      "gridPos": {
+        "x": 12,
+        "y": 39,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "lineWidth": 1
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (domain, result) (increase(bitrix_requests_total{app=~\"$app\", domain=~\"$domain\", result!=\"ok\"}[15m])) > 0",
+          "legendFormat": "{{domain}} · {{result}}"
+        }
+      ]
+    },
+    {
+      "id": 30,
+      "type": "row",
+      "title": "Клиенты по приложениям",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 47,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 31,
+      "type": "table",
+      "title": "Наши приложения за выбранный период",
+      "description": "Клиент × приложение: запросы с доменом портала. Долгие отчёты считаются в очереди, их ошибки сюда не входят.",
+      "gridPos": {
+        "x": 0,
+        "y": 48,
+        "w": 12,
+        "h": 12
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Время p95"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Запросов",
+            "desc": true
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "domain": "Клиент",
+              "app": "Приложение",
+              "Value #A": "Запросов",
+              "Value #B": "Ошибок 5xx",
+              "Value #C": "Отклонено 4xx",
+              "Value #D": "Время p95"
+            }
+          }
+        }
+      ],
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "round(sum by (domain, app) ((http_portal_requests_total{app=~\"$app\", domain=~\"$domain\"} unless http_portal_requests_total{app=~\"$app\", domain=~\"$domain\"} offset $__range) * 1 or increase(http_portal_requests_total{app=~\"$app\", domain=~\"$domain\"}[$__range])))",
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "B",
+          "expr": "round(sum by (domain, app) ((http_portal_requests_total{app=~\"$app\", domain=~\"$domain\", status_class=\"5xx\"} unless http_portal_requests_total{app=~\"$app\", domain=~\"$domain\", status_class=\"5xx\"} offset $__range) * 1 or increase(http_portal_requests_total{app=~\"$app\", domain=~\"$domain\", status_class=\"5xx\"}[$__range])))",
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "C",
+          "expr": "round(sum by (domain, app) ((http_portal_requests_total{app=~\"$app\", domain=~\"$domain\", status_class=\"4xx\"} unless http_portal_requests_total{app=~\"$app\", domain=~\"$domain\", status_class=\"4xx\"} offset $__range) * 1 or increase(http_portal_requests_total{app=~\"$app\", domain=~\"$domain\", status_class=\"4xx\"}[$__range])))",
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "D",
+          "expr": "histogram_quantile(0.95, sum by (le, domain, app) (increase(http_portal_request_duration_seconds_bucket{app=~\"$app\", domain=~\"$domain\"}[$__range])))",
+          "format": "table",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 32,
+      "type": "table",
+      "title": "Запросы в Битрикс за выбранный период",
+      "description": "Клиент × приложение: кто из наших приложений сколько спросил у портала и сколько не удалось.",
+      "gridPos": {
+        "x": 12,
+        "y": 48,
+        "w": 12,
+        "h": 12
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Доля сбоев"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Запросов",
+            "desc": true
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "domain": "Клиент",
+              "app": "Приложение",
+              "Value #A": "Запросов",
+              "Value #B": "Ошибок",
+              "Value #C": "Таймаутов",
+              "Value #D": "Доля сбоев"
+            }
+          }
+        }
+      ],
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "round(sum by (domain, app) ((bitrix_requests_total{app=~\"$app\", domain=~\"$domain\"} unless bitrix_requests_total{app=~\"$app\", domain=~\"$domain\"} offset $__range) * 1 or increase(bitrix_requests_total{app=~\"$app\", domain=~\"$domain\"}[$__range])))",
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "B",
+          "expr": "round(sum by (domain, app) ((bitrix_requests_total{app=~\"$app\", domain=~\"$domain\", result=\"error\"} unless bitrix_requests_total{app=~\"$app\", domain=~\"$domain\", result=\"error\"} offset $__range) * 1 or increase(bitrix_requests_total{app=~\"$app\", domain=~\"$domain\", result=\"error\"}[$__range])))",
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "C",
+          "expr": "round(sum by (domain, app) ((bitrix_requests_total{app=~\"$app\", domain=~\"$domain\", result=\"timeout\"} unless bitrix_requests_total{app=~\"$app\", domain=~\"$domain\", result=\"timeout\"} offset $__range) * 1 or increase(bitrix_requests_total{app=~\"$app\", domain=~\"$domain\", result=\"timeout\"}[$__range])))",
+          "format": "table",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "D",
+          "expr": "(round(sum by (domain, app) ((bitrix_requests_total{app=~\"$app\", domain=~\"$domain\", result!=\"ok\"} unless bitrix_requests_total{app=~\"$app\", domain=~\"$domain\", result!=\"ok\"} offset $__range) * 1 or increase(bitrix_requests_total{app=~\"$app\", domain=~\"$domain\", result!=\"ok\"}[$__range]))) or round(sum by (domain, app) ((bitrix_requests_total{app=~\"$app\", domain=~\"$domain\"} unless bitrix_requests_total{app=~\"$app\", domain=~\"$domain\"} offset $__range) * 1 or increase(bitrix_requests_total{app=~\"$app\", domain=~\"$domain\"}[$__range]))) * 0) / (round(sum by (domain, app) ((bitrix_requests_total{app=~\"$app\", domain=~\"$domain\"} unless bitrix_requests_total{app=~\"$app\", domain=~\"$domain\"} offset $__range) * 1 or increase(bitrix_requests_total{app=~\"$app\", domain=~\"$domain\"}[$__range]))) > 0)",
+          "format": "table",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 33,
+      "type": "timeseries",
+      "title": "Ошибки 5xx за 15 минут: клиент и приложение",
+      "description": "Сбои наших приложений на запросах клиента.",
+      "gridPos": {
+        "x": 0,
+        "y": 60,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "lineWidth": 1
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (domain, app) (increase(http_portal_requests_total{app=~\"$app\", domain=~\"$domain\", status_class=\"5xx\"}[15m])) > 0",
+          "legendFormat": "{{domain}} · {{app}}"
+        }
+      ]
+    },
+    {
+      "id": 34,
+      "type": "timeseries",
+      "title": "Сбои Битрикса за 15 минут: клиент и приложение",
+      "description": "Ошибки и таймауты портала вместе.",
+      "gridPos": {
+        "x": 12,
+        "y": 60,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "lineWidth": 1
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (domain, app) (increase(bitrix_requests_total{app=~\"$app\", domain=~\"$domain\", result!=\"ok\"}[15m])) > 0",
+          "legendFormat": "{{domain}} · {{app}}"
+        }
+      ]
+    },
+    {
+      "id": 40,
+      "type": "row",
+      "title": "Node.js: память и процессор",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 68,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
       "id": 8,
       "type": "timeseries",
       "title": "Память процесса (RSS)",
       "gridPos": {
         "x": 0,
-        "y": 30,
+        "y": 69,
         "w": 12,
         "h": 8
       },
@@ -467,7 +1025,7 @@
       "description": "Растёт без спадов часами — похоже на утечку памяти.",
       "gridPos": {
         "x": 12,
-        "y": 30,
+        "y": 69,
         "w": 12,
         "h": 8
       },
@@ -516,7 +1074,7 @@
       "description": "Node работает в одном потоке: около 1 — приложение упёрлось в процессор.",
       "gridPos": {
         "x": 0,
-        "y": 38,
+        "y": 77,
         "w": 12,
         "h": 8
       },
@@ -565,7 +1123,7 @@
       "description": "Больше 0,1 с — приложение подвисает на тяжёлой синхронной работе, все запросы ждут.",
       "gridPos": {
         "x": 12,
-        "y": 38,
+        "y": 77,
         "w": 12,
         "h": 8
       },
