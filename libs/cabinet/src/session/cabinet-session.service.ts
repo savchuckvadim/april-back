@@ -75,6 +75,14 @@ export class CabinetSessionService {
         return this.issue(user);
     }
 
+    /**
+     * Сессия сразу после установки или смены пароля — второй раз вводить его
+     * незачем. null — открытых порталов нет, вход не открываем.
+     */
+    async open(user: User): Promise<IssuedCabinetSession | null> {
+        return (await this.hasAccess(user)) ? this.issue(user) : null;
+    }
+
     /** Обновление по refresh-токену: старый гаснет, выдаётся новая пара. */
     async refresh(refreshToken: string): Promise<IssuedCabinetSession> {
         const userId = await this.refreshTokens.consume(
@@ -101,12 +109,13 @@ export class CabinetSessionService {
         }
     }
 
-    private async assertHasAccess(user: User): Promise<void> {
+    private async hasAccess(user: User): Promise<boolean> {
         const active = await this.memberships.listActiveByUser(user.id);
-        const open = active.filter(
-            row => row.portal.approval_status !== 'blocked',
-        );
-        if (open.length === 0) {
+        return active.some(row => row.portal.approval_status !== 'blocked');
+    }
+
+    private async assertHasAccess(user: User): Promise<void> {
+        if (!(await this.hasAccess(user))) {
             throw new ForbiddenException(
                 'Доступ в кабинет не открыт — обратитесь к владельцу кабинета вашей организации или в April',
             );

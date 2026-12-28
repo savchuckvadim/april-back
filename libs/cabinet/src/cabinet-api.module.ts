@@ -7,6 +7,7 @@ import { CabinetModule } from './cabinet.module';
 import { PortalEmployeesModule } from '@lib/bx-department/portal-employees.module';
 import { CabinetAuthController } from './controllers/cabinet-auth.controller';
 import { CabinetEmailConfirmController } from './controllers/cabinet-email-confirm.controller';
+import { CabinetPasswordChangeController } from './controllers/cabinet-password-change.controller';
 import { CabinetPortalsController } from './controllers/cabinet-portals.controller';
 import { CabinetMembersController } from './controllers/cabinet-members.controller';
 import { CabinetFrameController } from './controllers/cabinet-frame.controller';
@@ -66,6 +67,7 @@ import { ClientTelegramWebhookRegistrar } from './telegram/webhook/client-telegr
     controllers: [
         CabinetAuthController,
         CabinetEmailConfirmController,
+        CabinetPasswordChangeController,
         CabinetPortalsController,
         CabinetMembersController,
         CabinetFrameController,

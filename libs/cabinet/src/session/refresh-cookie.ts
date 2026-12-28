@@ -1,6 +1,7 @@
 import { CookieOptions, Request, Response } from 'express';
 import { CABINET_DEFAULTS } from '../domain/cabinet.constants';
 import { CabinetConfig } from '../config/cabinet.config';
+import type { IssuedCabinetSession } from './cabinet-session.service';
 
 /**
  * Refresh-токен входа с сайта — в httpOnly-cookie: JS страницы его не
@@ -32,6 +33,29 @@ export function setRefreshCookie(
         ...cookieOptions(config),
         expires: expiresAt,
     });
+}
+
+/**
+ * Пароль задан или сменён: оставить человека вошедшим.
+ *
+ * @returns false — сессию не открыли, прежняя cookie снята
+ */
+export function keepSignedIn(
+    res: Response,
+    config: CabinetConfig,
+    session: IssuedCabinetSession | null,
+): boolean {
+    if (!session) {
+        clearRefreshCookie(res, config);
+        return false;
+    }
+    setRefreshCookie(
+        res,
+        config,
+        session.refreshToken,
+        session.refreshExpiresAt,
+    );
+    return true;
 }
 
 export function clearRefreshCookie(res: Response, config: CabinetConfig): void {

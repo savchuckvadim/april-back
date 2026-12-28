@@ -22,6 +22,11 @@ const USER = {
     password: '!unusable!x',
 } as User;
 
+const portal = (domain: string | null, organization: string | null) =>
+    ({
+        portal: { domain, clients: organization && { name: organization } },
+    }) as unknown as MembershipWithPortal;
+
 describe('CabinetPasswordService (ссылки и пароль)', () => {
     let tokens: jest.Mocked<
         Pick<
@@ -57,7 +62,9 @@ describe('CabinetPasswordService (ссылки и пароль)', () => {
         memberships = {
             listActiveByUser: jest
                 .fn()
-                .mockResolvedValue([{}] as MembershipWithPortal[]),
+                .mockResolvedValue([
+                    portal('company.bitrix24.ru', 'ООО «Компания»'),
+                ]),
         };
         sendPasswordLink = jest.fn().mockResolvedValue(false);
         mailer = {
@@ -100,6 +107,21 @@ describe('CabinetPasswordService (ссылки и пароль)', () => {
         );
     });
 
+    it('в письме — порталы человека и страница входа', async () => {
+        memberships.listActiveByUser.mockResolvedValue([
+            portal('company.bitrix24.ru', 'ООО «Компания»'),
+            portal(null, 'ООО «Без адреса»'),
+            portal(null, null),
+        ]);
+        await service.issueLink(USER, 'setup');
+        expect(sendPasswordLink).toHaveBeenCalledWith(
+            expect.objectContaining({
+                portals: ['company.bitrix24.ru', 'ООО «Без адреса»'],
+                loginUrl: 'https://bitrix.april-app.ru/auth/login',
+            }),
+        );
+    });
+
     it('«забыли пароль» без доступа к порталам — письма нет, ответ тот же', async () => {
         memberships.listActiveByUser.mockResolvedValue([]);
         await expect(
@@ -126,7 +148,9 @@ describe('CabinetPasswordService (ссылки и пароль)', () => {
 
     it('пароль по ссылке: bcrypt, все сессии и ссылки гаснут', async () => {
         tokens.consume.mockResolvedValueOnce(BigInt(17));
-        await service.setPassword('token', 'Пароль2026');
+        await expect(service.setPassword('token', 'Пароль2026')).resolves.toBe(
+            USER,
+        );
 
         const hash = users.setPasswordHash.mock.calls[0][1];
         expect(hash).toMatch(/^\$2b\$12\$/);

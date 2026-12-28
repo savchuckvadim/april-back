@@ -127,6 +127,25 @@ describe('CabinetSessionService (вход с сайта)', () => {
         ).rejects.toBeInstanceOf(ForbiddenException);
     });
 
+    it('после установки пароля вход открывается сразу', async () => {
+        const session = await service.open(user);
+        expect(tokens.verify(session?.accessToken ?? '')).toMatchObject({
+            sub: 'user:17',
+        });
+        expect(refresh.save).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+        ['портал отключён', [{ portal: { approval_status: 'blocked' } }]],
+        ['доступов нет', []],
+    ])('%s — сессии нет, токен не выпущен', async (_name, rows) => {
+        memberships.listActiveByUser.mockResolvedValue(
+            rows as unknown as MembershipWithPortal[],
+        );
+        await expect(service.open(user)).resolves.toBeNull();
+        expect(refresh.save).not.toHaveBeenCalled();
+    });
+
     it('refresh: старый гасится, выдаётся новая пара', async () => {
         const session = await service.refresh('old-refresh');
         expect(refresh.consume).toHaveBeenCalledWith(

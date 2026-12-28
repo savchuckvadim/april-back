@@ -42,6 +42,9 @@ export class CabinetMailerService extends CabinetMailer {
                 url: mail.url,
                 purpose: mail.purpose,
                 expiresLabel: formatExpires(mail.expiresAt),
+                login: mail.to,
+                portals: mail.portals,
+                loginUrl: mail.loginUrl,
             }),
         });
     }

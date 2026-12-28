@@ -27,6 +27,7 @@ import { CabinetPortalService } from './portals/cabinet-portal.service';
 import { CabinetFrameAccessService } from './frame/cabinet-frame-access.service';
 import { CabinetEmailConfirmService } from './session/cabinet-email-confirm.service';
 import { CabinetPasswordService } from './session/cabinet-password.service';
+import { CabinetPasswordChangeService } from './session/cabinet-password-change.service';
 import { CabinetSessionService } from './session/cabinet-session.service';
 import { ClientTelegramBotClient } from './telegram/client-telegram-bot.client';
 import { CabinetTelegramInviteService } from './telegram/cabinet-telegram-invite.service';
@@ -82,6 +83,7 @@ import { CabinetAppStatusService } from './admin/cabinet-app-status.service';
         CabinetPortalService,
         CabinetFrameAccessService,
         CabinetPasswordService,
+        CabinetPasswordChangeService,
         CabinetEmailConfirmService,
         CabinetSessionService,
         ClientTelegramBotClient,
@@ -112,6 +114,7 @@ import { CabinetAppStatusService } from './admin/cabinet-app-status.service';
         CabinetPortalService,
         CabinetFrameAccessService,
         CabinetPasswordService,
+        CabinetPasswordChangeService,
         CabinetEmailConfirmService,
         CabinetSessionService,
         CabinetTelegramLinkService,

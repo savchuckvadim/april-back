@@ -1,5 +1,6 @@
 import { Logger } from '@nestjs/common';
 import type { MailSender } from '@lib/mail';
+import { CabinetPasswordLinkTemplate } from '@lib/mail/templates/cabinet-password-link.template';
 import { CabinetMailerService } from '../cabinet-mailer.service';
 
 jest.mock('@react-email/components', () => ({
@@ -18,6 +19,8 @@ const MAIL = {
     url: 'https://site.example.ru/x',
     purpose: 'setup' as const,
     expiresAt: new Date('2026-12-26T12:00:00Z'),
+    portals: ['company.bitrix24.ru'],
+    loginUrl: 'https://site.example.ru/auth/login',
 };
 
 function setup() {
@@ -44,6 +47,18 @@ describe('CabinetMailerService', () => {
             subject: 'Доступ в кабинет April',
             html: '<p>письмо</p>',
         });
+    });
+
+    it('в письме — логин, порталы и страница входа', async () => {
+        const { service } = setup();
+        await service.sendPasswordLink(MAIL);
+        expect(CabinetPasswordLinkTemplate).toHaveBeenCalledWith(
+            expect.objectContaining({
+                login: 'me@example.ru',
+                portals: ['company.bitrix24.ru'],
+                loginUrl: 'https://site.example.ru/auth/login',
+            }),
+        );
     });
 
     it('сбой отправки — false, без исключения', async () => {

@@ -6,6 +6,10 @@ export interface PasswordLinkMail {
     url: string;
     purpose: CabinetPasswordLinkPurpose;
     expiresAt: Date;
+    /** К каким порталам открыт доступ. */
+    portals: readonly string[];
+    /** Страница входа — чтобы письмо пригодилось и потом. */
+    loginUrl: string;
 }
 
 export interface EmailConfirmMail {

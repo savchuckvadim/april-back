@@ -100,6 +100,14 @@ export class CabinetUserRepository {
             },
         });
     }
+
+    /** Смена пароля из кабинета: почту она не подтверждает. */
+    replacePasswordHash(userId: bigint, hash: string): Promise<User> {
+        return this.prisma.user.update({
+            where: { id: userId },
+            data: { password: hash, updated_at: new Date() },
+        });
+    }
 }
 
 function unusablePassword(): string {
