@@ -94,4 +94,46 @@ describe('ContractTemplateSourceService', () => {
             'Файл шаблона договора #42 не найден',
         );
     });
+
+    describe('resolveScope: те же признаки без запроса генерации', () => {
+        const scope = {
+            domain: 'gsr.bitrix24.ru',
+            providerId: 12,
+            contractType: CONTRACT_LTYPE.LIC,
+            clientType: ClientTypeEnum.ORG_STATE,
+            supplyType: SupplyTypeEnum.INTERNET,
+        };
+
+        it('даёт тот же шаблон и тот же подбор, что генерация с такими признаками', async () => {
+            const fromScope = await service.resolveScope(scope);
+            const callsAfterScope = resolveContract.mock.calls.slice();
+            const fromDto = await service.resolve(dto());
+
+            expect(fromScope).toEqual(fromDto);
+            expect(callsAfterScope[0]).toEqual(resolveContract.mock.calls[1]);
+        });
+
+        it('вид поставки необязателен и уходит в подбор как есть', async () => {
+            await service.resolveScope({ ...scope, supplyType: undefined });
+
+            expect(resolveContract).toHaveBeenCalledWith({
+                ...scope,
+                supplyType: undefined,
+            });
+        });
+
+        it('нет шаблона и нет файла — те же ошибки, что у генерации', async () => {
+            resolveContract.mockRejectedValueOnce(
+                new NotFoundException('Нет шаблона договора'),
+            );
+            await expect(service.resolveScope(scope)).rejects.toThrow(
+                NotFoundException,
+            );
+
+            fileExists.mockResolvedValue(false);
+            await expect(service.resolveScope(scope)).rejects.toThrow(
+                'Файл шаблона договора #42 не найден',
+            );
+        });
+    });
 });

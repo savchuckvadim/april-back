@@ -15,6 +15,7 @@ import { ContractGenerateUseCase } from './use-case/contract-generate.use-case';
 import { ContractBitrixPushService } from './services/contract-bitrix-push.service';
 import { DocumentTemplateModule } from '@lib/portal-lib/konstructor/document-template';
 import { ContractTemplateSourceService } from './services/contract-template-source.service';
+import { ContractTemplateCapabilitiesService } from './services/contract-template-capabilities.service';
 import { BitrixDocumentSaveFlowService } from '../../offer-word/services/bitrix/bitrix-document-save-flow.service';
 import { SalesDocumentFlowModule } from '../../modules/sales-document-flow/sales-document-flow.module';
 
@@ -43,6 +44,7 @@ import { SalesDocumentFlowModule } from '../../modules/sales-document-flow/sales
         ContractGenerateUseCase,
         ContractGenerateService,
         ContractTemplateSourceService,
+        ContractTemplateCapabilitiesService,
         ContractBitrixPushService,
         DocumentProductRowService,
         ContractRqService,

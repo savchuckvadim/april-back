@@ -143,24 +143,33 @@ describe('ContractGenerateService: общая сумма договора бюд
             await build().generateContract(dto({ contractMonths: 12 }))
         ).data;
         const asRecord = (data: object) => data as Record<string, unknown>;
-        const changed = Object.keys(withMonths)
-            .filter(
-                key =>
-                    JSON.stringify(asRecord(withMonths)[key]) !==
-                    JSON.stringify(asRecord(without)[key]),
-            )
-            .sort();
+        const changedKeys = (after: object, before: object): string[] =>
+            Object.keys(after)
+                .filter(
+                    key =>
+                        JSON.stringify(asRecord(after)[key]) !==
+                        JSON.stringify(asRecord(before)[key]),
+                )
+                .sort();
+        const sumKeys = [
+            'contract_months',
+            'contract_months_string',
+            'contract_total_sum',
+            'contract_total_sum_string',
+            'contract_total_sum_without_tax',
+            'total_full_string',
+        ];
 
-        expect(changed).toEqual(
-            [
-                'contract_months',
-                'contract_months_string',
-                'contract_total_sum',
-                'contract_total_sum_string',
-                'contract_total_sum_without_tax',
-                'total_full_string',
-            ].sort(),
+        // единственная спецификация несёт те же итоги, что корень данных
+        expect(changedKeys(withMonths, without)).toEqual(
+            [...sumKeys, 'specifications'].sort(),
         );
+        expect(
+            changedKeys(
+                withMonths.specifications[0],
+                without.specifications[0],
+            ),
+        ).toEqual([...sumKeys].sort());
     });
 
     it('спецификация №2 собирается так же, как без contractMonths', async () => {
