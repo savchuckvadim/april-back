@@ -52,14 +52,21 @@ describe('разбор события звонка', () => {
         expect(groupOf(undefined, portalModel())).toBeUndefined();
     });
 
-    it('новая задача ставится только по активному и непросроченному плану', () => {
+    it('план выключен или звонок не состоялся — новой задачи нет', () => {
         expect(contextOf({ plan: { isActive: false } }).isNewTask).toBe(false);
-        expect(contextOf({ plan: { isExpired: true } }).isNewTask).toBe(false);
         expect(
             contextOf({
                 report: { resultStatus: CallingResultStatus.noresult },
             }).isNewTask,
         ).toBe(false);
+    });
+
+    it('план дальше четырёх месяцев — обычный, задача ставится', () => {
+        const ctx = contextOf({
+            plan: { deadline: '15.06.2027 11:00:00', isExpired: true },
+        });
+        expect(ctx.isNewTask).toBe(true);
+        expect(ctx.deadline?.toCrmDateTime()).toBe('15.06.2027 11:00:00');
     });
 
     it('план выключен — его дата не читается, даже неразборчивая', () => {
