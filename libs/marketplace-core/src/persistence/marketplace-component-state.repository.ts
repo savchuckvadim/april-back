@@ -40,6 +40,9 @@ export type InstallComponentState =
         select: typeof INSTALL_COMPONENT_STATE_SELECT;
     }>;
 
+/** Почему виджет снова «ожидает»: приложение установили заново. */
+export const PLACEMENTS_DROPPED_REASON = 'app_reinstalled';
+
 export interface ComponentStateInput {
     productCode: string;
     componentType: MarketplaceComponentType;
@@ -104,6 +107,27 @@ export class MarketplaceComponentStateRepository {
         item: ComponentStateInput,
     ): Promise<void> {
         await this.upsertComponents(installId, portalId, [item]);
+    }
+
+    /**
+     * Привязки виджетов сброшены: при установке и переустановке Битрикс
+     * удаляет все привязки приложения, поэтому прежнее «стоит» уже неверно.
+     * «Обновить виджеты» поставит их заново и вернёт статус.
+     */
+    async markPlacementsDropped(installId: string): Promise<void> {
+        await this.prisma.marketplace_install_components.updateMany({
+            where: {
+                marketplace_install_id: installId,
+                component_type: MarketplaceComponentType.PLACEMENT,
+                status: 'installed' satisfies ComponentStatus,
+            },
+            data: {
+                status: 'pending' satisfies ComponentStatus,
+                reason_code: PLACEMENTS_DROPPED_REASON,
+                error_detail: null,
+                updated_at: new Date(),
+            },
+        });
     }
 
     /** Общий статус установки (state machine marketplace_installs) */

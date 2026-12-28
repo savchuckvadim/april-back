@@ -27,6 +27,7 @@ import { MarketplaceOnboardingService } from './services/marketplace-onboarding.
 import { MarketplaceCabinetService } from './services/marketplace-cabinet.service';
 import { MarketplaceInviteService } from './services/marketplace-invite.service';
 import { MarketplaceLocalAppService } from './services/marketplace-local-app.service';
+import { MarketplaceOpenTokenService } from './services/marketplace-open-token.service';
 import { MarketplaceInstallRepository } from './persistence/marketplace-install.repository';
 import { MarketplaceClientRepository } from './persistence/marketplace-client.repository';
 import { PortalSessionGuard } from './lib/portal-session.guard';
@@ -44,7 +45,8 @@ import { AdminKeyGuard } from './lib/admin-key.guard';
  *
  * Контроллеры:
  *  - install: установка (оба канала) + пайплайн event.bind/placement.bind
- *  - router: открытия приложения/плейсментов → токены → redirect на фронт
+ *  - router: открытия приложения → токены → redirect в кабинет; прежние
+ *    привязки виджетов → страница «вкладку нужно обновить»
  *  - event: события жизненного цикла (guard по application_token)
  *
  * PrismaService — из глобального PrismaModule (подключён в AppModule).
@@ -80,6 +82,7 @@ import { AdminKeyGuard } from './lib/admin-key.guard';
     ],
     providers: [
         MarketplaceInstallService,
+        MarketplaceOpenTokenService,
         MarketplaceRouterService,
         MarketplaceLifecycleService,
         MarketplacePlacementSyncService,

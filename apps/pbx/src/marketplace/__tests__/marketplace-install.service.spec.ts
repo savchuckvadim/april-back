@@ -16,6 +16,7 @@ type RepoMock = jest.Mocked<
         | 'upsertInstall'
         | 'updateInstallStatus'
         | 'upsertComponents'
+        | 'markPlacementsDropped'
         | 'findPortalProducts'
         | 'logEvent'
     >
@@ -55,6 +56,7 @@ describe('MarketplaceInstallService (пайплайн установки)', () =
             upsertInstall: jest.fn().mockResolvedValue({ id: 'install-uuid' }),
             updateInstallStatus: jest.fn().mockResolvedValue(undefined),
             upsertComponents: jest.fn().mockResolvedValue(undefined),
+            markPlacementsDropped: jest.fn().mockResolvedValue(undefined),
             findPortalProducts: jest.fn().mockResolvedValue([]),
             logEvent: jest.fn().mockResolvedValue(undefined),
         };
@@ -191,20 +193,62 @@ describe('MarketplaceInstallService (пайплайн установки)', () =
         );
     });
 
-    it('storeFromPayload (открытие): обновляет токены, статус и правила не трогает', async () => {
-        const result = await service.storeFromPayload({
-            channel: InstallChannel.OPEN,
-            access_token: 'at2',
-            refresh_token: 'rt2',
-            expires_in: 3600,
-            domain: 'portal.bitrix24.ru',
-            member_id: 'member-1',
-        });
+    /*
+     * Живой случай april-dev 28.12.2026: приложение создали без галки
+     * «Приложение само завершает установку» — Битрикс прислал событие
+     * полями формы auth[access_token]=…, и установка не распознавалась.
+     */
+    it('событие Битрикса полями формы: установка проходит целиком', async () => {
+        const result = await service.installFromBitrixRequest(
+            {
+                event: 'ONAPPINSTALL',
+                data: { VERSION: '1', LANGUAGE_ID: 'ru' },
+                auth: {
+                    access_token: 'at',
+                    refresh_token: 'rt',
+                    expires_in: '3600',
+                    application_token: 'app-token',
+                    domain: 'portal.bitrix24.ru',
+                    member_id: 'member-1',
+                    status: 'L',
+                },
+            },
+            undefined,
+        );
 
-        expect(result.status).toBe('success');
-        expect(repo.upsertInstall).toHaveBeenCalled();
-        expect(repo.updateInstallStatus).not.toHaveBeenCalled();
-        expect(eventSync.syncEvents).not.toHaveBeenCalled();
-        expect(localApp.onPortalInstalled).not.toHaveBeenCalled();
+        expect(result).toMatchObject({
+            status: 'success',
+            channel: InstallChannel.EVENT,
+            domain: 'portal.bitrix24.ru',
+        });
+        expect(repo.updateInstallStatus).toHaveBeenLastCalledWith(
+            'install-uuid',
+            InstallStatus.INSTALLED,
+        );
+    });
+
+    it('это установка, а не открытие: дата новая, отметки «виджет стоит» сброшены', async () => {
+        await service.installFromBitrixRequest(onAppInstallBody, undefined);
+
+        expect(repo.upsertInstall).toHaveBeenCalledWith(
+            expect.objectContaining({ installation: true }),
+        );
+        expect(repo.markPlacementsDropped).toHaveBeenCalledWith('install-uuid');
+    });
+
+    it('сорванная установка видна в журнале с причиной', async () => {
+        await service.installFromBitrixRequest(
+            { PLACEMENT: 'DEFAULT' },
+            { DOMAIN: 'portal.bitrix24.ru' },
+        );
+
+        expect(repo.logEvent).toHaveBeenLastCalledWith(
+            expect.objectContaining({
+                event: 'INSTALL_PLACEMENT',
+                domain: 'portal.bitrix24.ru',
+                status: 'error',
+                errorDetail: 'Не хватает токенов в запросе установки',
+            }),
+        );
     });
 });

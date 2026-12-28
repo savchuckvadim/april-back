@@ -25,26 +25,22 @@ import { MARKETPLACE_WIDGET_CODES } from '../config/marketplace-manifest';
 /**
  * Маршрутизация открытий из Битрикса на фронт.
  *
- * В карточке решения и в placement.bind регистрируются ЭТИ стабильные
- * URL бэка; целевые URL фронта: кабинет — env MARKETPLACE_APP_REDIRECT_URL,
- * виджеты — frontUrl из эталона-манифеста (подмена без деплоя — env
- * MARKETPLACE_WIDGET_URL_<КОД>). Фронты переносятся без перерегистрации
- * в Битриксе.
- * Битрикс открывает iframe по POST; GET-варианты — на случай
- * обновления страницы пользователем внутри iframe.
+ * Обработчик приложения в карточке Битрикс24 — этот стабильный URL бэка,
+ * целевой адрес кабинета — env MARKETPLACE_APP_REDIRECT_URL. Битрикс
+ * открывает iframe по POST; GET-варианты — на случай обновления страницы
+ * пользователем внутри iframe.
  *
- * :code — код ВИДЖЕТА (закрытый список из эталона-манифеста
- * config/marketplace-manifest.ts → MARKETPLACE_WIDGET_CODES).
- * Один виджет может быть встроен в несколько мест (places[] манифеста) —
- * все места ходят на один и тот же :code; фронты виджетов живут на
- * разных доменах (frontUrl манифеста, подмена через env
- * MARKETPLACE_WIDGET_URL_<КОД>); неизвестный код — рассинхрон эталона
+ * placement/:code — ПРЕЖНИЕ привязки виджетов (:code — код виджета из
+ * каталога, MARKETPLACE_WIDGET_CODES). Новые регистрируются сразу на адрес
+ * фронта: после перехода с этого домена на фронт Битрикс фрейму не отвечает
+ * (widgetHandlerUrl, @lib/marketplace-core). Здесь они получают страницу
+ * «вкладку нужно обновить»; неизвестный код — рассинхрон с каталогом
  * (warning в лог + redirect в кабинет с reason).
  */
 const PLACEMENT_CODE_API_PARAM = {
     name: 'code',
     description:
-        'Код виджета из эталона-манифеста (все места встройки виджета ходят на этот код; redirect — на frontUrl виджета)',
+        'Код виджета из каталога (прежние привязки всех мест встройки виджета ходят на этот код)',
     enum: [...MARKETPLACE_WIDGET_CODES],
     example: MARKETPLACE_WIDGET_CODES[0],
 } as const;
@@ -90,11 +86,12 @@ export class MarketplaceRouterController {
 
     @ApiOperation({
         summary:
-            'Открытие плейсмента (виджета) по коду из манифеста → redirect на страницу плейсмента фронта',
+            'Открытие виджета по прежней привязке → страница «вкладку нужно обновить» (новые привязки ведут прямо на фронт)',
     })
     @ApiParam(PLACEMENT_CODE_API_PARAM)
     @ApiOkResponse({
-        description: 'Redirect (302) на фронт плейсмента',
+        description:
+            'HTML-страница с пояснением; для неизвестного кода — redirect (302) в кабинет',
         type: MarketplaceRouteResultDto,
     })
     @Post('placement/:code')
@@ -113,10 +110,11 @@ export class MarketplaceRouterController {
         );
     }
 
-    @ApiOperation({ summary: 'GET-вариант открытия плейсмента' })
+    @ApiOperation({ summary: 'GET-вариант открытия по прежней привязке' })
     @ApiParam(PLACEMENT_CODE_API_PARAM)
     @ApiOkResponse({
-        description: 'Redirect (302) на фронт плейсмента',
+        description:
+            'HTML-страница с пояснением; для неизвестного кода — redirect (302) в кабинет',
         type: MarketplaceRouteResultDto,
     })
     @Get('placement/:code')
@@ -175,8 +173,7 @@ export class MarketplaceRouterController {
     }
 
     private redirect(res: Response, result: MarketplaceRouteResultDto) {
-        // Readiness-гейт: пока pbx-сущности продукта виджета не установлены
-        // (или портал blocked/удалён) — same-origin HTML-заглушка вместо 302.
+        // Прежняя привязка виджета — same-origin HTML-страница вместо 302.
         if (result.stubHtml) {
             return res
                 .status(HttpStatus.OK)

@@ -9,11 +9,12 @@
  * админка → «Подключение» → «Виджеты приложения» (ключи
  * `MARKETPLACE_WIDGET_TITLE_/PLACES_/URL_<КОД>`; запасной путь — env с тем
  * же именем). Действующий каталог (умолчание ← настройки) отдаёт
- * WidgetCatalogService — им пользуются синхронизация привязок и роутер.
+ * WidgetCatalogService — по нему работает синхронизация привязок.
  *
- * В Битриксе зарегистрированы только СТАБИЛЬНЫЕ URL нашего роутера
- * (/api/bitrix-marketplace/placement/<code>) — он принимает POST/GET и
- * редиректит на адрес фронта: смена адреса не требует перерегистрации.
+ * В Битриксе зарегистрированы адреса самих фронтов с меткой виджета
+ * (widgetHandlerUrl). Через наш роутер нельзя: Битрикс отвечает только
+ * домену обработчика, и после перехода на фронт виджет висит на заставке.
+ * Поэтому смена адреса, как и смена мест, требует «Обновить виджеты».
  * Факт на конкретном портале — в самом Битриксе (placement.get) и в
  * зеркале marketplace_install_components. Выравнивание факт→каталог делает
  * MarketplacePlacementSyncService (bind недостающих пар, unbind лишних) по
@@ -26,8 +27,9 @@
  *    (libs/marketplace-core/src/widgets/widget-catalog.defaults.ts).
  * 3. Ключи настроек — в libs/vendor-settings (vendor-settings.widgets.ts);
  *    тесты реестра и каталога проверят, что ничего не забыто.
- * 4. Страница по адресу фронта должна работать в iframe (контекст —
- *    query: domain, member_id, lang, status, placement_options).
+ * 4. Страница по адресу фронта должна работать в iframe и принимать POST
+ *    от Битрикса (у фронтов на next.april-app.ru POST в GET переводит nginx);
+ *    портал, место и пользователя она берёт у Битрикса сама (b24jssdk).
  * 5. Деплой бэка, затем «Обновить виджеты» на порталах.
  * ═════════════════════════════════════════
  */
@@ -90,9 +92,12 @@ export interface SmartScenarioManifestItem {
  * клиента (apidocs: settings/app-installation/smart-scripts-installation).
  *
  * Здесь — только реестр для экрана прогресса: компоненты фиксируются
- * в marketplace_install_components со статусом skipped/bitrix_archive
- * («устанавливается Битриксом из архива, не бэком»).
+ * в marketplace_install_components со статусом skipped и причиной
+ * {@link COMPONENT_REASON_BITRIX_ARCHIVE} («устанавливается Битриксом из
+ * архива, не бэком»).
  */
+export const COMPONENT_REASON_BITRIX_ARCHIVE = 'bitrix_archive';
+
 export const SALES_SMART_SCENARIOS: SmartScenarioManifestItem[] = [
     {
         product: MarketplaceProduct.SALES,

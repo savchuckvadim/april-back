@@ -1,4 +1,5 @@
 import {
+    BITRIX_LOCAL_APP_STATUS,
     getExpiresAtIso,
     InstallChannel,
     isInstallable,
@@ -29,6 +30,53 @@ describe('parseInstallParams', () => {
         expect(payload.application_token).toBe('app-token');
         expect(payload.domain).toBe('portal.bitrix24.ru');
         expect(payload.member_id).toBe('member-1');
+        expect(isInstallable(payload)).toBe(true);
+    });
+
+    it.each([
+        [
+            'вложенный объект',
+            {
+                auth: {
+                    access_token: 'at',
+                    refresh_token: 'rt',
+                    expires_in: '3600',
+                    application_token: 'app-token',
+                    domain: 'portal.bitrix24.ru',
+                    member_id: 'member-1',
+                    scope: 'crm,user',
+                },
+            },
+        ],
+        [
+            'плоские ключи',
+            {
+                'auth[access_token]': 'at',
+                'auth[refresh_token]': 'rt',
+                'auth[expires_in]': '3600',
+                'auth[application_token]': 'app-token',
+                'auth[domain]': 'portal.bitrix24.ru',
+                'auth[member_id]': 'member-1',
+                'auth[scope]': 'crm,user',
+            },
+        ],
+    ])('ONAPPINSTALL полями формы (%s): токены найдены', (_, fields) => {
+        const payload = parseInstallParams(
+            { event: 'ONAPPINSTALL', ...fields },
+            undefined,
+        );
+
+        expect(payload).toEqual({
+            channel: InstallChannel.EVENT,
+            access_token: 'at',
+            refresh_token: 'rt',
+            expires_in: 3600,
+            application_token: 'app-token',
+            domain: 'portal.bitrix24.ru',
+            member_id: 'member-1',
+            scope: 'crm,user',
+            lang: undefined,
+        });
         expect(isInstallable(payload)).toBe(true);
     });
 
@@ -157,6 +205,17 @@ describe('parseOpenParams', () => {
         expect(payload.placement).toBe('CRM_DEAL_DETAIL_TAB');
         expect(payload.placementOptions).toBe('{"ID":"5"}');
         expect(isInstallable(payload)).toBe(true);
+    });
+
+    it('вид приложения — из поля status (L — локальное, S — из Маркета)', () => {
+        const open = (status?: string) =>
+            parseOpenParams(
+                { AUTH_ID: 'at', ...(status ? { status } : {}) },
+                undefined,
+            ).app_status;
+        expect(open('L')).toBe(BITRIX_LOCAL_APP_STATUS);
+        expect(open('S')).toBe('S');
+        expect(open()).toBeUndefined();
     });
 
     it('открытие без токенов: isInstallable=false', () => {

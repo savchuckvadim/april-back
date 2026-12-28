@@ -38,6 +38,7 @@ import { WidgetCatalogService } from './widgets/widget-catalog.service';
     exports: [
         MarketplaceAuthRepository,
         MarketplaceComponentStateRepository,
+        MarketplaceAppSecretsResolver,
         MarketplaceTokenService,
         LocalAppConnectionService,
         WidgetCatalogService,

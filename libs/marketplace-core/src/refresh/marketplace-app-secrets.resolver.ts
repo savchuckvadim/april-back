@@ -97,6 +97,14 @@ export class MarketplaceAppSecretsResolver {
         );
     }
 
+    /** Внесены ли ключи СОБСТВЕННОГО (локального) приложения портала. */
+    async hasLocalKeys(identity: PortalSecretIdentity): Promise<boolean> {
+        for (const code of localCodes(identity)) {
+            if (await this.findCached(code)) return true;
+        }
+        return false;
+    }
+
     /** Ключи портала только что сменили — следующий рефреш читает БД, а не кэш. */
     forget(identity: PortalSecretIdentity): void {
         for (const code of localCodes(identity)) {

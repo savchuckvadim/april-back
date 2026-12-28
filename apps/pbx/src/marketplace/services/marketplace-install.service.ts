@@ -7,6 +7,10 @@ import {
     isInstallable,
     parseInstallParams,
 } from '../lib/parse-install-params.util';
+import {
+    failedInstallResult,
+    toUpsertInstallInput,
+} from '../lib/install-upsert.util';
 import { maskedJson } from '../lib/mask-payload.util';
 import { MarketplaceInstallResultDto } from '../dto/marketplace-install.dto';
 import {
@@ -16,6 +20,7 @@ import {
 import { MarketplaceEventSyncService } from './marketplace-event-sync.service';
 import { MarketplaceLocalAppService } from './marketplace-local-app.service';
 import {
+    COMPONENT_REASON_BITRIX_ARCHIVE,
     MarketplaceComponentType,
     SALES_SMART_SCENARIOS,
 } from '../config/marketplace-manifest';
@@ -36,7 +41,9 @@ import {
  * ВИДЖЕТЫ (placement.bind) ПРИ УСТАНОВКЕ НЕ СТАВЯТСЯ (решение владельца
  * 07.11.2026): на действующих порталах виджеты уже стоят старыми
  * привязками, и автоматическая установка дала бы дубли. Виджеты ставит
- * админ по списку `app_widgets` портала — MarketplaceAdminService.
+ * админ по списку `app_widgets` портала — MarketplaceAdminService. Прежние
+ * отметки «виджет стоит» установка сбрасывает: Битрикс удаляет привязки
+ * приложения вместе с ним.
  *
  * Хранение — ТОЛЬКО маркетплейс-таблицы (marketplace_installs и др.);
  * легаси bitrix_apps/bitrix_tokens не используются.
@@ -88,56 +95,27 @@ export class MarketplaceInstallService {
         return this.runInstallPipeline(payload);
     }
 
-    /**
-     * Сохранение/обновление токенов из открытия приложения/плейсмента
-     * (каждый запуск iframe несёт свежую пару AUTH_ID/REFRESH_ID).
-     * Статус установки назад не откатывается — только токены/домен/lang.
-     */
-    async storeFromPayload(
-        payload: BitrixInstallTokenPayload,
-    ): Promise<MarketplaceInstallResultDto> {
-        const base = this.baseResult(payload);
-        if (!isInstallable(payload)) {
-            return {
-                ...base,
-                message: 'Не хватает токенов в запросе открытия',
-            };
-        }
-        try {
-            const { portal } = await this.repository.upsertPortal({
-                memberId: payload.member_id,
-                domain: payload.domain,
-            });
-            const install = await this.repository.upsertInstall(
-                this.buildUpsertInput(portal.id, payload),
-            );
-            return { ...base, status: 'success', appId: install.id };
-        } catch (error) {
-            this.logger.error(
-                `storeFromPayload failed: domain=${payload.domain ?? '-'}`,
-                error instanceof Error ? error.stack : String(error),
-            );
-            return {
-                ...base,
-                message: error instanceof Error ? error.message : String(error),
-            };
-        }
-    }
-
     /** Полный пайплайн установки (шаги 1–5, см. док-комментарий класса) */
     private async runInstallPipeline(
         payload: BitrixInstallTokenPayload,
     ): Promise<MarketplaceInstallResultDto> {
-        const base = this.baseResult(payload);
+        const base = failedInstallResult(payload);
 
         if (!isInstallable(payload)) {
+            const message = 'Не хватает токенов в запросе установки';
             this.logger.warn(
                 `Install rejected: channel=${payload.channel} domain=${payload.domain ?? '-'} — не хватает токенов`,
             );
-            return {
-                ...base,
-                message: 'Не хватает токенов в запросе установки',
-            };
+            // Итог — и в журнал: иначе там остаётся только «получено», и
+            // сорванная установка выглядит незаконченной.
+            await this.repository.logEvent({
+                memberId: payload.member_id,
+                domain: payload.domain,
+                event: `INSTALL_${payload.channel.toUpperCase()}`,
+                status: 'error',
+                errorDetail: message,
+            });
+            return { ...base, message };
         }
 
         const domain = payload.domain as string;
@@ -152,9 +130,14 @@ export class MarketplaceInstallService {
                 domain,
             });
             const install = await this.repository.upsertInstall(
-                this.buildUpsertInput(portal.id, payload),
+                toUpsertInstallInput(payload, {
+                    portalId: portal.id,
+                    appCode: this.appCode,
+                    installation: true,
+                }),
             );
             installId = install.id;
+            await this.repository.markPlacementsDropped(install.id);
             await this.localApp.onPortalInstalled({
                 portal,
                 created,
@@ -261,41 +244,9 @@ export class MarketplaceInstallService {
                 componentType: MarketplaceComponentType.SMART_SCENARIO,
                 componentCode: scenario.code,
                 status: 'skipped' as const,
-                reasonCode: 'bitrix_archive',
+                reasonCode: COMPONENT_REASON_BITRIX_ARCHIVE,
                 errorDetail: `Сценарий «${scenario.title}» устанавливается Битриксом из архива карточки решения`,
             })),
         );
-    }
-
-    private buildUpsertInput(
-        portalId: bigint,
-        payload: BitrixInstallTokenPayload,
-    ) {
-        return {
-            portalId,
-            appCode: this.appCode,
-            domain: payload.domain,
-            lang: payload.lang,
-            scope: payload.scope,
-            tokens: {
-                accessToken: payload.access_token as string,
-                refreshToken: payload.refresh_token as string,
-                expiresAt: new Date(
-                    Date.now() + (payload.expires_in ?? 3600) * 1000,
-                ),
-                applicationToken: payload.application_token,
-            },
-        };
-    }
-
-    private baseResult(
-        payload: BitrixInstallTokenPayload,
-    ): MarketplaceInstallResultDto {
-        return {
-            status: 'fail',
-            channel: payload.channel,
-            domain: payload.domain,
-            memberId: payload.member_id,
-        };
     }
 }

@@ -1,16 +1,9 @@
 import { ConfigService } from '@nestjs/config';
-import {
-    MarketplaceComponentStateRepository,
-    WidgetCatalogService,
-} from '@lib/marketplace-core';
-import {
-    isVendorSettingKey,
-    VendorSettingsReader,
-    widgetUrlSettingKey,
-} from '@lib/vendor-settings';
+import { MarketplaceComponentStateRepository } from '@lib/marketplace-core';
+import { isVendorSettingKey, widgetUrlSettingKey } from '@lib/vendor-settings';
 import { MARKETPLACE_WIDGET_CODES } from '../config/marketplace-manifest';
 import { MarketplaceRouterService } from '../services/marketplace-router.service';
-import { MarketplaceInstallService } from '../services/marketplace-install.service';
+import { MarketplaceOpenTokenService } from '../services/marketplace-open-token.service';
 import {
     MarketplaceSessionService,
     PortalSessionState,
@@ -45,9 +38,7 @@ const marketplaceInstall = (over: Record<string, unknown> = {}) => ({
 
 describe('MarketplaceRouterService', () => {
     let service: MarketplaceRouterService;
-    let installService: jest.Mocked<
-        Pick<MarketplaceInstallService, 'storeFromPayload'>
-    >;
+    let openToken: jest.Mocked<Pick<MarketplaceOpenTokenService, 'store'>>;
     let sessionService: jest.Mocked<
         Pick<MarketplaceSessionService, 'openSession'>
     >;
@@ -64,25 +55,9 @@ describe('MarketplaceRouterService', () => {
     };
     const openQuery = { DOMAIN: 'portal.bitrix24.ru' };
 
-    /** Роутер с каталогом виджетов: настройки из админки или только env. */
-    const buildService = (
-        configService: ConfigService = {
-            get: jest.fn().mockReturnValue(undefined),
-        } as unknown as ConfigService,
-        settings?: VendorSettingsReader,
-    ) =>
-        new MarketplaceRouterService(
-            installService as unknown as MarketplaceInstallService,
-            sessionService as unknown as MarketplaceSessionService,
-            configService,
-            repo as unknown as MarketplaceInstallRepository,
-            componentState as unknown as MarketplaceComponentStateRepository,
-            new WidgetCatalogService(configService, settings),
-        );
-
     beforeEach(() => {
-        installService = {
-            storeFromPayload: jest.fn().mockResolvedValue({
+        openToken = {
+            store: jest.fn().mockResolvedValue({
                 status: 'success',
                 channel: InstallChannel.OPEN,
             } as MarketplaceInstallResultDto),
@@ -103,13 +78,19 @@ describe('MarketplaceRouterService', () => {
             findComponents: jest.fn().mockResolvedValue([]),
         };
 
-        service = buildService();
+        service = new MarketplaceRouterService(
+            openToken as unknown as MarketplaceOpenTokenService,
+            sessionService as unknown as MarketplaceSessionService,
+            { get: () => undefined } as unknown as ConfigService,
+            repo as unknown as MarketplaceInstallRepository,
+            componentState as unknown as MarketplaceComponentStateRepository,
+        );
     });
 
     it('открытие приложения: токены + сессия; в query — state и code, БЕЗ member_id', async () => {
         const result = await service.handleAppOpen(openBody, openQuery);
 
-        expect(installService.storeFromPayload).toHaveBeenCalledTimes(1);
+        expect(openToken.store).toHaveBeenCalledTimes(1);
         expect(sessionService.openSession).toHaveBeenCalledTimes(1);
         expect(result.status).toBe('success');
         expect(result.state).toBe(PortalSessionState.ACTIVE);
@@ -142,136 +123,26 @@ describe('MarketplaceRouterService', () => {
         expect(url.searchParams.get('code')).toBeNull();
     });
 
-    it('открытие виджета: redirect на frontUrl виджета из эталона (свой домен) + PLACEMENT_OPTIONS', async () => {
+    /*
+     * Прежние привязки вели сюда, и мы переводили фрейм на фронт. Битрикс
+     * отвечает только домену обработчика — виджет навсегда оставался на
+     * заставке (april-dev, 28.12.2026).
+     */
+    it('прежняя привязка виджета: страница «обновить вкладку» вместо перехода на фронт', async () => {
         const result = await service.handlePlacementOpen(
             'event-sales',
-            {
-                ...openBody,
-                PLACEMENT: 'CRM_DEAL_DETAIL_TAB',
-                PLACEMENT_OPTIONS: '{"ID":"1"}',
-            },
+            { ...openBody, PLACEMENT: 'CRM_DEAL_DETAIL_TAB' },
             openQuery,
         );
 
-        const url = new URL(result.redirectUrl);
-        // цель — адрес фронта виджета из каталога, НЕ домен кабинета
-        expect(url.origin + url.pathname).toBe(
-            'https://next.april-app.ru/sales',
-        );
-        expect(url.searchParams.get('placement_options')).toBe('{"ID":"1"}');
-        expect(url.searchParams.get('domain')).toBe('portal.bitrix24.ru');
+        expect(result.redirectUrl).toBe('');
+        expect(result.stubHtml).toContain('Вкладку нужно обновить');
         expect(result.placement).toBe('CRM_DEAL_DETAIL_TAB');
     });
 
-    it('env-подмена frontUrl: MARKETPLACE_WIDGET_URL_<КОД> приоритетнее манифеста', async () => {
-        const configService = {
-            get: jest.fn((key: string) =>
-                key === 'MARKETPLACE_WIDGET_URL_EVENT_SALES'
-                    ? 'https://new-front.example.com/events'
-                    : undefined,
-            ),
-        } as unknown as ConfigService;
-        const overridden = buildService(configService);
-
-        const result = await overridden.handlePlacementOpen(
-            'event-sales',
-            openBody,
-            openQuery,
-        );
-
-        const url = new URL(result.redirectUrl);
-        expect(url.origin + url.pathname).toBe(
-            'https://new-front.example.com/events',
-        );
-    });
-
-    /*
-     * Адреса фронтов — настройки вендора из админки (vendor_settings):
-     * сменили адрес — все порталы открывают новый фронт без перепривязки.
-     */
-    it('адрес из админки (настройки вендора) приоритетнее каталога по умолчанию', async () => {
-        const override = (key: string): string | null =>
-            key === 'MARKETPLACE_WIDGET_URL_KONSTRUCTOR'
-                ? 'https://konstructor-v2.april-app.ru/'
-                : null;
-        const settings: VendorSettingsReader = {
-            get: jest.fn((key: string) => Promise.resolve(override(key))),
-            getMany: jest.fn((keys: readonly string[]) =>
-                Promise.resolve(
-                    Object.fromEntries(keys.map(key => [key, override(key)])),
-                ),
-            ),
-        };
-        const fromAdmin = buildService(
-            { get: jest.fn() } as unknown as ConfigService,
-            settings,
-        );
-
-        const konstructor = new URL(
-            (
-                await fromAdmin.handlePlacementOpen(
-                    'konstructor',
-                    openBody,
-                    openQuery,
-                )
-            ).redirectUrl,
-        );
-        const events = new URL(
-            (
-                await fromAdmin.handlePlacementOpen(
-                    'event-sales',
-                    openBody,
-                    openQuery,
-                )
-            ).redirectUrl,
-        );
-
-        expect(konstructor.origin).toBe('https://konstructor-v2.april-app.ru');
-        expect(events.origin + events.pathname).toBe(
-            'https://next.april-app.ru/sales',
-        );
-    });
-
-    it('настройки не прочитались — адрес по умолчанию, виджет открывается', async () => {
-        const broken = buildService(
-            { get: jest.fn() } as unknown as ConfigService,
-            {
-                get: jest.fn().mockRejectedValue(new Error('db down')),
-                getMany: jest.fn().mockRejectedValue(new Error('db down')),
-            },
-        );
-
-        const result = await broken.handlePlacementOpen(
-            'report-sales',
-            openBody,
-            openQuery,
-        );
-
-        const url = new URL(result.redirectUrl);
-        expect(url.origin + url.pathname).toBe(
-            'https://next.april-app.ru/kpi-sales/report',
-        );
-    });
-
-    it('неверный адрес в настройке игнорируется — адрес по умолчанию', async () => {
-        const invalid = buildService({
-            get: jest.fn((key: string) =>
-                key === 'MARKETPLACE_WIDGET_URL_EVENT_SALES'
-                    ? 'next.april-app.ru/sales-v2'
-                    : undefined,
-            ),
-        } as unknown as ConfigService);
-
-        const result = await invalid.handlePlacementOpen(
-            'event-sales',
-            openBody,
-            openQuery,
-        );
-
-        const url = new URL(result.redirectUrl);
-        expect(url.origin + url.pathname).toBe(
-            'https://next.april-app.ru/sales',
-        );
+    it('прежняя привязка могла остаться от другого приложения — её токен не сохраняем', async () => {
+        await service.handlePlacementOpen('event-sales', openBody, openQuery);
+        expect(openToken.store).not.toHaveBeenCalled();
     });
 
     it('у каждого виджета манифеста есть ключ адреса в настройках вендора', () => {
@@ -279,18 +150,6 @@ describe('MarketplaceRouterService', () => {
             widgetUrlSettingKey,
         ).filter(key => !isVendorSettingKey(key));
         expect(missing).toEqual([]);
-    });
-
-    it('report-sales редиректит на страницу отчёта (next.april-app.ru/kpi-sales/report)', async () => {
-        const result = await service.handlePlacementOpen(
-            'report-sales',
-            openBody,
-            openQuery,
-        );
-        const url = new URL(result.redirectUrl);
-        expect(url.origin + url.pathname).toBe(
-            'https://next.april-app.ru/kpi-sales/report',
-        );
     });
 
     it('неизвестный код плейсмента: fail + redirect в кабинет с reason=unknown_placement, токены не сохраняются', async () => {
@@ -301,7 +160,7 @@ describe('MarketplaceRouterService', () => {
         );
 
         expect(result.status).toBe('fail');
-        expect(installService.storeFromPayload).not.toHaveBeenCalled();
+        expect(openToken.store).not.toHaveBeenCalled();
 
         const url = new URL(result.redirectUrl);
         expect(url.origin + url.pathname).toBe(
@@ -312,7 +171,7 @@ describe('MarketplaceRouterService', () => {
     });
 
     it('открытие без токенов: fail в статусе, но redirect всё равно строится', async () => {
-        installService.storeFromPayload.mockResolvedValue({
+        openToken.store.mockResolvedValue({
             status: 'fail',
             channel: InstallChannel.OPEN,
             message: 'нет токенов',
@@ -328,11 +187,11 @@ describe('MarketplaceRouterService', () => {
     it('хук списков: отвечает ok без redirect', () => {
         const result = service.handleListHook('kpi-sync', openBody, openQuery);
         expect(result).toEqual({ status: 'ok', code: 'kpi-sync' });
-        expect(installService.storeFromPayload).not.toHaveBeenCalled();
+        expect(openToken.store).not.toHaveBeenCalled();
     });
 
-    describe('readiness-гейт виджетов (заглушка «не готово»)', () => {
-        it('сущности продукта установлены (агрегат installed) → обычный redirect', async () => {
+    describe('прежняя привязка: своя причина, если портал не подключён', () => {
+        it('сущности продукта установлены (агрегат installed) → «обновить вкладку»', async () => {
             repo.findInstallByMemberId.mockResolvedValue(
                 marketplaceInstall() as never,
             );
@@ -346,10 +205,7 @@ describe('MarketplaceRouterService', () => {
                 openQuery,
             );
 
-            expect(result.stubHtml).toBeUndefined();
-            expect(new URL(result.redirectUrl).origin).toBe(
-                'https://next.april-app.ru',
-            );
+            expect(result.stubHtml).toContain('Вкладку нужно обновить');
         });
 
         it('сущности НЕ установлены (идёт provisioning) → HTML-заглушка вместо redirect', async () => {
@@ -461,7 +317,7 @@ describe('MarketplaceRouterService', () => {
                 openQuery,
             );
 
-            expect(result.stubHtml).toBeUndefined();
+            expect(result.stubHtml).toContain('Вкладку нужно обновить');
             expect(componentState.findComponents).not.toHaveBeenCalled();
         });
 
@@ -471,8 +327,7 @@ describe('MarketplaceRouterService', () => {
                 openBody,
                 openQuery,
             );
-            expect(result.stubHtml).toBeUndefined();
-            expect(result.redirectUrl).toContain('next.april-app.ru/sales');
+            expect(result.stubHtml).toContain('Вкладку нужно обновить');
         });
     });
 });

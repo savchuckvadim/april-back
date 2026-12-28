@@ -2,19 +2,21 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { BITRIX_APP_CODES } from '@lib/bitrix-setup/app/enums/bitrix-app.enum';
 import {
-    isKnownWidgetCode,
+    findDefaultWidget,
     MarketplaceComponentStateRepository,
     MarketplaceComponentType,
     WidgetCatalogItem,
-    WidgetCatalogService,
 } from '@lib/marketplace-core';
 import {
     BitrixInstallRequestSource,
     BitrixOpenPayload,
     parseOpenParams,
 } from '../lib/parse-install-params.util';
-import { renderWidgetStubPage } from '../lib/widget-stub-page.util';
-import { MarketplaceInstallService } from './marketplace-install.service';
+import {
+    renderOutdatedWidgetPage,
+    renderWidgetStubPage,
+} from '../lib/widget-stub-page.util';
+import { MarketplaceOpenTokenService } from './marketplace-open-token.service';
 import { MarketplaceSessionService } from './marketplace-session.service';
 import { MarketplaceInstallRepository } from '../persistence/marketplace-install.repository';
 import { MarketplaceRouteResultDto } from '../dto/marketplace-router.dto';
@@ -22,15 +24,13 @@ import { MarketplaceRouteResultDto } from '../dto/marketplace-router.dto';
 /**
  * Маршрутизация открытий приложения «April».
  *
- * Битрикс открывает и основное приложение, и все виджеты POST-ом
- * (в теле — AUTH_ID/REFRESH_ID/member_id/DOMAIN/PLACEMENT). Сервис:
- *  1) сохраняет/обновляет токены из каждого открытия (бесплатный refresh);
- *  2) строит redirect на фронт виджета из ДЕЙСТВУЮЩЕГО каталога
- *     (WidgetCatalogService: настройка вендора MARKETPLACE_WIDGET_URL_<КОД>
- *     из админки или env, иначе адрес по умолчанию из кода; сбой чтения
- *     настроек — адрес по умолчанию). В Битриксе зарегистрированы только
- *     стабильные URL бэка — смена фронта не требует перерегистрации
- *     привязок и действует в течение минуты (кэш настроек).
+ * Битрикс открывает основное приложение POST-ом (в теле — AUTH_ID/
+ * REFRESH_ID/member_id/DOMAIN): сервис сохраняет токены из открытия
+ * (бесплатный refresh) и переводит фрейм в кабинет.
+ *
+ * Виджеты сюда больше НЕ приходят: их обработчик — сам адрес фронта
+ * (widgetHandlerUrl, @lib/marketplace-core). Маршрут placement/:code остался
+ * для прежних привязок и показывает, что вкладку нужно обновить.
  */
 @Injectable()
 export class MarketplaceRouterService {
@@ -40,12 +40,11 @@ export class MarketplaceRouterService {
     readonly appRedirectUrl: string;
 
     constructor(
-        private readonly installService: MarketplaceInstallService,
+        private readonly openToken: MarketplaceOpenTokenService,
         private readonly sessionService: MarketplaceSessionService,
         private readonly configService: ConfigService,
         private readonly repository: MarketplaceInstallRepository,
         private readonly componentState: MarketplaceComponentStateRepository,
-        private readonly widgets: WidgetCatalogService,
     ) {
         this.appRedirectUrl =
             this.configService.get<string>('MARKETPLACE_APP_REDIRECT_URL') ??
@@ -67,7 +66,7 @@ export class MarketplaceRouterService {
         query: BitrixInstallRequestSource,
     ): Promise<MarketplaceRouteResultDto> {
         const payload = parseOpenParams(body, query);
-        const stored = await this.installService.storeFromPayload(payload);
+        const stored = await this.openToken.store(payload);
         const session = await this.sessionService.openSession(payload);
 
         const state = session.ok ? (session.state as string) : 'unauthorized';
@@ -92,12 +91,19 @@ export class MarketplaceRouterService {
     }
 
     /**
-     * Открытие виджета по НАШЕМУ коду из эталона-манифеста
-     * (SalesWidgetCode: event-sales | konstructor | report-sales).
-     * Один виджет открывается из ЛЮБОГО из своих мест встройки —
-     * конкретное место приходит в POST-поле PLACEMENT.
-     * Неизвестный код = рассинхрон эталона с привязками на порталах:
-     * warning в лог + redirect в кабинет с reason=unknown_placement.
+     * Открытие виджета по ПРЕЖНЕЙ привязке — через этот роутер.
+     *
+     * На фронт не переводим: после перехода на другой домен Битрикс фрейму
+     * не отвечает, и виджет навсегда остаётся на заставке. Отдаём страницу
+     * «вкладку нужно обновить», а если портал отключён, приложение удалено
+     * или подключение не закончено — её причину.
+     *
+     * Токены из такого открытия НЕ сохраняем: прежние вкладки могут
+     * принадлежать другому приложению портала (черновику из Маркета рядом с
+     * локальным), и его токен затёр бы токен нынешнего.
+     *
+     * Неизвестный код — рассинхрон привязок с каталогом: warning в лог +
+     * redirect в кабинет с reason=unknown_placement.
      */
     async handlePlacementOpen(
         code: string,
@@ -105,8 +111,9 @@ export class MarketplaceRouterService {
         query: BitrixInstallRequestSource,
     ): Promise<MarketplaceRouteResultDto> {
         const payload = parseOpenParams(body, query);
+        const widget = findDefaultWidget(code);
 
-        if (!isKnownWidgetCode(code)) {
+        if (!widget) {
             this.logger.warn(
                 `Unknown placement code="${code}" domain=${payload.domain ?? '-'} member_id=${payload.member_id ?? '-'} — код отсутствует в манифесте`,
             );
@@ -122,33 +129,15 @@ export class MarketplaceRouterService {
                 placement: payload.placement ?? code,
             };
         }
-        const widget = await this.widgets.find(code);
-        const stored = await this.installService.storeFromPayload(payload);
-
-        // Readiness-гейт: пока pbx-сущности продукта не установлены
-        // (или портал blocked/удалён) — same-origin заглушка вместо
-        // redirect: без сущностей виджет сломается.
-        const stubHtml = widget
-            ? await this.buildReadinessStub(widget, payload)
-            : undefined;
-        if (stubHtml) {
-            return {
-                status: stored.status,
-                redirectUrl: '',
-                stubHtml,
-                domain: payload.domain,
-                memberId: payload.member_id,
-                placement: payload.placement ?? code,
-            };
-        }
-
-        const target = widget?.frontUrl ?? this.appRedirectUrl;
+        this.logger.warn(
+            `Прежняя привязка виджета "${code}": domain=${payload.domain ?? '-'} — нужно «Обновить виджеты» или удалить старое приложение`,
+        );
         return {
-            status: stored.status,
-            redirectUrl: this.buildRedirectUrl(target, payload, {
-                status: stored.status,
-                placement_options: payload.placementOptions,
-            }),
+            status: 'fail',
+            redirectUrl: '',
+            stubHtml:
+                (await this.buildReadinessStub(widget, payload)) ??
+                renderOutdatedWidgetPage(),
             domain: payload.domain,
             memberId: payload.member_id,
             placement: payload.placement ?? code,
@@ -156,8 +145,8 @@ export class MarketplaceRouterService {
     }
 
     /**
-     * HTML-заглушка, если виджет открывать рано/нельзя; undefined — виджет
-     * готов, выполняем обычный redirect.
+     * HTML-заглушка с причиной, если портал отключён, приложение удалено или
+     * подключение не закончено; undefined — причин нет.
      *
      * Готовность = агрегатный компонент pbx_entities продукта виджета
      * (component_code='' — его ведёт install-пайплайн и воркер provisioning)
