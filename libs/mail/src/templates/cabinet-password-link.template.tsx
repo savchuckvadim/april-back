@@ -20,6 +20,12 @@ export interface CabinetPasswordLinkTemplateProps {
     purpose: 'setup' | 'reset';
     /** Срок ссылки по-русски: «до 14 ноября, 18:00 (МСК)». */
     expiresLabel: string;
+    /** Логин — почта, на которую пришло письмо. */
+    login: string;
+    /** Порталы Битрикс24, к которым открыт доступ; пусто — строки нет. */
+    portals: readonly string[];
+    /** Страница входа в кабинет. */
+    loginUrl: string;
 }
 
 /**
@@ -32,14 +38,18 @@ export function CabinetPasswordLinkTemplate({
     url,
     purpose,
     expiresLabel,
+    login,
+    portals,
+    loginUrl,
 }: CabinetPasswordLinkTemplateProps) {
     const isSetup = purpose === 'setup';
-    const title = isSetup
-        ? 'Доступ в кабинет April'
-        : 'Восстановление пароля';
+    const title = isSetup ? 'Доступ в кабинет April' : 'Восстановление пароля';
     const lead = isSetup
         ? 'Для вас открыт доступ в кабинет April. Задайте пароль — после этого можно входить с сайта, а не только из Битрикс24.'
         : 'Мы получили запрос на восстановление пароля к кабинету April.';
+    const note = isSetup
+        ? 'Пароль вы придумаете сами. Задав его по этой ссылке, вы подтвердите эту почту и сразу войдёте в кабинет.'
+        : 'Задав новый пароль по этой ссылке, вы подтвердите эту почту и сразу войдёте в кабинет.';
 
     return (
         <Tailwind>
@@ -55,10 +65,22 @@ export function CabinetPasswordLinkTemplate({
                             {name ? `${name}, здравствуйте!` : 'Здравствуйте!'}
                         </Text>
                         <Text className="text-gray-700">{lead}</Text>
-                        <Text className="text-gray-700">
-                            Задав пароль по этой ссылке, вы подтвердите эту
-                            почту.
-                        </Text>
+                        <Section className="rounded-md bg-gray-50 px-4 py-2">
+                            <Text className="my-1 text-sm text-gray-700">
+                                Логин: <strong>{login}</strong>
+                            </Text>
+                            {portals.length > 0 && (
+                                <Text className="my-1 text-sm text-gray-700">
+                                    {portals.length > 1 ? 'Порталы' : 'Портал'}{' '}
+                                    Битрикс24:{' '}
+                                    <strong>{portals.join(', ')}</strong>
+                                </Text>
+                            )}
+                            <Text className="my-1 text-sm text-gray-700">
+                                Страница входа: {loginUrl}
+                            </Text>
+                        </Section>
+                        <Text className="text-gray-700">{note}</Text>
                         <Section className="my-6 text-center">
                             <Button
                                 href={url}

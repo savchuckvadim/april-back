@@ -24,6 +24,7 @@ import { CabinetSessionService } from '../session/cabinet-session.service';
 import { CabinetPasswordService } from '../session/cabinet-password.service';
 import {
     clearRefreshCookie,
+    keepSignedIn,
     readRefreshCookie,
     setRefreshCookie,
 } from '../session/refresh-cookie';
@@ -35,6 +36,7 @@ import {
     CabinetSessionDto,
     CabinetSetPasswordDto,
 } from '../dto/cabinet-auth.dto';
+import { CabinetPasswordSavedDto } from '../dto/cabinet-password.dto';
 
 /**
  * Вход в кабинет клиента с сайта (вне Битрикса). Регистрации нет: учётку
@@ -175,14 +177,22 @@ export class CabinetAuthController {
     @ApiOperation({
         summary: 'Задать пароль по ссылке',
         description:
-            'Гасит ссылку, сохраняет пароль (bcrypt), отмечает почту подтверждённой и завершает все прежние сессии входа с сайта.',
+            'Гасит ссылку, сохраняет пароль (bcrypt), отмечает почту подтверждённой, завершает все прежние сессии входа с сайта и сразу открывает новую: refresh-токен — в httpOnly-cookie.',
     })
     @ApiBody({ type: CabinetSetPasswordDto, description: 'Токен и пароль.' })
-    @ApiOkResponse({ type: CabinetOkDto, description: 'Пароль сохранён.' })
+    @ApiOkResponse({
+        type: CabinetPasswordSavedDto,
+        description: 'Пароль сохранён.',
+    })
     async setPassword(
         @Body() dto: CabinetSetPasswordDto,
-    ): Promise<CabinetOkDto> {
-        await this.passwords.setPassword(dto.token, dto.password);
-        return { ok: true };
+        @Res({ passthrough: true }) res: Response,
+    ): Promise<CabinetPasswordSavedDto> {
+        const user = await this.passwords.setPassword(dto.token, dto.password);
+        const session = await this.sessions.open(user);
+        return {
+            ok: true,
+            signedIn: keepSignedIn(res, this.config, session),
+        };
     }
 }

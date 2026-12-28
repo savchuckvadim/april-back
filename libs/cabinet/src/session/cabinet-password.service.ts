@@ -17,7 +17,10 @@ import {
     generateOpaqueToken,
 } from '../persistence/cabinet-token.repository';
 import { CabinetUserRepository } from '../persistence/cabinet-user.repository';
-import { CabinetMembershipRepository } from '../persistence/cabinet-membership.repository';
+import {
+    CabinetMembershipRepository,
+    MembershipWithPortal,
+} from '../persistence/cabinet-membership.repository';
 import { CabinetMailer } from '../infrastructure/cabinet-mailer.port';
 import { CabinetThrottle } from '../infrastructure/cabinet-throttle';
 import {
@@ -73,6 +76,15 @@ export class CabinetPasswordService {
         user: User,
         purpose: CabinetPasswordLinkPurpose,
     ): Promise<IssuedPasswordLink> {
+        const active = await this.memberships.listActiveByUser(user.id);
+        return this.issue(user, purpose, active);
+    }
+
+    private async issue(
+        user: User,
+        purpose: CabinetPasswordLinkPurpose,
+        memberships: readonly MembershipWithPortal[],
+    ): Promise<IssuedPasswordLink> {
         if (!user.email) {
             throw new BadRequestException(
                 'У учётной записи нет email — ссылку отправить некуда',
@@ -84,13 +96,16 @@ export class CabinetPasswordService {
         const expiresAt = new Date(Date.now() + this.ttlMs(purpose));
         await this.tokens.save(user.id, name, token, expiresAt);
 
-        const url = `${this.config.siteUrl()}/auth/set-password/${token}`;
+        const siteUrl = this.config.siteUrl();
+        const url = `${siteUrl}/auth/set-password/${token}`;
         const emailSent = await this.mailer.sendPasswordLink({
             to: user.email,
             name: user.name,
             url,
             purpose,
             expiresAt,
+            portals: portalNames(memberships),
+            loginUrl: `${siteUrl}/auth/login`,
         });
         this.logger.log(
             `Ссылка (${purpose}) для user:${user.id} выпущена, письмо ${emailSent ? 'отправлено' : 'НЕ отправлено'}`,
@@ -110,7 +125,7 @@ export class CabinetPasswordService {
         if (!user) return;
         const active = await this.memberships.listActiveByUser(user.id);
         if (active.length === 0) return;
-        await this.issueLink(user, 'reset');
+        await this.issue(user, 'reset', active);
     }
 
     async inspect(token: string): Promise<PasswordLinkState> {
@@ -131,8 +146,12 @@ export class CabinetPasswordService {
         return { valid: false, purpose: null, emailMasked: null };
     }
 
-    /** Установить пароль по ссылке; все сессии входа с сайта гаснут. */
-    async setPassword(token: string, password: string): Promise<void> {
+    /**
+     * Установить пароль по ссылке; все сессии входа с сайта гаснут.
+     *
+     * @returns учётка с новым паролем — вызывающий открывает ей вход
+     */
+    async setPassword(token: string, password: string): Promise<User> {
         assertPasswordShape(password);
         const userId =
             (await this.tokens.consume(token, TOKEN_NAME.setup)) ??
@@ -146,13 +165,14 @@ export class CabinetPasswordService {
         if (!user) {
             throw new NotFoundException('Учётная запись не найдена');
         }
-        await this.users.setPasswordHash(
+        const updated = await this.users.setPasswordHash(
             user.id,
             await this.hasher.hash(password),
         );
         await this.tokens.revokeAll(user.id, CABINET_TOKEN_NAMES.refresh);
         await this.tokens.revokeAll(user.id, TOKEN_NAME.setup);
         await this.tokens.revokeAll(user.id, TOKEN_NAME.reset);
+        return updated;
     }
 
     private ttlMs(purpose: CabinetPasswordLinkPurpose): number {
@@ -160,6 +180,13 @@ export class CabinetPasswordService {
             ? CABINET_DEFAULTS.passwordSetupTtlDays * 24 * 3600 * 1000
             : CABINET_DEFAULTS.passwordResetTtlMinutes * 60 * 1000;
     }
+}
+
+/** Порталы для письма: адрес, а без адреса — организация. */
+function portalNames(memberships: readonly MembershipWithPortal[]): string[] {
+    return memberships
+        .map(({ portal }) => portal.domain ?? portal.clients?.name ?? '')
+        .filter(name => name !== '');
 }
 
 export function assertPasswordShape(password: string): void {

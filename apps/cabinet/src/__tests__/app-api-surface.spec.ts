@@ -12,6 +12,7 @@ const EXPECTED_ROUTES: readonly string[] = [
     'POST cabinet/auth/forgot-password',
     'GET cabinet/auth/password-link/:token',
     'POST cabinet/auth/set-password',
+    'POST cabinet/auth/change-password',
     'GET cabinet/auth/confirm-email/:token',
     'POST cabinet/auth/confirm-email',
     // Профиль и порталы
