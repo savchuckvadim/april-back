@@ -1,3 +1,5 @@
+import { LABEL_OTHER } from '@lib/metrics/labels/bounded-label';
+import { knownPortals } from '@lib/metrics/portal-requests/known-portals';
 import { PBXService } from '../pbx.service';
 import { PortalService } from '@lib/portal-lib/portal/portal.service';
 import { PortalModelFactory } from '@lib/portal-lib/portal/factory/potal-model.factory';
@@ -412,6 +414,31 @@ describe('PBXService.init (marketplace-ветка vs legacy)', () => {
      * одно открытие сделки. Собранная модель живёт в памяти процесса
      * минуту (разбор нагрузки 05.10.2026).
      */
+    describe('знакомые порталы для метрик', () => {
+        it.each([
+            ['вебхук', false, 'known-hook.bitrix24.ru'],
+            ['приложение', true, 'known-app.bitrix24.ru'],
+        ])('init прошёл (%s) — портал знаком', async (_path, isApp, domain) => {
+            if (isApp) setAuthMode('app');
+            token.hasActiveInstall.mockResolvedValue(isApp);
+
+            await build().init(domain);
+
+            expect(knownPortals.peek(domain)).toBe(domain);
+        });
+
+        it('init упал — портала может не быть, место не занимает', async () => {
+            const domain = 'no-such.bitrix24.ru';
+            portalService.getPortalByDomain.mockRejectedValue(
+                new Error('портал не найден'),
+            );
+
+            await expect(build().init(domain)).rejects.toThrow();
+
+            expect(knownPortals.peek(domain)).toBe(LABEL_OTHER);
+        });
+    });
+
     describe('кэш локальной сборки портала', () => {
         it('второй init того же домена сборку из БД не повторяет', async () => {
             const service = build();
