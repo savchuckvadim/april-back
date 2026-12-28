@@ -52,6 +52,10 @@ import {
 } from './lib/report-view-table.const';
 import { DIGEST_REFRESH_INTERVAL } from './lib/digest-refresh.const';
 import {
+    KONSTRUCTOR_ALERT_LEVEL_DEFAULT,
+    KONSTRUCTOR_ALERT_LEVEL_OPTIONS,
+} from './lib/konstructor-alert-level.const';
+import {
     REPORT_DAY_STORE_MODE,
     REPORT_DAY_STORE_MODE_OPTIONS,
     REPORT_DAY_STORE_TOP_UP_INTERVAL,
@@ -3799,6 +3803,58 @@ export const PORTAL_APP_SETTINGS_SCHEMA = {
                 'В легаси было включено только на april-garant.bitrix24.ru.',
             type: 'boolean',
             default: false,
+        }),
+        // --- Строгость предупреждений о составе комплекта: две группы
+        // (наполнение, Legal Tech) × два отдела. Отдел конструктор берёт из
+        // воронки сделки. Сотрудник может выбрать свою строгость в настройках
+        // конструктора, тогда портальная для него не действует.
+        alertLevelFillingSales: setting({
+            code: 'alert_level_filling_sales',
+            name: 'Ошибки наполнения: отдел продаж',
+            description:
+                'Как показывать менеджеру отдела продаж ошибки наполнения: ' +
+                'вес комплекта, правки неизменяемого комплекта, число пакетов ' +
+                'ЭР, академия под другой срок. «Предупреждения» — жёлтым, как ' +
+                'было. «Ошибки» — красным с пульсацией, работа не ' +
+                'останавливается. «Не пропускать» — ещё и закрыты следующие ' +
+                'шаги, пока ошибка не исправлена. В экспресс-счёте шаги ' +
+                'открыты всегда: наполнение там не выбирают.',
+            type: 'string',
+            default: KONSTRUCTOR_ALERT_LEVEL_DEFAULT,
+            options: KONSTRUCTOR_ALERT_LEVEL_OPTIONS,
+        }),
+        alertLevelFillingService: setting({
+            code: 'alert_level_filling_service',
+            name: 'Ошибки наполнения: отдел сервиса',
+            description:
+                'То же для отдела сервиса: действует в сделках сервисной ' +
+                'воронки.',
+            type: 'string',
+            default: KONSTRUCTOR_ALERT_LEVEL_DEFAULT,
+            options: KONSTRUCTOR_ALERT_LEVEL_OPTIONS,
+        }),
+        alertLevelLtSales: setting({
+            code: 'alert_level_lt_sales',
+            name: 'Ошибки Legal Tech: отдел продаж',
+            description:
+                'Как показывать менеджеру отдела продаж несобранные пакеты ' +
+                'Legal Tech: вес без пакета в каталоге, пустой пакет, пакет ' +
+                'только для сервиса. Варианты те же, что у наполнения. Советы ' +
+                '(«можно добавить ещё», «нестандартно») всегда остаются ' +
+                'жёлтыми и шаги не закрывают.',
+            type: 'string',
+            default: KONSTRUCTOR_ALERT_LEVEL_DEFAULT,
+            options: KONSTRUCTOR_ALERT_LEVEL_OPTIONS,
+        }),
+        alertLevelLtService: setting({
+            code: 'alert_level_lt_service',
+            name: 'Ошибки Legal Tech: отдел сервиса',
+            description:
+                'То же для отдела сервиса: действует в сделках сервисной ' +
+                'воронки.',
+            type: 'string',
+            default: KONSTRUCTOR_ALERT_LEVEL_DEFAULT,
+            options: KONSTRUCTOR_ALERT_LEVEL_OPTIONS,
         }),
         // --- Подстраховка сервисной сделки после поставки (крон
         // konstructor-init-deal-rescue в supply/init-deal). Робот заявки RPA

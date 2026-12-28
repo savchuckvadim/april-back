@@ -322,6 +322,16 @@ describe('категории настроек приложений', () => {
                 'zakupki_enabled',
             ),
         ).toBe('konstructor_features');
+        for (const code of [
+            'alert_level_filling_sales',
+            'alert_level_filling_service',
+            'alert_level_lt_sales',
+            'alert_level_lt_service',
+        ]) {
+            expect(
+                resolveAppSettingGroup(EnumPortalAppCode.konstructor, code),
+            ).toBe('konstructor_alerts');
+        }
         // Вид отчёта — своя категория, а не «Прочее».
         for (const code of [
             'report_view_tabs_hidden',

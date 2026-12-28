@@ -443,6 +443,14 @@ export const PORTAL_APP_SETTING_GROUPS = {
             '«3 КП для торгов».',
         links: [],
     },
+    konstructor_alerts: {
+        title: 'Предупреждения о составе комплекта',
+        description:
+            'Насколько строго конструктор показывает ошибки наполнения и ' +
+            'Legal Tech: жёлтым, красным или с запретом идти дальше. ' +
+            'Отдельно для отдела продаж и отдела сервиса.',
+        links: [],
+    },
     onec_invoices: {
         title: 'Счета: журнал, вкладка и оплаты из 1С',
         description:
@@ -667,6 +675,7 @@ const GROUP_RULES: Record<EnumPortalAppCode, readonly GroupRule[]> = {
     ],
     [EnumPortalAppCode.konstructor]: [
         { group: 'konstructor_features', codes: ['zakupki_enabled'] },
+        { group: 'konstructor_alerts', prefixes: ['alert_level_'] },
         { group: 'init_deal_rescue', prefixes: ['init_deal_rescue_'] },
         { group: 'requisites_lookup', prefixes: ['requisites_lookup_'] },
         { group: 'invoice_pay_link', prefixes: ['invoice_pay_link_'] },

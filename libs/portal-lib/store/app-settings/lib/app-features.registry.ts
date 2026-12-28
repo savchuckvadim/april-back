@@ -92,6 +92,7 @@ const FEATURES = [
         widgets: ['konstructor'],
         settingGroups: [
             'konstructor_features',
+            'konstructor_alerts',
             'onec_invoices',
             'requisites_lookup',
             'invoice_pay_link',
@@ -384,6 +385,7 @@ const FEATURES = [
         widgets: ['konstructor-service'],
         settingGroups: [
             'konstructor_features',
+            'konstructor_alerts',
             'onec_invoices',
             'requisites_lookup',
             'invoice_pay_link',
