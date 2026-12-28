@@ -509,6 +509,24 @@ export const PORTAL_APP_SETTING_GROUPS = {
             'Импорт статистики СКАП с Диска: расписание, лимиты, кому писать.',
         links: [LINK.lists],
     },
+    // --- event-service ---
+    service_signals: {
+        title: 'Сервисные сигналы',
+        description:
+            'Сервер сам находит новые задачи «Сервисный сигнал», связывает их ' +
+            'с контактом и сервисной сделкой и ведёт строку «Создан» в ' +
+            '«ОРК История». Включается на каждом портале отдельно, начинать — ' +
+            'с режима «только посчитать».',
+        links: [LINK.tasks, LINK.lists, LINK.dealFields],
+    },
+    service_deal_schedules: {
+        title: 'Сервисные сделки по расписанию',
+        description:
+            'Перенос сервисных сделок по стадиям, пятничная проверка ' +
+            'заполнения и пересчёт актов по четвергам: на каких порталах ' +
+            'работают и кому приходит сводка.',
+        links: [LINK.dealFields],
+    },
     // --- общее ---
     other: {
         title: 'Прочее',
@@ -677,6 +695,13 @@ const GROUP_RULES: Record<EnumPortalAppCode, readonly GroupRule[]> = {
         },
     ],
     [EnumPortalAppCode.skap]: [{ group: 'skap_import', prefixes: [''] }],
+    [EnumPortalAppCode.eventService]: [
+        { group: 'service_signals', prefixes: ['signals_'] },
+        {
+            group: 'service_deal_schedules',
+            prefixes: ['deal_stages_', 'deal_check_', 'acts_refresh_'],
+        },
+    ],
 };
 
 /** Группа ключа: первое совпавшее правило приложения, иначе «Прочее». */
