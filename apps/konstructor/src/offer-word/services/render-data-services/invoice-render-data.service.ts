@@ -27,6 +27,11 @@ import { getWithTax } from '@app/konstructor/document-generate/lib/get-with-tax.
 import { collectSetRows } from '../../lib/collect-set-rows.util';
 import { InvoiceSetKind } from '../../types/invoice-set.types';
 import { selectInvoiceSets } from '../../lib/invoice-sets.util';
+import {
+    licenseInvoiceRows,
+    licenseInvoiceTotal,
+} from '../../lib/invoice-license-rows.util';
+import { CONTRACT_LTYPE } from '@app/konstructor/document-generate/type/contract.type';
 
 export type IInvoicePriceData = {
     rows: IProductRenderData;
@@ -148,6 +153,7 @@ export class InvoiceRenderDataService {
                 setKind,
                 setIndex,
                 dto.contract,
+                dto.contractType,
                 withTax,
             ),
         );
@@ -158,20 +164,36 @@ export class InvoiceRenderDataService {
         setKind: InvoiceSetKind,
         setIndex: number,
         contract: ContractDto,
+        contractType: CONTRACT_LTYPE,
         withTax: boolean = false,
     ): IInvoicePriceData {
         const rows = this.getRowsFromSetItemRow(set.rows);
-        return {
-            rows: this.offerRenderPriceService.renderProductPrices(
+        const { ProductRows } =
+            this.offerRenderPriceService.renderProductPrices(
                 rows,
                 contract,
                 withTax,
-            ),
-            // счёт как КП: бюджетнику на 4 месяца — на 4 месяца
-            total: this.offerRenderPriceService.renderTotalPrice(
-                set.total[0],
-                withTax || false,
-            ),
+            );
+        // счёт как КП: бюджетнику на 4 месяца — на 4 месяца
+        const { TotalRow } = this.offerRenderPriceService.renderTotalPrice(
+            set.total[0],
+            withTax || false,
+        );
+        return {
+            // лицензия: срок в наименовании, единица «шт.»
+            rows: {
+                ProductRows: licenseInvoiceRows(
+                    ProductRows,
+                    rows,
+                    contractType,
+                    contract.prepayment,
+                ),
+            },
+            total: {
+                TotalRow: TotalRow.map(total =>
+                    licenseInvoiceTotal(total, contractType),
+                ),
+            },
             setKind,
             setIndex,
         };
