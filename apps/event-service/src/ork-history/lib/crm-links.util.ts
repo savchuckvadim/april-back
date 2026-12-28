@@ -21,7 +21,7 @@ export const extractCrmIds = (
     return { companyId, dealId, contactId };
 };
 
-/** Поле «Компания» — строго CO_-привязки (см. calling-flow.companyLinks). */
+/** Поле «Компания» — строго CO_-привязки. */
 export const companyOnlyLinks = (
     ufCrmTask: string[] | undefined,
     companyId: number | null,

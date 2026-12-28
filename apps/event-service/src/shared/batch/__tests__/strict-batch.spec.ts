@@ -2,6 +2,7 @@ import { BitrixService } from '@/modules/bitrix';
 import {
     BatchCommand,
     readBatchOutcome,
+    readStrictBatch,
     sendIndependentBatch,
     sendStrictBatch,
 } from '../strict-batch';
@@ -9,6 +10,10 @@ import {
 const SQL_ERROR = {
     error: 'ERROR_CORE',
     error_description: 'SQL query error!',
+};
+const METHOD_BUSY = {
+    error: 'OPERATION_TIME_LIMIT',
+    error_description: 'Method is blocked due to operation time limit',
 };
 
 /** Поддельная отправка: каждый вызов забирает накопленные команды. */
@@ -136,10 +141,70 @@ describe('отправка пачки', () => {
         expect(outcome.failures.map(failure => failure.cmd)).toEqual(['bad']);
     });
 
+    it('отказ занятого метода — ещё одна отправка, без второго отказа в ответе', async () => {
+        let isBusy = true;
+        const { bitrix, command, sent } = fakeBitrix(cmds => {
+            const refused = isBusy ? cmds.filter(cmd => cmd !== 'a') : [];
+            isBusy = false;
+            return {
+                result: Object.fromEntries(
+                    cmds
+                        .filter(cmd => !refused.includes(cmd))
+                        .map(cmd => [cmd, 1]),
+                ),
+                result_error: Object.fromEntries(
+                    refused.map(cmd => [cmd, METHOD_BUSY]),
+                ),
+            };
+        });
+        const outcome = await sendIndependentBatch(bitrix, [
+            command('a'),
+            command('b'),
+            command('c'),
+        ]);
+        expect(sent).toEqual([['a', 'b', 'c'], ['b'], ['c']]);
+        expect([...outcome.results.keys()]).toEqual(['a', 'b', 'c']);
+        expect(outcome.failures).toEqual([]);
+    });
+
+    it('метод так и не освободился — отказ виден, третьей попытки нет', async () => {
+        const { bitrix, command, sent } = fakeBitrix(cmds => ({
+            result: {},
+            result_error: Object.fromEntries(
+                cmds.map(cmd => [cmd, METHOD_BUSY]),
+            ),
+        }));
+        const outcome = await sendIndependentBatch(bitrix, [command('a')]);
+        expect(sent).toEqual([['a'], ['a']]);
+        expect(outcome.failures).toHaveLength(1);
+        expect(outcome.failures[0].text).toContain('OPERATION_TIME_LIMIT');
+    });
+
     it('без команд в Битрикс ничего не уходит', async () => {
         const { bitrix, callBatchWithConcurrency } = fakeBitrix(() => ({}));
         const outcome = await sendIndependentBatch(bitrix, []);
         expect(outcome.results.size).toBe(0);
         expect(callBatchWithConcurrency).not.toHaveBeenCalled();
+    });
+});
+
+describe('чтение пачкой', () => {
+    it('ответы — по ключам команд', async () => {
+        const { bitrix } = fakeBitrix(() => ({
+            result: { company: { ID: '10' } },
+            result_error: [],
+        }));
+        const answers = await readStrictBatch(bitrix);
+        expect(answers.get('company')).toEqual({ ID: '10' });
+    });
+
+    it('не прочитана хоть одна команда — исключение с её именем', async () => {
+        const { bitrix } = fakeBitrix(() => ({
+            result: { company: { ID: '10' } },
+            result_error: { tasks: METHOD_BUSY },
+        }));
+        await expect(readStrictBatch(bitrix)).rejects.toThrow(
+            'Битрикс не отдал данные: tasks — OPERATION_TIME_LIMIT',
+        );
     });
 });

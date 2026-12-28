@@ -1,28 +1,21 @@
 import { Module } from '@nestjs/common';
 import { PBXModule } from '@/modules/pbx';
-import { QueueModule } from '@/modules/queue/queue.module';
+import { QueueModule } from '@lib/queue';
 import { CallEventController } from './controllers/call-event.controller';
 import { CallEventQueueService } from './queue/call-event-queue.service';
 import { CallEventProcessor } from './queue/call-event.processor';
-import { CallEventInitService } from './services/init/call-event-init.service';
 import { CallEventUseCase } from './use-cases/call-event.use-case';
 
 /**
- * Модуль обработки события звонка отдела сервиса (порт legacy `/calling`).
+ * Обработка отчёта менеджера отдела сервиса.
  *
- * @Injectable — только оркестратор, init и инфраструктура очереди. Flow-сервисы
- * (`CallingFlowService`, `CompanyDealUpdateService`, `SmartReportFlowService`)
- * создаются через `new(bitrix, portal)` внутри use-case рядом с конкретным
- * инстансом Bitrix (CLAUDE.md, race condition между порталами).
+ * Провайдеры — только вход, очередь и сценарий. Всё, что работает с
+ * порталом, создаётся внутри сценария рядом с инстансом Битрикса: общий на
+ * всех сервис перемешал бы команды разных порталов.
  */
 @Module({
     imports: [PBXModule, QueueModule],
     controllers: [CallEventController],
-    providers: [
-        CallEventUseCase,
-        CallEventInitService,
-        CallEventQueueService,
-        CallEventProcessor,
-    ],
+    providers: [CallEventUseCase, CallEventQueueService, CallEventProcessor],
 })
 export class CallEventModule {}

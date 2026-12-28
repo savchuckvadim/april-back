@@ -1,7 +1,6 @@
 /**
- * Коды портальных полей компании отдела сервиса, обновляемых после звонка
- * (резолвятся через `PortalModel.getCompanyFieldByCode(code)`). Убирают
- * магические строки из company-deal-update сервиса.
+ * Коды полей компании отдела сервиса, которые обновляет отчёт менеджера
+ * (`PortalModel.getCompanyFieldByCode(code)`). Те же поля есть у сделки.
  */
 export enum ServiceCompanyFieldCode {
     /** ОРК Комментарий История (multiple) */

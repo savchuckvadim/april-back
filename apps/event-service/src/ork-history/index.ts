@@ -1,4 +1,5 @@
 export * from './ork-field.resolver';
+export * from './ork-history-list';
 export * from './ork-history-element.builder';
 export * from './ork-history-row.reader';
 export * from './ork-history-row.writer';

@@ -1,67 +1,68 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PBXService } from '@/modules/pbx';
-import { CallingEventDto } from '../dto/calling-event.dto';
-import { CallEventInitService } from '../services/init/call-event-init.service';
-import { CallEventContext } from '../services/context/call-event.context';
-import { CallingFlowService } from '../services/calling/calling-flow.service';
-import { CompanyDealUpdateService } from '../services/entity/company-deal-update.service';
-import { SmartReportFlowService } from '../services/smart/smart-report-flow.service';
-
-export interface ICallEventResult {
-    success: boolean;
-    factCount: number;
-    eduCount: number;
-    presCount: number;
-}
+import { CallEventSteps } from '../lib/call-event-steps';
+import { createCallEventContext } from '../lib/call-event.context';
+import { eventDoneText } from '../lib/call-summary.util';
+import { ClientFieldsWriter } from '../services/client/client-fields.writer';
+import { ClientStateReader } from '../services/client/client-state.reader';
+import { MonthReportService } from '../services/month-report/month-report.service';
+import { CallReportWriter } from '../services/report/call-report.writer';
+import { CallEvent, CallEventStep } from '../types/call-event.type';
 
 /**
- * Оркестратор обработки события звонка (порт legacy-эндпоинта `/calling`).
+ * Обработка отчёта менеджера сервиса.
  *
- * Шаги:
- *  1. `PBXService.init(domain)` — инстанс bitrix + portal.
- *  2. `CallEventInitService.loadContext` — чтения (компания, контакты, задачи,
- *     ОРК-история, смарты, сделка, товары).
- *  3. Поток A (`CallingFlowService`) — задачи + записи ОРК-история.
- *  4. Поток A (`CompanyDealUpdateService`) — обновление компании/сделки.
- *  5. Поток B (`SmartReportFlowService`) — смарт-отчёт `service_month`.
- *  6. Один финальный `callBatch` — все накопленные команды одним HTTP.
+ *  1. Запись отчёта: задачи, таймлайн, строки «ОРК История».
+ *  2. Чтение компании и открытых задач — уже после записи, чтобы следующий
+ *     звонок и счётчики учитывали это событие.
+ *  3. Поля компании и сделки, карточки «Отчёт за месяц».
  *
- * @Injectable, но без `this.bitrix` — инстанс создаётся в init и передаётся
- * во flow-сервисы параметром (CLAUDE.md, race condition между порталами).
+ * Сбой — исключение: задание очереди повторится и продолжит с того шага, на
+ * котором остановилось (`event.progress`).
  */
 @Injectable()
 export class CallEventUseCase {
     private readonly logger = new Logger(CallEventUseCase.name);
 
-    constructor(
-        private readonly pbx: PBXService,
-        private readonly initService: CallEventInitService,
-    ) {}
+    constructor(private readonly pbxService: PBXService) {}
 
-    async execute(dto: CallingEventDto): Promise<ICallEventResult> {
-        const { bitrix, PortalModel: portal } = await this.pbx.init(dto.domain);
+    async execute(event: CallEvent): Promise<void> {
+        const { domain } = event.dto;
+        const { bitrix, PortalModel: portal } =
+            await this.pbxService.init(domain);
+        const ctx = createCallEventContext(event, portal);
+        const steps = new CallEventSteps(event);
 
-        const init = await this.initService.loadContext(dto, bitrix, portal);
-        const ctx = new CallEventContext(dto, portal, init);
-
-        // Поток A — обработка звонка (задачи + ОРК-история)
-        new CallingFlowService(bitrix, portal, ctx).queue(ctx);
-
-        // Поток A — обновление компании/сделки
-        const [factCount, eduCount, presCount] = new CompanyDealUpdateService(
-            bitrix,
-            portal,
-        ).queue(ctx);
-
-        // Поток B — смарт-отчёт service_month
-        new SmartReportFlowService(bitrix, portal).queue(ctx);
-
-        await bitrix.api.callBatchWithConcurrency(1);
-
-        this.logger.log(
-            `call-event обработан: domain=${dto.domain}, company=${ctx.companyId}, ` +
-                `fact=${factCount}, edu=${eduCount}, pres=${presCount}`,
+        await steps.run(CallEventStep.report, isRepeat =>
+            new CallReportWriter(bitrix, ctx).write(isRepeat),
         );
-        return { success: true, factCount, eduCount, presCount };
+        const client = await new ClientStateReader(bitrix, ctx).load();
+        await this.updateAll([
+            () =>
+                steps.run(CallEventStep.clientFields, isRepeat =>
+                    new ClientFieldsWriter(bitrix, ctx, client).write(isRepeat),
+                ),
+            () => new MonthReportService(bitrix, ctx).refresh(client),
+        ]);
+
+        this.logger.log(eventDoneText(event.dto, steps.lines), {
+            telegram: true,
+            domain,
+        });
+    }
+
+    /** Сбой одного обновления не мешает другому: они не связаны. */
+    private async updateAll(
+        updates: ReadonlyArray<() => Promise<void>>,
+    ): Promise<void> {
+        const errors: string[] = [];
+        for (const update of updates) {
+            try {
+                await update();
+            } catch (error) {
+                errors.push((error as Error).message);
+            }
+        }
+        if (errors.length) throw new Error(errors.join('; '));
     }
 }

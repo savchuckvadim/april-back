@@ -53,3 +53,25 @@ export const orkHistoryList = (): IPBXList =>
             ),
         })),
     }) as unknown as IPBXList;
+
+type OrkField = keyof typeof EnumOrkFieldCode;
+
+/**
+ * Строка списка, как её отдаёт Битрикс: значение свойства — `{ id: … }`.
+ * В `items` — поля-списки и коды вариантов, в `values` — остальные поля.
+ */
+export const orkRow = (
+    items: Partial<Record<OrkField, string>>,
+    values: Partial<Record<OrkField, string>> = {},
+): Record<string, unknown> => {
+    const property = ([field, value]: [string, string]) => [
+        orkProperty(field as OrkField),
+        { 1: value },
+    ];
+    return Object.fromEntries([
+        ...Object.entries(items).map(([field, item]) =>
+            property([field, String(orkItemId(field as OrkField, item))]),
+        ),
+        ...Object.entries(values).map(property),
+    ]) as Record<string, unknown>;
+};

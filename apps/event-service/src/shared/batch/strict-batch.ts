@@ -3,6 +3,7 @@ import {
     IBitrixBatchError,
     IBitrixBatchResponseResult,
 } from '@/modules/bitrix/core/interface/bitrix-api-http.intterface';
+import { BITRIX_OPERATION_TIME_LIMIT } from '@lib/bitrix/core/base/bitrix-response.util';
 
 /** Команда пачки, на которую Битрикс ответил ошибкой. */
 export interface BatchCommandFailure {
@@ -91,28 +92,55 @@ export const sendStrictBatch = async (
     );
 
 /**
- * Независимые записи одной пачкой. Отменённые из-за соседа уходят ещё раз
- * по одной: одна негодная запись не должна задерживать остальные.
+ * Чтение пачкой. Не прочитано хоть что-то — исключение: по неполным данным
+ * нельзя ни считать, ни решать, что в Битриксе чего-то нет.
+ */
+export const readStrictBatch = async (
+    bitrix: BitrixService,
+): Promise<ReadonlyMap<string, unknown>> => {
+    const { results, failures } = await sendStrictBatch(bitrix);
+    if (failures.length) {
+        const reasons = failures.map(({ cmd, text }) => `${cmd} — ${text}`);
+        throw new Error(`Битрикс не отдал данные: ${reasons.join('; ')}`);
+    }
+    return results;
+};
+
+/** Метод был занят: Битрикс отказал, не выполняя команду. */
+const isRefusedAsBusy = ({ code }: BatchCommandFailure): boolean =>
+    code === BITRIX_OPERATION_TIME_LIMIT;
+
+/**
+ * Независимые записи одной пачкой: одна негодная не задерживает остальные.
+ * Что Битрикс не записал не по вине самой команды, уходит ещё раз по одной:
+ *  - отменённое из-за ошибки базы у соседа;
+ *  - отказ занятого метода — сброс лимита ядро ждёт только для пачки, где
+ *    отказано всем командам.
  */
 export const sendIndependentBatch = async (
     bitrix: BitrixService,
     commands: readonly BatchCommand[],
 ): Promise<BatchReport> => {
     const results = new Map<string, unknown>();
-    const failures: BatchCommandFailure[] = [];
     const send = async (
         batch: readonly BatchCommand[],
-    ): Promise<readonly string[]> => {
+    ): Promise<BatchOutcome> => {
         batch.forEach(command => command.queue());
         const outcome = await sendStrictBatch(bitrix);
         outcome.results.forEach((value, cmd) => results.set(cmd, value));
-        failures.push(...outcome.failures);
-        return outcome.rolledBack;
+        return outcome;
     };
 
-    const cancelled = commands.length ? await send(commands) : [];
+    if (!commands.length) return { results, failures: [] };
+    const first = await send(commands);
+    const failures = first.failures.filter(item => !isRefusedAsBusy(item));
+    const again = new Set([
+        ...first.rolledBack,
+        ...first.failures.filter(isRefusedAsBusy).map(({ cmd }) => cmd),
+    ]);
     for (const command of commands) {
-        if (cancelled.includes(command.cmd)) await send([command]);
+        if (!again.has(command.cmd)) continue;
+        failures.push(...(await send([command])).failures);
     }
     return { results, failures };
 };
