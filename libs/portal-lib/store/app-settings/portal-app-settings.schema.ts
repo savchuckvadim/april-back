@@ -1113,6 +1113,20 @@ export const PORTAL_APP_SETTINGS_SCHEMA = {
             type: 'boolean',
             default: false,
         }),
+        // Эфирное время колонкой объединённого отчёта (alfacentr,
+        // 28.12.2026): в их таблице план и факт эфира стоят за звонками.
+        reportViewAirtimeMerged: setting({
+            code: 'report_view_airtime_merged',
+            name: 'Вид отчёта: эфирное время в «Объединённом отчёте»',
+            description:
+                'Включено — после звонков стоит колонка «Эфирное время» за ' +
+                'выбранный период, в таблице и в Excel, а перед ней план, ' +
+                'если он настроен и колонки планов объединённого отчёта ' +
+                'включены. Видят те, кому доступен блок «Эфирное время» ' +
+                'команды.',
+            type: 'boolean',
+            default: false,
+        }),
         reportViewPlanColumnsHidden: setting({
             code: 'report_view_plan_columns_hidden',
             name: 'Вид отчёта: планы, которые не выводить колонкой',

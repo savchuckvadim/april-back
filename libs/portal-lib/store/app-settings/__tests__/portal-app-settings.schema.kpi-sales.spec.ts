@@ -99,6 +99,12 @@ const CONTRACT: Record<
         type: 'boolean',
         default: false,
     },
+    // Эфирное время в объединённом отчёте (28.12.2026): выключено.
+    reportViewAirtimeMerged: {
+        code: 'report_view_airtime_merged',
+        type: 'boolean',
+        default: false,
+    },
     reportViewPlanColumnsHidden: {
         code: 'report_view_plan_columns_hidden',
         type: 'string',

@@ -105,6 +105,7 @@ export const PORTAL_VIEW_FIELD_LABELS = {
     plansEvents: 'колонки планов в событиях',
     plansMerged: 'колонки планов в объединённом отчёте',
     plansCallings: 'колонки планов в звонках',
+    airtimeMerged: 'эфирное время в объединённом отчёте',
     planColumnsHidden: 'какие планы колонками',
     dueEnabled: 'показатели «К исполнению»',
     decisionCallsEnabled: 'звонки по решению отдельно',

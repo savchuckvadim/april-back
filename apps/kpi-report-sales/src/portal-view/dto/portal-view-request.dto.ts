@@ -173,6 +173,17 @@ export class PortalViewSaveRequestDto
 
     @ApiPropertyOptional({
         description:
+            'Колонка «Эфирное время» в «Объединённом отчёте» у всех на ' +
+            'портале: true — после звонков, в таблице и Excel.',
+        type: Boolean,
+        example: false,
+    })
+    @IsOptional()
+    @IsBoolean()
+    airtimeMerged?: boolean;
+
+    @ApiPropertyOptional({
+        description:
             'Коды плановых показателей, чью колонку плана не выводить (весь ' +
             'список заменяется): только показатели с фактом в событиях или ' +
             'звонках. Пустой список — выводить все включённые в настройках ' +

@@ -35,7 +35,11 @@ import type {
 
 type LabelsChanges = Pick<
     PortalViewChanges,
-    'plansEvents' | 'plansMerged' | 'plansCallings' | 'planColumnsHidden'
+    | 'plansEvents'
+    | 'plansMerged'
+    | 'plansCallings'
+    | 'airtimeMerged'
+    | 'planColumnsHidden'
 >;
 
 type LabelsSettingsPatch = Pick<
@@ -44,6 +48,7 @@ type LabelsSettingsPatch = Pick<
     | 'reportViewPlansEvents'
     | 'reportViewPlansMerged'
     | 'reportViewPlansCallings'
+    | 'reportViewAirtimeMerged'
     | 'reportViewPlanColumnsHidden'
 >;
 
@@ -73,6 +78,7 @@ export function labelsViewFromSettings(
         plansEvents: flagOf(values.reportViewPlansEvents),
         plansMerged: flagOf(values.reportViewPlansMerged),
         plansCallings: flagOf(values.reportViewPlansCallings),
+        airtimeMerged: flagOf(values.reportViewAirtimeMerged),
         planColumnsHidden: parsePlanColumnsHidden(
             values.reportViewPlanColumnsHidden,
         ),
@@ -215,16 +221,25 @@ export function labelsChangeProblem(
 export const isGiven = <T>(value: T | null | undefined): value is T =>
     value !== undefined && value !== null;
 
-/** Флаги и скрытые колонки планов из запроса: только переданные, список нормализован. */
+/**
+ * Флаги колонок (планы, эфирное время) и скрытые колонки планов из
+ * запроса: только переданные, список нормализован.
+ */
 export function planColumnsChanges(request: {
     [K in keyof LabelsChanges]?: LabelsChanges[K] | null;
 }): LabelsChanges {
-    const { plansEvents, plansMerged, plansCallings, planColumnsHidden } =
-        request;
+    const {
+        plansEvents,
+        plansMerged,
+        plansCallings,
+        airtimeMerged,
+        planColumnsHidden,
+    } = request;
     return {
         ...(isGiven(plansEvents) ? { plansEvents } : {}),
         ...(isGiven(plansMerged) ? { plansMerged } : {}),
         ...(isGiven(plansCallings) ? { plansCallings } : {}),
+        ...(isGiven(airtimeMerged) ? { airtimeMerged } : {}),
         ...(isGiven(planColumnsHidden)
             ? {
                   planColumnsHidden:
@@ -254,6 +269,9 @@ export function labelsSettingsPatch(
         ...(changes.plansCallings === undefined
             ? {}
             : { reportViewPlansCallings: changes.plansCallings }),
+        ...(changes.airtimeMerged === undefined
+            ? {}
+            : { reportViewAirtimeMerged: changes.airtimeMerged }),
         ...(changes.planColumnsHidden === undefined
             ? {}
             : {

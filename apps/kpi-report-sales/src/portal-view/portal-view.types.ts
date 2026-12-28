@@ -27,6 +27,7 @@ export const PORTAL_VIEW_SETTING_KEYS = [
     'reportViewPlansEvents',
     'reportViewPlansMerged',
     'reportViewPlansCallings',
+    'reportViewAirtimeMerged',
     'reportViewPlanColumnsHidden',
     'reportViewDueEnabled',
     'reportViewDecisionCalls',
@@ -81,6 +82,8 @@ export interface PortalViewLabelsState {
     plansMerged: boolean;
     /** Колонки планов на вкладке «Звонки». */
     plansCallings: boolean;
+    /** Колонка «Эфирное время» в «Объединённом отчёте». */
+    airtimeMerged: boolean;
     /** Плановые показатели, чью колонку не выводить: известные коды, без дублей. */
     planColumnsHidden: ReportViewPlanColumnCode[];
 }

@@ -23,6 +23,7 @@ describe('portal-view-labels.util: чтение из настроек', () => {
             plansEvents: false,
             plansMerged: false,
             plansCallings: false,
+            airtimeMerged: false,
             planColumnsHidden: [],
         });
     });
@@ -35,6 +36,7 @@ describe('portal-view-labels.util: чтение из настроек', () => {
                 reportViewPlansEvents: true,
                 reportViewPlansMerged: false,
                 reportViewPlansCallings: true,
+                reportViewAirtimeMerged: true,
                 reportViewPlanColumnsHidden: 'sales_count, calls_done',
             }),
         );
@@ -47,6 +49,7 @@ describe('portal-view-labels.util: чтение из настроек', () => {
             plansEvents: true,
             plansMerged: false,
             plansCallings: true,
+            airtimeMerged: true,
             planColumnsHidden: ['sales_count', 'calls_done'],
         });
     });
@@ -206,6 +209,19 @@ describe('portal-view-labels.util: изменения при сохранени�
             plansMerged: false,
             planColumnsHidden: ['sales_count', 'calls_done'],
         });
+    });
+
+    it('эфирное время в объединённом: передано — меняется, нет или null — остаётся', () => {
+        expect(planColumnsChanges({ airtimeMerged: true })).toEqual({
+            airtimeMerged: true,
+        });
+        expect(planColumnsChanges({ airtimeMerged: null })).toEqual({});
+        expect(labelsSettingsPatch({ airtimeMerged: false })).toEqual({
+            reportViewAirtimeMerged: false,
+        });
+        expect(changeFields({ airtimeMerged: true })).toEqual([
+            'эфирное время в объединённом отчёте',
+        ]);
     });
 
     it('labelsSettingsPatch: названия — JSON с ключами по алфавиту, пустой набор — пустая строка', () => {
