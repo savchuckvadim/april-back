@@ -13,6 +13,7 @@ import {
 import {
     DEFAULT_WIDGET_CATALOG,
     findDefaultWidget,
+    parsePlacementComponentCode,
     placementComponentCode,
 } from '../widget-catalog.defaults';
 import { WidgetCatalogService } from '../widget-catalog.service';
@@ -94,10 +95,23 @@ describe('каталог виджетов по умолчанию', () => {
             'LEFT_MENU:report-sales',
         );
     });
+
+    it('код компонента разбирается обратно; код другого вида — null', () => {
+        expect(parsePlacementComponentCode('LEFT_MENU:report-sales')).toEqual({
+            place: 'LEFT_MENU',
+            widgetCode: 'report-sales',
+        });
+        for (const code of ['', 'LEFT_MENU', ':report-sales', 'a:b:c']) {
+            expect(parsePlacementComponentCode(code)).toBeNull();
+        }
+    });
 });
 
 describe('WidgetCatalogService (умолчание ← настройки вендора)', () => {
     let warn: jest.SpyInstance;
+
+    const widgetOf = async (service: WidgetCatalogService, code: string) =>
+        (await service.catalog()).find(item => item.code === code);
 
     beforeEach(() => {
         warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
@@ -111,12 +125,13 @@ describe('WidgetCatalogService (умолчание ← настройки вен
     });
 
     it('название, места и адрес из настроек перекрывают умолчание', async () => {
-        const widget = await catalogWith({
+        const service = catalogWith({
             MARKETPLACE_WIDGET_TITLE_KONSTRUCTOR: ' КП Гарант ',
             MARKETPLACE_WIDGET_PLACES_KONSTRUCTOR:
                 'CRM_LEAD_DETAIL_TAB, TASK_VIEW_TAB',
             MARKETPLACE_WIDGET_URL_KONSTRUCTOR: 'https://kp.april-app.ru/',
-        }).find('konstructor');
+        });
+        const widget = await widgetOf(service, 'konstructor');
 
         expect(widget).toMatchObject({
             code: 'konstructor',
@@ -128,11 +143,12 @@ describe('WidgetCatalogService (умолчание ← настройки вен
     });
 
     it('неверные значения игнорируются с предупреждением — действует умолчание', async () => {
-        const widget = await catalogWith({
+        const service = catalogWith({
             MARKETPLACE_WIDGET_TITLE_EVENT_SALES: 'я'.repeat(101),
             MARKETPLACE_WIDGET_PLACES_EVENT_SALES: 'LEFT_MENU, LEFT_MENU',
             MARKETPLACE_WIDGET_URL_EVENT_SALES: 'next.april-app.ru/sales',
-        }).find('event-sales');
+        });
+        const widget = await widgetOf(service, 'event-sales');
 
         expect(widget).toEqual(findDefaultWidget('event-sales'));
         expect(warn).toHaveBeenCalledTimes(3);
@@ -157,7 +173,7 @@ describe('WidgetCatalogService (умолчание ← настройки вен
             ),
         } as unknown as ConfigService);
 
-        expect((await fromEnv.find('report-sales'))?.places).toEqual([
+        expect((await widgetOf(fromEnv, 'report-sales'))?.places).toEqual([
             'LEFT_MENU',
             'CRM_DEAL_DETAIL_TAB',
         ]);
@@ -199,12 +215,12 @@ describe('WidgetCatalogService (умолчание ← настройки вен
             expect(bindings.map(item => item.place)).toEqual(['TASK_VIEW_TAB']);
         });
 
-        it('без fresh и при открытии виджета кэш не трогается', async () => {
+        it('без fresh и при чтении каталога кэш не трогается', async () => {
             const reader = cachedReader();
             const service = new WidgetCatalogService(config, reader);
 
             await service.desiredBindingsForWidgets(['report-sales']);
-            await service.find('report-sales');
+            await service.catalog();
             await service.states();
 
             expect(reader.refresh).not.toHaveBeenCalled();

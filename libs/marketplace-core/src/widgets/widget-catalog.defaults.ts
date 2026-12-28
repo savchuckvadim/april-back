@@ -9,7 +9,7 @@ import type { BxPlace } from './widget-places.const';
  *
  * Модель: ВИДЖЕТ (код, название, адрес фронта) × МЕСТА ВСТРОЙКИ (places[] —
  * где виджет показывается в Битриксе). Коды виджетов живут только в коде
- * (реестр `APP_WIDGETS` в portal-lib, хвост HANDLER-URL привязки), а
+ * (реестр `APP_WIDGETS` в portal-lib, метка в адресе обработчика), а
  * название, места и адрес фронта админ April меняет без выкладки — админка
  * → «Подключение» → «Виджеты приложения» (настройки вендора
  * `MARKETPLACE_WIDGET_TITLE_<КОД>`, `…_PLACES_<КОД>`, `…_URL_<КОД>`).
@@ -40,9 +40,8 @@ export interface WidgetCatalogItem {
     /** Продукт, которому принадлежит виджет. */
     product: MarketplaceProduct;
     /**
-     * Код виджета — хвост стабильного HANDLER-URL
-     * `/api/bitrix-marketplace/placement/<code>` для ВСЕХ мест встройки.
-     * Только коды реестра `APP_WIDGETS` (portal-lib).
+     * Код виджета — метка в адресе обработчика для ВСЕХ мест встройки
+     * (widget-handler.util.ts). Только коды реестра `APP_WIDGETS` (portal-lib).
      */
     code: AppWidgetCode;
     /** Название вкладки/пункта в интерфейсе Битрикс24. */
@@ -50,7 +49,10 @@ export interface WidgetCatalogItem {
     description?: string;
     /** Места встройки (может быть несколько). */
     places: readonly BxPlace[];
-    /** Полный URL фронта виджета — открывается GET-ом после redirect роутера. */
+    /**
+     * Полный URL фронта виджета: его и открывает Битрикс (POST; страница
+     * фронта сама переводит его в GET на том же адресе).
+     */
     frontUrl: string;
 }
 
@@ -174,4 +176,12 @@ export function placementComponentCode(
     widgetCode: string,
 ): string {
     return `${place}:${widgetCode}`;
+}
+
+/** Обратно к {@link placementComponentCode}; null — код другого вида. */
+export function parsePlacementComponentCode(
+    componentCode: string,
+): { place: string; widgetCode: string } | null {
+    const [place, widgetCode, ...rest] = componentCode.split(':');
+    return place && widgetCode && !rest.length ? { place, widgetCode } : null;
 }

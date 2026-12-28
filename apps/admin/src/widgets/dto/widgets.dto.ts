@@ -119,7 +119,7 @@ export class AdminWidgetDto implements Omit<WidgetView, 'updatedAt'> {
 
     @ApiProperty({
         description:
-            'Адрес страницы виджета. Новый адрес действует на всех порталах в течение минуты.',
+            'Адрес страницы виджета. На портале меняется после «Обновить виджеты»: Битрикс24 открывает адрес, с которым виджет поставили.',
         type: WidgetTextValueDto,
     })
     frontUrl: WidgetTextValueDto;

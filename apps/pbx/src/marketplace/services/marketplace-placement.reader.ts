@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { widgetCodeOfHandler } from '@lib/marketplace-core';
 import { MarketplaceBxClient } from '../clients/marketplace-bx.client';
 
 /** Привязка виджета на портале — как её видит Битрикс (placement.get). */
@@ -7,7 +8,7 @@ export interface LivePlacementBinding {
     placement: string;
     handler: string;
     title: string | null;
-    /** Привязка нашего приложения (обработчик — роутер api.pbx). */
+    /** Привязка нашего виджета: метка в адресе или прежний роутер api.pbx. */
     ours: boolean;
     /** Код виджета из адреса обработчика; null — чужая привязка. */
     widget: string | null;
@@ -27,7 +28,10 @@ export interface LivePlacements {
  */
 @Injectable()
 export class MarketplacePlacementReader {
-    /** Публичный URL этого API — база HANDLER-URL наших виджетов. */
+    /**
+     * Публичный URL этого API — база адресов ПРЕЖНИХ привязок (через роутер).
+     * Новые ведут прямо на фронт виджета, см. widget-handler.util.ts.
+     */
     readonly apiPublicUrl: string;
 
     constructor(
@@ -59,14 +63,19 @@ export class MarketplacePlacementReader {
     }
 
     isOurHandler(handler: string): boolean {
-        return handler.startsWith(
-            `${this.apiPublicUrl}/api/bitrix-marketplace/placement/`,
+        return (
+            widgetCodeOfHandler(handler) !== null ||
+            handler.startsWith(
+                `${this.apiPublicUrl}/api/bitrix-marketplace/placement/`,
+            )
         );
     }
 
-    /** `…/api/bitrix-marketplace/placement/event-sales` → `event-sales`. */
+    /** Код виджета: метка в адресе, у прежних привязок — хвост адреса роутера. */
     widgetOf(handler: string): string {
-        return handler.split('/').pop() ?? handler;
+        return (
+            widgetCodeOfHandler(handler) ?? handler.split('/').pop() ?? handler
+        );
     }
 
     private toBinding(item: unknown): LivePlacementBinding | null {

@@ -379,8 +379,7 @@ export class LivePlacementBindingDto {
 
     @ApiProperty({
         description: 'Адрес обработчика виджета.',
-        example:
-            'https://api.pbx.april-app.ru/api/bitrix-marketplace/placement/event-sales',
+        example: 'https://next.april-app.ru/sales?april_widget=event-sales',
         type: String,
     })
     handler!: string;

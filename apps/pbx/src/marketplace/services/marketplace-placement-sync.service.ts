@@ -3,8 +3,10 @@ import {
     DesiredBinding,
     MarketplaceComponentType,
     MarketplaceProduct,
+    normalizeHandlerUrl,
     placementComponentCode,
     WidgetCatalogService,
+    widgetHandlerUrl,
 } from '@lib/marketplace-core';
 import { MarketplaceBxClient } from '../clients/marketplace-bx.client';
 import { MarketplaceInstallRepository } from '../persistence/marketplace-install.repository';
@@ -14,11 +16,14 @@ import { MarketplacePlacementReader } from './marketplace-placement.reader';
  * Diff-синхронизация привязок виджетов: желаемое ↔ факт (Битрикс).
  *
  * Желаемое — пары «виджет × место встройки» для кодов из настройки портала
- * `app_widgets` по ДЕЙСТВУЮЩЕМУ каталогу (WidgetCatalogService: места и
- * названия из админки, иначе умолчания из кода). Факт —
+ * `app_widgets` по ДЕЙСТВУЮЩЕМУ каталогу (WidgetCatalogService: места,
+ * названия и адреса фронтов из админки, иначе умолчания из кода). Обработчик
+ * привязки — сам адрес фронта (widgetHandlerUrl: почему не через наш
+ * роутер — там же). Факт —
  * placement.get на портале (MarketplacePlacementReader — привязки нашего
  * приложения). Синхронизация: bind недостающих пар, unbind лишних НАШИХ
- * (виджет убрали из списка, место — из каталога). Идемпотентна — повторный
+ * (виджет убрали из списка, место — из каталога, сменили адрес фронта,
+ * осталась прежняя привязка через роутер). Идемпотентна — повторный
  * запуск ничего не меняет. Пустой список — полный no-op: ничего не
  * ставим и не снимаем (действующие порталы живут старыми привязками).
  *
@@ -59,10 +64,6 @@ export class MarketplacePlacementSyncService {
         private readonly widgets: WidgetCatalogService,
     ) {}
 
-    handlerFor(code: string): string {
-        return `${this.reader.apiPublicUrl}/api/bitrix-marketplace/placement/${code}`;
-    }
-
     /**
      * Выравнивает привязки портала под выбранные виджеты.
      * @param widgetCodes коды виджетов, которые должны стоять (настройка
@@ -90,9 +91,12 @@ export class MarketplacePlacementSyncService {
         );
         const fetched = await this.fetchActualBindings(domain, accessToken);
 
+        const desiredComponents = new Set(
+            desired.map(item => this.componentCode(item)),
+        );
         const desiredKeys = new Set(
             desired.map(item =>
-                this.bindingKey(item.place, this.handlerFor(item.widget.code)),
+                this.bindingKey(item.place, widgetHandlerUrl(item.widget)),
             ),
         );
 
@@ -114,7 +118,7 @@ export class MarketplacePlacementSyncService {
         // 1) bind недостающих пар (идемпотентно: «уже привязано» = успех)
         const bindErrors: string[] = [];
         for (const item of desired) {
-            const handler = this.handlerFor(item.widget.code);
+            const handler = widgetHandlerUrl(item.widget);
             const key = this.bindingKey(item.place, handler);
             const alreadyBound = actualKeys.has(key);
 
@@ -168,14 +172,18 @@ export class MarketplacePlacementSyncService {
             );
             if (unbindResult.ok) {
                 result.unbound += 1;
+                const componentCode = placementComponentCode(
+                    item.placement,
+                    this.codeFromHandler(item.handler),
+                );
+                // Тот же виджет уже стоит здесь по новому адресу — журнал
+                // об этом месте записан выше, снятие старого его не меняет.
+                if (desiredComponents.has(componentCode)) continue;
                 await this.repository.upsertComponents(installId, portalId, [
                     {
                         productCode: this.productFromHandler(item.handler),
                         componentType: MarketplaceComponentType.PLACEMENT,
-                        componentCode: placementComponentCode(
-                            item.placement,
-                            this.codeFromHandler(item.handler),
-                        ),
+                        componentCode,
                         status: 'skipped',
                         reasonCode: 'unbound',
                         errorDetail:
@@ -250,7 +258,7 @@ export class MarketplacePlacementSyncService {
     }
 
     private bindingKey(placement: string, handler: string): string {
-        return `${placement}|${handler}`;
+        return `${placement}|${normalizeHandlerUrl(handler)}`;
     }
 
     private componentCode(item: DesiredBinding): string {
