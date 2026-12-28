@@ -28,8 +28,16 @@ export class SsRestoreController {
             'Просмотрите список и вызовите apply (по taskIds/limit — ' +
             'небольшими пачками) или discard.',
     })
-    @ApiBody({ type: SsRestoreScanDto })
-    @ApiOkResponse({ type: SsRestoreScanResponseDto })
+    @ApiBody({
+        type: SsRestoreScanDto,
+        description: 'Портал, период и группы задач, где искать.',
+    })
+    @ApiOkResponse({
+        type: SsRestoreScanResponseDto,
+        description:
+            'Кандидаты на восстановление, пропущенные задачи и номер ' +
+            'операции для apply и discard.',
+    })
     async scan(
         @Body() dto: SsRestoreScanDto,
     ): Promise<SsRestoreScanResponseDto> {
@@ -47,8 +55,15 @@ export class SsRestoreController {
             'skippedAlreadyExists). Применённые вычёркиваются из сессии; ' +
             'failed остаются для повтора до истечения TTL.',
     })
-    @ApiBody({ type: SsRestoreApplyDto })
-    @ApiOkResponse({ type: SsRestoreApplyResponseDto })
+    @ApiBody({
+        type: SsRestoreApplyDto,
+        description: 'Номер операции и какие из найденных задач записать.',
+    })
+    @ApiOkResponse({
+        type: SsRestoreApplyResponseDto,
+        description:
+            'Что записано, что не удалось и сколько кандидатов осталось.',
+    })
     async apply(
         @Body() dto: SsRestoreApplyDto,
     ): Promise<SsRestoreApplyResponseDto> {
@@ -59,9 +74,18 @@ export class SsRestoreController {
     @HttpCode(200)
     @ApiOperation({
         summary: 'Восстановление СС: сброс сессии (ничего не писать)',
+        description:
+            'Забывает список, найденный scan. В Битрикс24 ничего не меняет. ' +
+            'Если не вызывать, список удалится сам через час.',
     })
-    @ApiBody({ type: SsRestoreOperationDto })
-    @ApiOkResponse({ type: SsRestoreDiscardResponseDto })
+    @ApiBody({
+        type: SsRestoreOperationDto,
+        description: 'Номер операции, которую нужно забыть.',
+    })
+    @ApiOkResponse({
+        type: SsRestoreDiscardResponseDto,
+        description: 'Был ли удалён список кандидатов.',
+    })
     async discard(
         @Body() dto: SsRestoreOperationDto,
     ): Promise<SsRestoreDiscardResponseDto> {

@@ -16,16 +16,25 @@ import {
     CallingResultStatus,
 } from '../types/calling-event.enum';
 
-/** Пара «имя + код» справочного значения (тип события/коммуникации/инициатива). */
+/** Название и код из справочника: тип события, вид связи или инициатива. */
 class CallingNameCodeDto {
     @ApiProperty({
-        description: 'Человекочитаемое имя значения',
-        example: 'Звонок',
+        description:
+            'Название значения, как его видит менеджер. Из него ' +
+            'складываются тексты задач и строк «ОРК История».',
+        example: 'Обучение',
+        type: String,
     })
     @IsString()
     name: string;
 
-    @ApiProperty({ description: 'Код значения', example: 'call' })
+    @ApiProperty({
+        description:
+            'Код значения в форме. По нему подбирается вариант в списке ' +
+            '«ОРК История».',
+        example: CallingEventType.edu,
+        type: String,
+    })
     @IsString()
     code: string;
 }
@@ -33,7 +42,9 @@ class CallingNameCodeDto {
 /** Обёртка справочного значения с активным элементом `current`. */
 class CallingCurrentDto {
     @ApiProperty({
-        description: 'Текущее (выбранное) справочное значение',
+        description:
+            'Выбранное в форме значение. Остальные варианты списка сервер ' +
+            'не читает.',
         type: CallingNameCodeDto,
     })
     @ValidateNested()
@@ -43,7 +54,11 @@ class CallingCurrentDto {
 
 /** Ссылка на сущность Bitrix по ID. */
 class CallingIdDto {
-    @ApiProperty({ description: 'ID сущности в Bitrix', example: 123 })
+    @ApiProperty({
+        description: 'ID сотрудника или контакта в Битрикс24.',
+        example: 123,
+        type: Number,
+    })
     @IsInt()
     ID: number;
 }
@@ -51,9 +66,12 @@ class CallingIdDto {
 /** Тип и инициатива коммуникации. */
 class CallingCommunicationDto {
     @ApiPropertyOptional({
-        description: 'Тип коммуникации (звонок/выезд/письмо/ЭДО/СС)',
+        description:
+            'Вид связи: call — телефон, face — выезд, mail — письмо, edo — ' +
+            'ЭДО, signal — сервисный сигнал. Не указан — в «ОРК История» ' +
+            'пишем звонок.',
         type: CallingNameCodeDto,
-        example: { name: 'Звонок', code: CallingCommunicationType.call },
+        example: { name: 'Телефон', code: CallingCommunicationType.call },
     })
     @IsOptional()
     @ValidateNested()
@@ -61,9 +79,11 @@ class CallingCommunicationDto {
     type?: CallingNameCodeDto;
 
     @ApiPropertyOptional({
-        description: 'Инициатива коммуникации (входящая/исходящая)',
+        description:
+            'Кто начал общение: incoming — клиент, outgoing — менеджер. Не ' +
+            'указано — в «ОРК История» пишем исходящую.',
         type: CallingNameCodeDto,
-        example: { name: 'Исходящий', code: CallingInitiative.outgoing },
+        example: { name: 'исходящий', code: CallingInitiative.outgoing },
     })
     @IsOptional()
     @ValidateNested()
@@ -71,34 +91,52 @@ class CallingCommunicationDto {
     initiative?: CallingNameCodeDto;
 }
 
-/** Запланированное событие (новая задача). */
+/** Следующее событие: новая задача или новый срок текущей. */
 class CallingPlanDto {
     @ApiProperty({
-        description: 'Срок выполнения (DEADLINE) в формате Bitrix',
+        description:
+            'Срок следующего события по времени портала, в формате ' +
+            'ДД.ММ.ГГГГ ЧЧ:ММ:СС. Читается, только если план включён.',
         example: '12.06.2026 10:00:00',
+        type: String,
     })
     @IsString()
     deadline: string;
 
     @ApiProperty({
-        description: 'Название/тема плана',
+        description:
+            'Тема следующего события: о чём договорились. Попадает в ' +
+            'название новой задачи после типа события.',
         example: 'Обучение по продукту',
+        type: String,
     })
     @IsString()
     name: string;
 
-    @ApiProperty({ description: 'Постановщик задачи', type: CallingIdDto })
+    @ApiProperty({
+        description:
+            'Постановщик новой задачи. Он же автор строки «Запланирован» в ' +
+            'списке «ОРК История».',
+        type: CallingIdDto,
+    })
     @ValidateNested()
     @Type(() => CallingIdDto)
     createdBy: CallingIdDto;
 
-    @ApiProperty({ description: 'Ответственный за задачу', type: CallingIdDto })
+    @ApiProperty({
+        description:
+            'Ответственный за новую задачу. Он же ответственный в строках ' +
+            '«ОРК История» о плане и спонтанных событиях.',
+        type: CallingIdDto,
+    })
     @ValidateNested()
     @Type(() => CallingIdDto)
     responsibility: CallingIdDto;
 
     @ApiPropertyOptional({
-        description: 'Контакт, связанный с планом',
+        description:
+            'Контакт, с которым запланировано событие. Может прийти null — ' +
+            'контакта нет.',
         type: CallingIdDto,
     })
     @IsOptional()
@@ -107,7 +145,9 @@ class CallingPlanDto {
     contact?: CallingIdDto;
 
     @ApiProperty({
-        description: 'Тип запланированного события',
+        description:
+            'Тип следующего события: обучение, презентация, информация и ' +
+            'другие.',
         type: CallingCurrentDto,
     })
     @ValidateNested()
@@ -115,29 +155,40 @@ class CallingPlanDto {
     type: CallingCurrentDto;
 
     @ApiProperty({
-        description: 'Активен ли план (true — ставим/переносим задачу)',
+        description:
+            'Включён ли план. true — ставится новая задача или сдвигается ' +
+            'срок текущей, false — дальше ничего не планируется.',
         example: true,
+        type: Boolean,
     })
     @IsBoolean()
     isActive: boolean;
 
     @ApiProperty({
-        description: 'Просрочен ли план (перенос/несостоявшееся событие)',
+        description:
+            'План дальше четырёх месяцев от сегодня: так флаг ставит форма. ' +
+            'При true новая задача не создаётся, срок плана получает текущая.',
         example: false,
+        type: Boolean,
     })
     @IsBoolean()
     isExpired: boolean;
 
     @ApiPropertyOptional({
-        description: 'Запланировано ли событие',
+        description:
+            'Признак «событие запланировано». Сервер его не читает: есть ли ' +
+            'план, решает isActive.',
         example: true,
+        type: Boolean,
     })
     @IsOptional()
     @IsBoolean()
     isPlanned?: boolean;
 
     @ApiProperty({
-        description: 'Тип и инициатива коммуникации плана',
+        description:
+            'Как менеджер свяжется с клиентом. Попадает в описание новой ' +
+            'задачи и в список «ОРК История».',
         type: CallingCommunicationDto,
     })
     @ValidateNested()
@@ -147,30 +198,45 @@ class CallingPlanDto {
 
 /** Флаги результатов отчёта (какие события состоялись). */
 class CallingReportResultsDto {
-    @ApiProperty({ description: 'Проведено обучение', example: false })
+    @ApiProperty({
+        description: 'Менеджер провёл обучение.',
+        example: false,
+        type: Boolean,
+    })
     @IsBoolean()
     edu: boolean;
 
     @ApiProperty({
-        description: 'Проведено первичное обучение',
+        description: 'Менеджер провёл первичное обучение.',
         example: false,
+        type: Boolean,
     })
     @IsBoolean()
     edu_first: boolean;
 
-    @ApiProperty({ description: 'Проведена презентация', example: false })
+    @ApiProperty({
+        description: 'Менеджер провёл презентацию.',
+        example: false,
+        type: Boolean,
+    })
     @IsBoolean()
     presentation: boolean;
 
-    @ApiProperty({ description: 'Обработан сервисный сигнал', example: false })
+    @ApiProperty({
+        description: 'Менеджер отработал сервисный сигнал.',
+        example: false,
+        type: Boolean,
+    })
     @IsBoolean()
     signal: boolean;
 }
 
-/** Отчёт по состоявшейся коммуникации. */
+/** Отчёт об общении с клиентом, состоялось оно или нет. */
 class CallingReportDto {
     @ApiPropertyOptional({
-        description: 'Итоговый статус звонка',
+        description:
+            'Чем закончилось общение. noresult — не состоялось или ' +
+            'перенесено; любое другое значение и пустое поле — состоялось.',
         enum: CallingResultStatus,
         example: CallingResultStatus.result,
     })
@@ -179,14 +245,20 @@ class CallingReportDto {
     resultStatus?: CallingResultStatus;
 
     @ApiProperty({
-        description: 'Комментарий менеджера по звонку',
+        description:
+            'Комментарий менеджера. Попадает в задачу, таймлайн, список ' +
+            '«ОРК История» и историю в карточке компании.',
         example: 'Договорились о встрече',
+        type: String,
     })
     @IsString()
     description: string;
 
     @ApiProperty({
-        description: 'Флаги состоявшихся событий',
+        description:
+            'Что менеджер успел сделать. Сделанное сверх типа задачи ' +
+            'пишется в «ОРК История» парой строк: «Запланирован» и ' +
+            '«Состоялся».',
         type: CallingReportResultsDto,
     })
     @ValidateNested()
@@ -195,9 +267,10 @@ class CallingReportDto {
 
     @ApiPropertyOptional({
         description:
-            'Спонтанные события любого доступного типа: [{code, name}]. ' +
-            'Дополняет (и дублирует) 4 легаси-флага results.',
+            'Всё, что менеджер успел сделать: события любого типа, а не ' +
+            'только четыре из results. Повторы по коду считаем один раз.',
         type: [CallingNameCodeDto],
+        example: [{ name: 'Презентация', code: CallingEventType.presentation }],
     })
     @IsOptional()
     @IsArray()
@@ -206,7 +279,9 @@ class CallingReportDto {
     spontaneous?: CallingNameCodeDto[];
 
     @ApiPropertyOptional({
-        description: 'Контакт, по которому отчёт',
+        description:
+            'Контакт, с которым общался менеджер. Может прийти null — ' +
+            'контакта нет.',
         type: CallingIdDto,
     })
     @IsOptional()
@@ -215,7 +290,9 @@ class CallingReportDto {
     contact?: CallingIdDto;
 
     @ApiProperty({
-        description: 'Тип и инициатива коммуникации отчёта',
+        description:
+            'Как менеджер связался с клиентом. Попадает в список ' +
+            '«ОРК История».',
         type: CallingCommunicationDto,
     })
     @ValidateNested()
@@ -225,12 +302,20 @@ class CallingReportDto {
 
 /** Текущая задача, по которой менеджер отчитывается. */
 export class CallingCurrentTaskDto {
-    @ApiProperty({ description: 'ID задачи', example: 5512 })
+    @ApiProperty({
+        description:
+            'ID задачи в Битрикс24. По итогам отчёта сервер завершает её ' +
+            'или двигает её срок.',
+        example: 5512,
+        type: Number,
+    })
     @IsInt()
     id: number;
 
     @ApiProperty({
-        description: 'CRM-привязки задачи (CO_/D_/C_)',
+        description:
+            'Привязки задачи к CRM: CO_ — компания, D_ — сделка, C_ — ' +
+            'контакт. Переходят в строки «ОРК История».',
         type: [String],
         example: ['CO_79753', 'D_74731'],
     })
@@ -239,41 +324,63 @@ export class CallingCurrentTaskDto {
     ufCrmTask: string[];
 
     @ApiProperty({
-        description: 'Заголовок задачи',
+        description:
+            'Заголовок задачи в Битрикс24 целиком: тип события и тема.',
         example: 'Обучение: April',
+        type: String,
     })
     @IsString()
     title: string;
 
     @ApiProperty({
-        description: 'Тип события задачи (DTO-код)',
-        enum: CallingEventType,
+        description:
+            'Код типа события: форма узнаёт его по заголовку задачи. ' +
+            'Приходит info, info_garant, commer, presentation, edu, ' +
+            'edu_first, signal, call_doc, pere_long, call_collect или ' +
+            'fail_work, а если тип не узнали — event.',
         example: CallingEventType.edu,
+        type: String,
     })
     @IsString()
     eventType: string;
 
     @ApiProperty({
-        description: 'Человекочитаемый тип задачи',
+        description:
+            'Название типа задачи, как его видит менеджер. Попадает в ' +
+            'название строки «ОРК История» и в таймлайн.',
         example: 'Обучение',
+        type: String,
     })
     @IsString()
     type: string;
 
-    @ApiProperty({ description: 'Имя/тема задачи', example: 'April' })
+    @ApiProperty({
+        description: 'Тема задачи: её заголовок без типа события.',
+        example: 'April',
+        type: String,
+    })
     @IsString()
     name: string;
 
-    @ApiProperty({ description: 'ID ответственного за задачу', example: 187 })
+    @ApiProperty({
+        description:
+            'ID ответственного за задачу. Он же ответственный в строке ' +
+            '«ОРК История» об этой задаче.',
+        example: 187,
+        type: Number,
+    })
     @IsInt()
     responsibleId: number;
 }
 
-/** Привязка приложения (CALL_CARD): идентификатор сущности. */
+/** Место, где открыто приложение: ID карточки CRM. */
 class CallingPlacementOptionsDto {
     @ApiProperty({
-        description: 'ID компании (placement.options.ID)',
+        description:
+            'ID карточки, из которой открыто приложение, обычно компании. ' +
+            'Если в bx нет companyId, сервер берёт компанию отсюда.',
         example: 79753,
+        type: Number,
     })
     @IsInt()
     ID: number;
@@ -281,7 +388,7 @@ class CallingPlacementOptionsDto {
 
 class CallingPlacementDto {
     @ApiProperty({
-        description: 'Опции размещения приложения',
+        description: 'Параметры места, где открыто приложение.',
         type: CallingPlacementOptionsDto,
     })
     @ValidateNested()
@@ -291,14 +398,20 @@ class CallingPlacementDto {
 
 /** Текущий пользователь (отдел). */
 class CallingDepartamentUserDto {
-    @ApiProperty({ description: 'ID текущего пользователя', example: 187 })
+    @ApiProperty({
+        description:
+            'ID сотрудника, который отправил отчёт. От его имени пишется ' +
+            'комментарий к задаче.',
+        example: 187,
+        type: Number,
+    })
     @IsInt()
     ID: number;
 }
 
 class CallingDepartamentDto {
     @ApiProperty({
-        description: 'Текущий пользователь, инициировавший событие',
+        description: 'Сотрудник, который отправил отчёт.',
         type: CallingDepartamentUserDto,
     })
     @ValidateNested()
@@ -308,36 +421,53 @@ class CallingDepartamentDto {
 
 /** CRM-идентификаторы события. */
 class CallingBxDto {
-    @ApiPropertyOptional({ description: 'ID сделки', example: 74731 })
+    @ApiPropertyOptional({
+        description:
+            'ID сделки, по которой отчитался менеджер. Может прийти null — ' +
+            'тогда пишем только по компании.',
+        example: 74731,
+        type: Number,
+    })
     @IsOptional()
     @IsInt()
     dealId?: number;
 
-    @ApiPropertyOptional({ description: 'ID компании', example: 79753 })
+    @ApiPropertyOptional({
+        description:
+            'ID компании, по которой отчитался менеджер. Не указан — берём ' +
+            'placement.options.ID.',
+        example: 79753,
+        type: Number,
+    })
     @IsOptional()
     @IsInt()
     companyId?: number;
 
     @ApiPropertyOptional({
-        description: 'ID группы задач (воронки звонков)',
+        description:
+            'ID рабочей группы Битрикс24, в которую ставится новая задача. ' +
+            'Не прислан — группа «ОС Звонки», назначенная порталу в админке.',
         example: 34,
+        type: Number,
     })
     @IsOptional()
     @IsInt()
     taskGroupId?: number;
 }
 
-/** Входное событие звонка отдела сервиса (хук Bitrix). */
+/** Отчёт менеджера отдела сервиса о звонке: тело запроса из формы. */
 export class CallingEventDto {
     @ApiProperty({
-        description: 'Домен портала Bitrix',
+        description: 'Домен портала Битрикс24, с которого пришёл отчёт.',
         example: 'april.bitrix24.ru',
+        type: String,
     })
     @IsString()
     domain: string;
 
     @ApiProperty({
-        description: 'Отчёт по состоявшейся коммуникации',
+        description:
+            'Отчёт об этом общении: итог, комментарий и что успели сделать.',
         type: CallingReportDto,
     })
     @ValidateNested()
@@ -345,7 +475,9 @@ export class CallingEventDto {
     report: CallingReportDto;
 
     @ApiProperty({
-        description: 'Запланированное событие',
+        description:
+            'Следующее событие. Форма присылает блок всегда; включён ли ' +
+            'план, говорит isActive.',
         type: CallingPlanDto,
     })
     @ValidateNested()
@@ -353,7 +485,9 @@ export class CallingEventDto {
     plan: CallingPlanDto;
 
     @ApiProperty({
-        description: 'Привязка приложения (CALL_CARD)',
+        description:
+            'Место в Битрикс24, где открыто приложение. Форма подставляет ' +
+            'сюда карточку компании, если нашла её.',
         type: CallingPlacementDto,
     })
     @ValidateNested()
@@ -361,7 +495,9 @@ export class CallingEventDto {
     placement: CallingPlacementDto;
 
     @ApiPropertyOptional({
-        description: 'Текущая задача, по которой отчёт',
+        description:
+            'Задача, по которой отчитывается менеджер. Может прийти null — ' +
+            'отчёт без задачи.',
         type: CallingCurrentTaskDto,
     })
     @IsOptional()
@@ -370,7 +506,7 @@ export class CallingEventDto {
     currentTask?: CallingCurrentTaskDto;
 
     @ApiProperty({
-        description: 'Отдел / текущий пользователь',
+        description: 'Блок с сотрудником, который отправил отчёт.',
         type: CallingDepartamentDto,
     })
     @ValidateNested()
@@ -378,7 +514,8 @@ export class CallingEventDto {
     departament: CallingDepartamentDto;
 
     @ApiProperty({
-        description: 'CRM-идентификаторы события',
+        description:
+            'Компания, сделка и группа задач, к которым относится отчёт.',
         type: CallingBxDto,
     })
     @ValidateNested()
