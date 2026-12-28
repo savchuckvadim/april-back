@@ -25,6 +25,10 @@ import type {
     PortalViewState,
 } from './portal-view.types';
 import { callViewSettingsPatch } from './portal-view-call-view.util';
+import {
+    columnsViewFromSettings,
+    columnsViewSettingsPatch,
+} from './portal-view-columns.util';
 import { joinCsvList, parseCsvList, uniqueList } from './portal-view-csv.util';
 import {
     labelsSettingsPatch,
@@ -34,6 +38,7 @@ import {
     tableViewFromSettings,
     tableViewSettingsPatch,
 } from './portal-view-table.util';
+import { isoOrNull, textOrNull } from './portal-view-text.util';
 
 // Списки через запятую живут в portal-view-csv.util; отсюда — прежний
 // публичный путь для соседей и тестов.
@@ -99,19 +104,6 @@ export function badgesMainSetOf(
     return badgesMain.length > 0 ? new Set(badgesMain) : null;
 }
 
-/** Строка настройки → непустой текст либо null. */
-function textOrNull(raw: unknown): string | null {
-    return typeof raw === 'string' && raw.trim() !== '' ? raw.trim() : null;
-}
-
-/** Строка настройки → ISO-дата либо null (пусто и нечитаемое — «не меняли»). */
-function isoOrNull(raw: unknown): string | null {
-    const text = textOrNull(raw);
-    if (text === null) return null;
-    const time = Date.parse(text);
-    return Number.isNaN(time) ? null : new Date(time).toISOString();
-}
-
 /** Сохранённые ключи схемы → вид отчёта. Незаданное — значения по умолчанию. */
 export function viewFromSettings(
     values: PortalViewSettingValues,
@@ -130,6 +122,8 @@ export function viewFromSettings(
         ...breakdownsViewFromSettings(values),
         // Вид таблиц по умолчанию: незаданное — как до 15.12.
         ...tableViewFromSettings(values),
+        // Колонки по умолчанию: незаданное — видны все.
+        ...columnsViewFromSettings(values),
         callView: resolveCallViewSettings(values),
         updatedBy: textOrNull(values.reportViewUpdatedBy),
         updatedAt: isoOrNull(values.reportViewUpdatedAt),
@@ -178,6 +172,7 @@ export function toSettingsPatch(
             : {}),
         ...breakdownsSettingsPatch(changes),
         ...tableViewSettingsPatch(changes),
+        ...columnsViewSettingsPatch(changes, stamp.updatedAt),
         ...callViewSettingsPatch(changes.callView),
         reportViewUpdatedBy: stamp.updatedBy,
         reportViewUpdatedAt: stamp.updatedAt,

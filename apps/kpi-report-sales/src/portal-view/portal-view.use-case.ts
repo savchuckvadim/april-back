@@ -19,10 +19,12 @@ import { PortalViewAuthorReader } from './portal-view.author.reader';
 import { callViewChanges } from './portal-view-call-view.util';
 import {
     breakdownsChanges,
-    breakdownsSwitches,
-    withCodeTitles,
     withoutStaleBreakdownLabels,
 } from './portal-view-breakdowns.util';
+import {
+    columnsViewChanges,
+    touchesColumnsView,
+} from './portal-view-columns.util';
 import {
     PortalViewIndicatorsService,
     type PortalViewBreakdownOptions,
@@ -34,6 +36,7 @@ import {
     planColumnsChanges,
     withoutSwitchedOffLabels,
 } from './portal-view-labels.util';
+import { viewSwitchesOf, viewSwitchesOfState } from './portal-view-switches.util';
 import { buildViewOptions } from './portal-view.options.util';
 import {
     mayEditTableView,
@@ -57,45 +60,6 @@ import {
     unknownGeneralBadgeIds,
 } from './portal-view.util';
 import { PortalViewWriter } from './portal-view.writer';
-
-/**
- * Переданный в запросе состав колонок («К исполнению», звонки по решению
- * отдельно, просрочки по задачам, подколонки); null и отсутствие — не
- * задано (берётся из настроек).
- */
-const viewSwitchesOf = (
-    request: Pick<
-        PortalViewSaveRequestDto,
-        | 'dueEnabled'
-        | 'decisionCallsEnabled'
-        | 'tasksOverdueEnabled'
-        | 'tagColumns'
-        | 'clientTypeSplit'
-        | 'clientTypeCommerceMerge'
-        | 'takenToWorkEnabled'
-        | 'takenToWorkCommerceTypes'
-        | 'sentToDecisionEnabled'
-    >,
-): ReportViewOptions => ({
-    ...(isGiven(request.dueEnabled) ? { dueEnabled: request.dueEnabled } : {}),
-    ...(isGiven(request.decisionCallsEnabled)
-        ? { decisionCallsEnabled: request.decisionCallsEnabled }
-        : {}),
-    ...breakdownsSwitches(breakdownsChanges(request)),
-});
-
-/** Состав колонок сохранённого вида — для каталога показателей ответа. */
-const viewSwitchesOfState = (view: PortalViewState): ReportViewOptions => ({
-    dueEnabled: view.dueEnabled,
-    decisionCallsEnabled: view.decisionCallsEnabled,
-    tasksOverdueEnabled: view.tasksOverdueEnabled,
-    tagColumns: withCodeTitles(view.tagColumns),
-    clientTypeSplit: view.clientTypeSplit,
-    clientTypeCommerceMerge: view.clientTypeCommerceMerge === true,
-    takenToWorkEnabled: view.takenToWorkEnabled,
-    takenToWorkCommerceTypes: view.takenToWorkCommerceTypes,
-    sentToDecisionEnabled: view.sentToDecisionEnabled,
-});
 
 const NO_BREAKDOWN_OPTIONS: PortalViewBreakdownOptions = {
     tags: [],
@@ -165,6 +129,7 @@ function toChanges(
             : {}),
         ...breakdownsChanges(request),
         ...tableViewChanges(request),
+        ...columnsViewChanges(request),
         ...(callView === undefined ? {} : { callView }),
     };
 }
@@ -233,11 +198,12 @@ export class PortalViewUseCase {
         if (!mayEditView(access)) {
             throw new ForbiddenException(PORTAL_VIEW_MESSAGES.forbidden);
         }
-        // Вид таблиц портала по умолчанию — строже: только суперпользователь.
-        if (
-            touchesTableView(tableViewChanges(request)) &&
-            !mayEditTableView(access)
-        ) {
+        // Вид таблиц и колонки портала по умолчанию — строже: только
+        // суперпользователь.
+        const touchesDefaults =
+            touchesTableView(tableViewChanges(request)) ||
+            touchesColumnsView(columnsViewChanges(request));
+        if (touchesDefaults && !mayEditTableView(access)) {
             throw new ForbiddenException(
                 PORTAL_VIEW_MESSAGES.tableViewForbidden,
             );

@@ -343,6 +343,8 @@ describe('категории настроек приложений', () => {
             'report_view_table_groups',
             'report_view_quick_periods',
             'report_view_table_header',
+            'report_view_columns',
+            'report_view_columns_for_all_at',
             'report_view_updated_by',
             'report_view_updated_at',
         ]) {

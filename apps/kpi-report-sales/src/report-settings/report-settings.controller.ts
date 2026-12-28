@@ -8,6 +8,7 @@ import {
     ReportFilterSaveResponseDto,
 } from './dto/report-filter.dto';
 import { ReportSettingsService } from './report-settings.service';
+import { SavedFilterReader } from './saved-filter.reader';
 
 /**
  * Фильтры KPI-отчёта. Замена legacy Laravel endpoints
@@ -18,21 +19,23 @@ import { ReportSettingsService } from './report-settings.service';
 @ApiTags('Sales Report Filter')
 @Controller('kpi-report/filter')
 export class ReportSettingsController {
-    constructor(private readonly settings: ReportSettingsService) {}
+    constructor(
+        private readonly settings: ReportSettingsService,
+        private readonly savedFilter: SavedFilterReader,
+    ) {}
 
     @Post('get')
     @HttpCode(200)
     @ApiOperation({
         summary: 'Сохранённый фильтр отчёта пользователя',
         description:
-            'Возвращает фильтр в формате v2. Запись, сохранённую старым фронтом через online API, конвертирует на лету (version=1, selection=null, выбор в legacyUserIds).',
+            'Возвращает фильтр в формате v2. Запись, сохранённую старым фронтом через online API, конвертирует на лету (version=1, selection=null, выбор в legacyUserIds). Кто не выбирал колонки сам, получает набор портала из «Настроек отчёта».',
     })
     @ApiOkResponse({ type: ReportFilterGetResponseDto })
     async getFilter(
         @Body() dto: ReportFilterGetRequestDto,
     ): Promise<ReportFilterGetResponseDto> {
-        const filter = await this.settings.getFilter(dto.domain, dto.userId);
-        return { filter };
+        return this.savedFilter.read(dto.domain, dto.userId);
     }
 
     @Post('save')

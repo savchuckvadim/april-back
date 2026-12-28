@@ -255,6 +255,26 @@ export class PortalViewStateDto implements PortalViewState {
 
     @ApiProperty({
         description:
+            'Колонки таблицы событий по умолчанию: коды показателей, которые ' +
+            'видит сотрудник, не выбиравший колонки в фильтре отчёта. Пусто ' +
+            '(по умолчанию) — видны все колонки.',
+        type: [String],
+        example: ['call_done', 'presentation_done'],
+    })
+    defaultColumns: string[];
+
+    @ApiProperty({
+        description:
+            'Когда набор колонок применили всем (ISO): личный выбор, ' +
+            'сделанный раньше, не действует. null — не применяли.',
+        type: String,
+        nullable: true,
+        example: '2026-12-28T10:15:00.000Z',
+    })
+    columnsForAllAt: string | null;
+
+    @ApiProperty({
+        description:
             'Вид разбора звонка на портале: раскладка страницы звонка и что ' +
             'сервер убирает из страницы звонка и списка «Разборы звонков». ' +
             'Не задано — прежний вид: всё видно, раскладка полная.',

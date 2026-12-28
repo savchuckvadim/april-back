@@ -1359,6 +1359,32 @@ export const PORTAL_APP_SETTINGS_SCHEMA = {
             default: REPORT_VIEW_TABLE_DEFAULTS.header,
             options: REPORT_VIEW_TABLE_HEADER_OPTIONS,
         }),
+        // Колонки таблицы событий по умолчанию (28.12.2026): для тех, кто не
+        // выбирал колонки сам. Меняет только суперпользователь.
+        reportViewColumns: setting({
+            code: 'report_view_columns',
+            name: 'Вид отчёта: колонки по умолчанию',
+            description:
+                'Коды колонок таблицы событий через запятую, которые видит ' +
+                'сотрудник, не выбиравший колонки в фильтре отчёта. Пусто (по ' +
+                'умолчанию) — видны все колонки. Личный выбор сотрудника ' +
+                'главнее, пока набор не применили всем. Меняет ' +
+                'суперпользователь на странице «Настройки отчёта».',
+            type: 'string',
+            default: '',
+            isList: true,
+        }),
+        reportViewColumnsForAllAt: setting({
+            code: 'report_view_columns_for_all_at',
+            name: 'Вид отчёта: когда колонки применили всем',
+            description:
+                'Служебное: момент (ISO), когда на странице «Настройки отчёта» ' +
+                'нажали «Применить всем». Личный выбор колонок, сделанный ' +
+                'раньше, не действует; период и сотрудники в фильтре остаются. ' +
+                'Очистить — личный выбор снова в силе.',
+            type: 'string',
+            default: '',
+        }),
         reportViewUpdatedBy: setting({
             code: 'report_view_updated_by',
             name: 'Вид отчёта: кто менял последним',

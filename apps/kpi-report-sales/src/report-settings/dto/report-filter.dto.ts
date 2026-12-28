@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
     IsArray,
@@ -13,6 +13,7 @@ import {
     ValidateIf,
     ValidateNested,
 } from 'class-validator';
+import { IsBooleanFlag } from '@lib/core/decorators/dto/boolean-flag.decorator';
 import {
     REPORT_SETTINGS_USER_ID_MAX,
     REPORT_SETTINGS_USER_ID_MIN,
@@ -182,6 +183,29 @@ export class SavedReportFilterDto {
     @IsArray()
     @IsNumber({}, { each: true })
     legacyUserIds: number[] | null;
+
+    @ApiPropertyOptional({
+        description:
+            'Сотрудник не выбирал колонки: действует набор портала из ' +
+            '«Настроек отчёта» (пусто — все колонки), в том числе после его ' +
+            'смены. Нет — колонки выбраны лично.',
+        type: Boolean,
+        example: true,
+    })
+    @IsOptional()
+    @IsBooleanFlag()
+    followsPortalColumns?: boolean;
+
+    @ApiPropertyOptional({
+        description:
+            'Когда фильтр сохранён (ISO). Ставит сервер, присланное значение ' +
+            'не учитывается; у записей до 28.12.2026 — нет.',
+        type: String,
+        example: '2026-12-28T10:15:00.000Z',
+    })
+    @IsOptional()
+    @IsString()
+    savedAt?: string;
 }
 
 export class ReportFilterGetRequestDto {
@@ -220,6 +244,17 @@ export class ReportFilterGetResponseDto {
     @ValidateNested()
     @Type(() => SavedReportFilterDto)
     filter: SavedReportFilterDto | null;
+
+    @ApiProperty({
+        description:
+            'Колонки портала по умолчанию (коды показателей): применяются, ' +
+            'когда сохранённого фильтра нет. Пусто — видны все колонки.',
+        type: [String],
+        example: ['call_done', 'presentation_done'],
+    })
+    @IsArray()
+    @IsString({ each: true })
+    defaultActions: string[];
 }
 
 export class ReportFilterSaveRequestDto extends ReportFilterGetRequestDto {

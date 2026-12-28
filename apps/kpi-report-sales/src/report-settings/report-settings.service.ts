@@ -65,6 +65,9 @@ export class ReportSettingsService {
         const stored: SavedReportFilterDto = {
             ...filter,
             version: REPORT_FILTER_VERSION,
+            // По дате видно, раньше ли этот выбор колонок, чем «Применить
+            // всем» (см. lib/portal-columns.util).
+            savedAt: new Date().toISOString(),
         };
 
         const data = {
