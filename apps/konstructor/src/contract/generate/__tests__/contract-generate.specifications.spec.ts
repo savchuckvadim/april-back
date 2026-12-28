@@ -96,6 +96,8 @@ const withoutLoops = (
 ): Partial<ContractGenerateTemplateProps> => {
     const copy: Partial<ContractGenerateTemplateProps> = { ...data };
     delete copy.garants;
+    delete copy.garants_count;
+    delete copy.is_multi_garant;
     delete copy.specifications;
     return copy;
 };
@@ -169,6 +171,8 @@ describe('договор без вариантов и без разделов: �
         const flat = parseSpecificationLines(FIXTURE_DOMAIN, single.items);
 
         expect(result.data.garants).toHaveLength(1);
+        expect(result.data.garants_count).toBe(1);
+        expect(result.data.is_multi_garant).toBe(false);
         expect(result.data.garants[0]).toMatchObject({
             garant_number: 1,
             specification_number: 1,
@@ -231,6 +235,9 @@ describe('договор с разделами по Гарантам (complects)
         );
 
         expect(result.data.specifications).toHaveLength(1);
+        expect(result.data.specifications[0].garants_count).toBe(3);
+        expect(result.data.specifications[0].is_multi_garant).toBe(true);
+        expect(result.data.is_multi_garant).toBe(true);
         expect(result.data.garants.map(garant => garant.garant_number)).toEqual(
             [1, 2, 3],
         );
@@ -293,12 +300,13 @@ describe('все варианты одним договором (variants)', () 
             data.specifications.map(item => [
                 item.specification_number,
                 item.specification_title,
-                item.garants.length,
+                item.garants_count,
+                item.is_multi_garant,
             ]),
         ).toEqual([
-            [1, 'Офис и Юрист', 2],
-            [2, 'Legal Tech', 1],
-            [3, 'Офис', 1],
+            [1, 'Офис и Юрист', 2, true],
+            [2, 'Legal Tech', 1, false],
+            [3, 'Офис', 1, false],
         ]);
         expect(
             data.specifications.map(item => item.contract_total_sum),

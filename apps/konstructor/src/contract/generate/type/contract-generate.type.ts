@@ -162,6 +162,9 @@ export type ContractSpecificationData = ContractSpecificationScope & {
     specification_title: string;
     /** Блоки по Гарантам; никогда не пуст */
     garants: ContractGarantItem[];
+    garants_count: number;
+    /** В спецификации два Гаранта и больше: шаблон подписывает названием каждый блок */
+    is_multi_garant: boolean;
 };
 
 export type ContractGenerateTemplateProps = ContractSpecificationScope & {
@@ -198,4 +201,7 @@ export type ContractGenerateTemplateProps = ContractSpecificationScope & {
     is_multi_specification: boolean;
     /** Блоки Гарантов всех спецификаций подряд; у каждого есть specification_number */
     garants: ContractGarantItem[];
+    garants_count: number;
+    /** Гарантов во всём договоре два и больше: для шаблона без цикла {#specifications} */
+    is_multi_garant: boolean;
 };

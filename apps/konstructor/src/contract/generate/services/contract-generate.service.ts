@@ -129,6 +129,13 @@ const totalKeysOf = (totals: IContractTotalData) => ({
     total_prepayment_quantity_string: totals.total_prepayment_quantity_string,
 });
 
+/** Блоки Гарантов и признаки для условий шаблона: у спецификации и у корня одинаковые. */
+const garantKeysOf = (garants: ContractGarantItem[]) => ({
+    garants,
+    garants_count: garants.length,
+    is_multi_garant: garants.length >= 2,
+});
+
 /**
  * Тег шаблона без значения: простой плейсхолдер — прочерк под ручку («рыба»),
  * цикл или raw-xml — пусто. Без этого docxtemplater печатает «undefined».
@@ -426,6 +433,9 @@ export class ContractGenerateService {
         const rootScope = variants
             ? this.mergeScopes(dto, provider, variants, scopes)
             : scopes[0];
+        const garants = specifications.flatMap(
+            (specification): ContractGarantItem[] => specification.garants,
+        );
 
         return {
             ...rqs,
@@ -453,9 +463,7 @@ export class ContractGenerateService {
             is_multi_specification: specifications.length >= 2,
             // Гаранты всех спецификаций подряд: шаблон с одним циклом
             // {#garants} без {#specifications} печатается и на запросе без вариантов
-            garants: specifications.flatMap(
-                (specification): ContractGarantItem[] => specification.garants,
-            ),
+            ...garantKeysOf(garants),
         } as ContractGenerateTemplateProps;
     }
 
@@ -655,7 +663,7 @@ export class ContractGenerateService {
             ...scope,
             specification_number: specificationNumber,
             specification_title: source.title,
-            garants,
+            ...garantKeysOf(garants),
         };
     }
 
