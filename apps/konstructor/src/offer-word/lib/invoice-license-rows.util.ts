@@ -1,5 +1,3 @@
-import { ProductTypeEnum } from '@app/konstructor/document-generate/dto/product/product.dto';
-import type { ProductRowDto } from '@app/konstructor/document-generate/dto/product-row/product-row.dto';
 import { getCaseMonthes } from '@app/konstructor/document-generate/lib/rubles.util';
 import { CONTRACT_LTYPE } from '@app/konstructor/document-generate/type/contract.type';
 import type {
@@ -14,42 +12,34 @@ export const INVOICE_LICENSE_MEASURE = 'шт.';
 export const licenseTermText = (months: number): string =>
     months > 1 ? `на ${months} ${getCaseMonthes(months)}` : '';
 
-/** Название договора портала уже называет срок: второй раз он не нужен. */
-const hasTerm = (name: string): boolean => /\d+\s*мес/i.test(name);
+/**
+ * Наименование уже называет срок: договор портала («… на 12 мес.») или пакет
+ * Академии «До конца действия основного комплекта». Второй раз он не нужен.
+ */
+const hasTerm = (name: string): boolean =>
+    /\d+\s*мес|до конца действия/i.test(name);
 
-const isAcademy = (row: ProductRowDto | undefined): boolean =>
-    row?.productType === ProductTypeEnum.academy ||
-    row?.product?.type === ProductTypeEnum.academy;
+const withTerm = (name: string, term: string): string =>
+    !term || hasTerm(name) ? name : [name, term].filter(Boolean).join(' ');
 
 /**
  * Лицензия в счёте (решение владельца 28.12.2026): срок стоит в наименовании,
- * единица всегда «шт.». Остальные виды договора и академия остаются как есть.
- * Только подписи счёта: КП, договор и товары сделки единицу не меняют.
- * `source` идёт в том же порядке, что `rows`.
+ * единица всегда «шт.», у всех строк счёта, Академия в том числе. Остальные
+ * виды договора остаются как есть. Только подписи счёта (Word и PDF): КП,
+ * договор и товары сделки единицу не меняют.
  */
 export const licenseInvoiceRows = (
     rows: readonly IProductRenderItemData[],
-    source: readonly ProductRowDto[],
     contractType: CONTRACT_LTYPE,
     months: number,
 ): IProductRenderItemData[] => {
     if (contractType !== CONTRACT_LTYPE.LIC) return [...rows];
     const term = licenseTermText(months);
-    return rows.map((row, index) =>
-        isAcademy(source[index])
-            ? row
-            : {
-                  ...row,
-                  ProductMeasure: INVOICE_LICENSE_MEASURE,
-                  ProductByContractName: hasTerm(
-                      row.ProductByContractName ?? '',
-                  )
-                      ? row.ProductByContractName
-                      : [row.ProductByContractName, term]
-                            .filter(Boolean)
-                            .join(' '),
-              },
-    );
+    return rows.map(row => ({
+        ...row,
+        ProductMeasure: INVOICE_LICENSE_MEASURE,
+        ProductByContractName: withTerm(row.ProductByContractName ?? '', term),
+    }));
 };
 
 /** Единица «Итого» счёта по лицензии. */

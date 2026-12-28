@@ -184,7 +184,6 @@ export class InvoiceRenderDataService {
             rows: {
                 ProductRows: licenseInvoiceRows(
                     ProductRows,
-                    rows,
                     contractType,
                     contract.prepayment,
                 ),
