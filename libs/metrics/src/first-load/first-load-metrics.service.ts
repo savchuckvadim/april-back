@@ -55,19 +55,19 @@ export class FirstLoadMetricsService {
     private readonly seconds = getOrCreateHistogram({
         name: FIRST_LOAD_METRIC.seconds,
         help: 'От открытия приложения до первых цифр на экране, секунды',
-        labelNames: ['front', 'page', 'domain'],
+        labelNames: ['front', 'page', 'domain', 'tab'],
         buckets: FIRST_LOAD_BUCKETS,
     });
     private readonly stageSeconds = getOrCreateHistogram({
         name: FIRST_LOAD_METRIC.stageSeconds,
         help: 'От открытия приложения до конца стадии загрузки, секунды',
-        labelNames: ['front', 'stage'],
+        labelNames: ['front', 'stage', 'tab'],
         buckets: FIRST_LOAD_BUCKETS,
     });
     private readonly total = getOrCreateCounter({
         name: FIRST_LOAD_METRIC.total,
         help: 'Открытия приложения: чем кончились и как пришли цифры',
-        labelNames: ['front', 'page', 'result', 'delivery', 'source'],
+        labelNames: ['front', 'page', 'result', 'delivery', 'source', 'tab'],
     });
     private readonly rejected = getOrCreateCounter({
         name: FIRST_LOAD_METRIC.rejected,
@@ -95,7 +95,7 @@ export class FirstLoadMetricsService {
     }
 
     private record(report: FirstLoadReportDto, portal: string): void {
-        const { front, page, result, seconds, stages } = report;
+        const { front, page, result, seconds, stages, tab } = report;
         const shown = result === FIRST_LOAD_RESULT.shown;
         this.total.inc({
             front,
@@ -103,6 +103,7 @@ export class FirstLoadMetricsService {
             result,
             delivery: shown ? report.delivery : FIRST_LOAD_NONE,
             source: shown ? report.source : FIRST_LOAD_NONE,
+            tab,
         });
         // Чужое приложение видно по счётчику; гистограммы ему не положены.
         if (front === LABEL_OTHER) return;
@@ -113,10 +114,10 @@ export class FirstLoadMetricsService {
                 front,
                 page,
             );
-            this.seconds.observe({ front, page, domain }, seconds);
+            this.seconds.observe({ front, page, domain, tab }, seconds);
         }
         for (const { stage, seconds: passed } of stages) {
-            this.stageSeconds.observe({ front, stage }, passed);
+            this.stageSeconds.observe({ front, stage, tab }, passed);
         }
     }
 

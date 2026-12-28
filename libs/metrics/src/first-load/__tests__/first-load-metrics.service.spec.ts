@@ -21,6 +21,7 @@ const HONEST = {
     result: 'shown',
     delivery: 'ready',
     source: 'server',
+    tab: 'visible',
     seconds: 4,
     stages: [{ stage: 'session-ready', seconds: 1.5 }],
 };
@@ -71,10 +72,21 @@ describe('FirstLoadMetricsService', () => {
             bearer('Garant.bitrix24.ru'),
         );
         expect(await labelsOf(FIRST_LOAD_METRIC.seconds)).toEqual([
-            { front: 'kpi-sales', page: 'all', domain: PORTAL, value: 1 },
+            {
+                front: 'kpi-sales',
+                page: 'all',
+                domain: PORTAL,
+                tab: 'visible',
+                value: 1,
+            },
         ]);
         expect(await labelsOf(FIRST_LOAD_METRIC.stageSeconds)).toEqual([
-            { front: 'kpi-sales', stage: 'session-ready', value: 1 },
+            {
+                front: 'kpi-sales',
+                stage: 'session-ready',
+                tab: 'visible',
+                value: 1,
+            },
         ]);
         expect(await labelsOf(FIRST_LOAD_METRIC.total)).toEqual([
             {
@@ -83,6 +95,7 @@ describe('FirstLoadMetricsService', () => {
                 result: 'shown',
                 delivery: 'ready',
                 source: 'server',
+                tab: 'visible',
                 value: 1,
             },
         ]);
@@ -97,7 +110,13 @@ describe('FirstLoadMetricsService', () => {
     ])('%s — портал unknown, замер записан', async (_, authorization) => {
         send(HONEST, authorization);
         expect(await labelsOf(FIRST_LOAD_METRIC.seconds)).toEqual([
-            { front: 'kpi-sales', page: 'all', domain: 'unknown', value: 1 },
+            {
+                front: 'kpi-sales',
+                page: 'all',
+                domain: 'unknown',
+                tab: 'visible',
+                value: 1,
+            },
         ]);
     });
 
@@ -121,10 +140,27 @@ describe('FirstLoadMetricsService', () => {
                 result: 'abandoned',
                 delivery: 'none',
                 source: 'none',
+                tab: 'visible',
                 value: 1,
             },
         ]);
         expect(await labelsOf(FIRST_LOAD_METRIC.stageSeconds)).toHaveLength(1);
+    });
+
+    it('вкладка в фоне и старый фронт без отметки — свои ряды', async () => {
+        const { tab: _tab, ...old } = HONEST;
+        send({ ...HONEST, tab: 'hidden' }, bearer(PORTAL));
+        send(old, bearer(PORTAL));
+        for (const name of [
+            FIRST_LOAD_METRIC.seconds,
+            FIRST_LOAD_METRIC.stageSeconds,
+            FIRST_LOAD_METRIC.total,
+        ]) {
+            expect((await labelsOf(name)).map(row => row.tab)).toEqual([
+                'hidden',
+                'none',
+            ]);
+        }
     });
 
     it('незнакомое приложение — только счётчик: гистограммы на него не растут', async () => {
