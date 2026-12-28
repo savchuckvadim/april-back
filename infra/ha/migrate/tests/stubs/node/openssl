@@ -1,2 +1,7 @@
 #!/usr/bin/env bash
+# Сертификат всегда годен; почтовый сервер здоровается, пока у узла не «закрыт порт» (sim/mail-closed)
+printf '%s\n' "$*" >> "$MIGRATE_NODE_ROOT/sim/openssl.log"
+case "$1" in
+    s_client) [ -e "$MIGRATE_NODE_ROOT/sim/mail-closed" ] || printf '%s\r\n' "$(cat "$SIM/mail-greeting" 2>/dev/null || echo '220 mail.example ESMTP')" ;;
+esac
 exit 0

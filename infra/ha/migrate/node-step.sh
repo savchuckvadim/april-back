@@ -18,6 +18,7 @@ HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 . "$HERE/node/files.sh"
 . "$HERE/node/copy.sh"
 . "$HERE/node/web.sh"
+. "$HERE/node/mail.sh"
 . "$HERE/node/jobs.sh"
 
 if [ -n "${SSH_ORIGINAL_COMMAND:-}" ]; then
@@ -84,6 +85,7 @@ case "$ACTION" in
                    [ "${ARGS[1]}" = again ] || { check_idle fresh; check_leftover_jobs; } ;;
     check-active)  takes; check_apps active; check_egress open; check_fronts; check_db; check_redis; check_files ;;
     check-sites)   takes; check_sites ;;
+    check-mail)    takes 'node|apps'; check_mail "${ARGS[0]}" ;;
     check-link)    takes; ok 'Узел на связи' ;;
     check-idle)    takes; check_idle any ;;
     check-stopped) takes; check_idle any; check_apps_stopped ;;

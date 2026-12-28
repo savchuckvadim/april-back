@@ -6,7 +6,7 @@ m plan
 expect 'план: 13 шагов, у каждого все поля' 0 'j.steps.length === 13 && j.steps.every((s) => s.title && s.what && s.undo && ["auto","manual"].includes(s.kind) && ["forward","rollback"].includes(s.branch) && typeof s.pointOfNoReturn === "boolean" && Array.isArray(s.confirmations))'
 expect 'план: порядок и виды как в договоре' 0 'j.steps.map((s) => s.id + ":" + s.kind[0]).join(" ") === "ready:a old-prod-stop:m final-copy:a load-data:a activate:a smoke:m dns:m after:a back-standby:a back-copy:a back-load:m back-start:m back-dns:m"'
 expect 'точка невозврата одна — рабочий режим' 0 'j.steps.filter((s) => s.pointOfNoReturn).map((s) => s.id).join() === "activate"'
-expect 'у остановки прода две отметки; у ручных шагов отметки есть' 0 'step("old-prod-stop").confirmations.length === 2 && j.steps.every((s) => (s.kind === "manual") === (s.confirmations.length > 0))'
+expect 'у остановки прода две отметки; у ручных шагов отметки есть' 0 'step("old-prod-stop").confirmations.length === 2 && step("smoke").confirmations.length === 3 && j.steps.every((s) => (s.kind === "manual") === (s.confirmations.length > 0))'
 m plan --text
 check_that 'план таблицей' grep -q 'ТОЧКА НЕВОЗВРАТА' <<<"$OUT"
 
