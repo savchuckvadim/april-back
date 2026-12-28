@@ -30,6 +30,13 @@ export const PORTAL_SESSION_ENFORCE_KEY = 'portalSession:enforce';
  */
 export const PORTAL_SESSION_VIEW_AS_KEY = 'portalSession:viewAs';
 
+/**
+ * Метаданные ручки: `true` — кроме сессии портала годится вход админки
+ * (Bearer суперпользователя вендора). Портал запроса с ним не сверяется:
+ * вход админки ни к какому порталу не привязан.
+ */
+export const PORTAL_SESSION_VENDOR_KEY = 'portalSession:vendor';
+
 /** Отказ пишущей ручки на чужой requesterUserId — текст для пользователя. */
 export const PORTAL_SESSION_VIEW_AS_WRITE_FORBIDDEN_MESSAGE =
     'В режиме «Смотреть как…» сохранять и отправлять нельзя — можно только ' +

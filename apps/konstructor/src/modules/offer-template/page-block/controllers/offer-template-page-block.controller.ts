@@ -14,10 +14,12 @@ import { CreateOfferTemplatePageBlockDto } from '../dtos/create-offer-template-p
 import { UpdateOfferTemplatePageBlockDto } from '../dtos/update-offer-template-page-block.dto';
 import { OfferTemplatePageBlock } from '../entities/offer-template-page-block.entity';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { SuperUserOnly } from '@lib/auth';
 import { OfferTemplatePageBlockIdParamsDto } from '../dtos/offer-template-page-block-params.dto';
 import { ReorderBlocksDto } from '../dtos/reorder-blocks.dto';
 
 @ApiTags('Konstructor Offer Template')
+@SuperUserOnly()
 @Controller('offer-template-page-blocks')
 export class OfferTemplatePageBlockController {
     constructor(

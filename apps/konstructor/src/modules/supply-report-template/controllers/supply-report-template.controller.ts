@@ -21,6 +21,7 @@ import {
     ApiResponse,
     ApiTags,
 } from '@nestjs/swagger';
+import { SuperUserOnly } from '@lib/auth';
 import { SupplyReportTemplateCrudService } from '../services/supply-report-template-crud.service';
 import { SupplyReportTemplateDownloadService } from '../services/supply-report-template-download.service';
 import { SupplyReportTemplateQueryService } from '../services/supply-report-template-query.service';
@@ -65,6 +66,7 @@ type UploadedTemplateFiles = {
  * изменения одного флага, и `PUT` обещал бы замену всей сущности.
  */
 @ApiTags('Supply report templates')
+@SuperUserOnly()
 @Controller('supply-report-templates')
 export class SupplyReportTemplateController {
     constructor(

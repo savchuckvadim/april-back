@@ -6,6 +6,7 @@ import { AuthJwtPayload } from '../../../types/auth-user.interface';
 import { Role } from '../../../types/role.enum';
 import {
     PORTAL_SESSION_ENFORCE_KEY,
+    PORTAL_SESSION_VENDOR_KEY,
     PORTAL_SESSION_VIEW_AS_KEY,
     PortalSessionGuardMode,
 } from '../../portal-session.const';
@@ -80,6 +81,8 @@ export interface GuardSetup {
     viewAs?: PortalSessionViewAsCheck;
     /** Ручка помечена `@PortalSessionProtected({ viewAs: false })`. */
     viewAsClosed?: boolean;
+    /** Ручка помечена `@PortalSessionProtected({ vendor: true })`. */
+    vendor?: boolean;
     /** Guard без Reflector (в Nest так не бывает — проверка отказа). */
     noReflector?: boolean;
 }
@@ -92,6 +95,7 @@ export const makeGuard = (
     const meta: Record<string, boolean> = {
         ...(setup.enforced ? { [PORTAL_SESSION_ENFORCE_KEY]: true } : {}),
         ...(setup.viewAsClosed ? { [PORTAL_SESSION_VIEW_AS_KEY]: false } : {}),
+        ...(setup.vendor ? { [PORTAL_SESSION_VENDOR_KEY]: true } : {}),
     };
     // Как Reflector Nest: пометки ручки по ключу, без пометки — undefined.
     const reflector = setup.noReflector

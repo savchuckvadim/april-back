@@ -17,6 +17,7 @@ import {
     ApiBody,
     ApiProduces,
 } from '@nestjs/swagger';
+import { TemplateEditorProtected } from '../../../template-access';
 
 import { DocumentTagsFileService } from '../services/document-tags-file.service';
 import { DOCUMENT_TAGS_MIME_TYPE } from '../constants/document-tags.constants';
@@ -60,6 +61,7 @@ export class WordTemplateTagsController {
             },
         },
     })
+    @TemplateEditorProtected()
     @Post('upload')
     @UseInterceptors(FileInterceptor('file'))
     async uploadDocumentTagsFile(

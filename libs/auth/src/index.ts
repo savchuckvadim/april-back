@@ -11,6 +11,7 @@ export { AuthModule } from './auth.module';
 export { Public } from './decorators/public.decorator';
 export { Roles } from './decorators/roles.decorator';
 export { CurrentUser } from './decorators/current-user.decorator';
+export { SuperUserOnly } from './decorators/super-user-only.decorator';
 
 // Гарды (на случай точечного @UseGuards; обычно подключаются глобально модулем)
 export { JwtAuthGuard } from './guards/jwt-auth.guard';
@@ -75,6 +76,7 @@ export {
     PORTAL_SESSION_SWAGGER_TAG,
     PORTAL_SESSION_REJECT_REASONS,
     PORTAL_SESSION_OPEN_FAILURES,
+    PORTAL_SESSION_VENDOR_KEY,
     PORTAL_SESSION_VIEW_AS_KEY,
     PORTAL_SESSION_VIEW_AS_WRITE_FORBIDDEN_MESSAGE,
     parsePortalSessionGuardMode,

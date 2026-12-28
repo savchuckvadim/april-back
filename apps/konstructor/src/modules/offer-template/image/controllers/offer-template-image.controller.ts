@@ -28,9 +28,11 @@ import {
     OfferTemplateImageStorageTypeParamsDto,
 } from '../dtos/offer-template-image-params.dto';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { SuperUserOnly } from '@lib/auth';
 import { StorageService } from '@lib/core/storage/storage.service';
 
 @ApiTags('Konstructor Offer Template Image')
+@SuperUserOnly()
 @Controller('offer-template-images')
 export class OfferTemplateImageController {
     constructor(

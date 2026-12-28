@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AuthModule } from '@lib/auth';
 import { StorageModule } from '@lib/core/storage/storage.module';
 import { SupplyReportTemplateController } from './controllers/supply-report-template.controller';
 import { SupplyReportTemplateCrudService } from './services/supply-report-template-crud.service';
@@ -27,7 +28,8 @@ import { SupplyReportTemplatePrismaRepository } from './repositories/supply-repo
  * PrismaService приходит из @Global PrismaModule, поэтому в imports его нет.
  */
 @Module({
-    imports: [StorageModule],
+    // AuthModule: проверка входа админки на контроллере (@SuperUserOnly)
+    imports: [AuthModule.forIssuer(), StorageModule],
     controllers: [SupplyReportTemplateController],
     providers: [
         {

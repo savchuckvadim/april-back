@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AuthModule } from '@lib/auth';
 import { StorageModule } from '@lib/core/storage/storage.module';
 import { ContractTemplateController } from './controllers/contract-template.controller';
 import { ContractTemplateRepository } from './repositories/contract-template.repository';
@@ -23,7 +24,8 @@ import { ContractTemplateService } from './services/contract-template.service';
  * генераторам документов, а не админке.
  */
 @Module({
-    imports: [StorageModule],
+    // AuthModule: проверка входа админки на контроллере (@SuperUserOnly)
+    imports: [AuthModule.forIssuer(), StorageModule],
     controllers: [ContractTemplateController],
     providers: [
         {

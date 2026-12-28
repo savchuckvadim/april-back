@@ -10,6 +10,7 @@ import {
     HttpCode,
     HttpStatus,
 } from '@nestjs/common';
+import { SuperUserOnly } from '@lib/auth';
 import { OfferTemplateFontService } from '../services/offer-template-font.service';
 import { CreateOfferTemplateFontDto } from '../dtos/create-offer-template-font.dto';
 import { UpdateOfferTemplateFontDto } from '../dtos/update-offer-template-font.dto';
@@ -20,6 +21,7 @@ import {
     OfferTemplateFontTemplateIdParamsDto,
 } from '../dtos/offer-template-font-params.dto';
 
+@SuperUserOnly()
 @Controller('offer-template-fonts')
 export class OfferTemplateFontController {
     constructor(

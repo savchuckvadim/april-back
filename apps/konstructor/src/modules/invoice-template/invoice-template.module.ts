@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { PortalSessionModule } from '@lib/auth';
 import { StorageModule } from '@lib/core/storage/storage.module';
 import { InvoiceTemplateController } from './controllers/invoice-template.controller';
 import { InvoiceTemplateService } from './services/invoice-template.service';
@@ -7,7 +8,8 @@ import { InvoiceTemplateRepository } from './repositories/invoice-template.repos
 import { InvoiceTemplatePrismaRepository } from './repositories/invoice-template.prisma.repository';
 
 @Module({
-    imports: [StorageModule],
+    // PortalSessionModule: проверка пишущих ручек (@TemplateEditorProtected)
+    imports: [StorageModule, PortalSessionModule],
     controllers: [InvoiceTemplateController],
     providers: [
         {
