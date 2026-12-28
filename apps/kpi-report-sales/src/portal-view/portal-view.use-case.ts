@@ -36,7 +36,10 @@ import {
     planColumnsChanges,
     withoutSwitchedOffLabels,
 } from './portal-view-labels.util';
-import { viewSwitchesOf, viewSwitchesOfState } from './portal-view-switches.util';
+import {
+    viewSwitchesOf,
+    viewSwitchesOfState,
+} from './portal-view-switches.util';
 import { buildViewOptions } from './portal-view.options.util';
 import {
     mayEditTableView,

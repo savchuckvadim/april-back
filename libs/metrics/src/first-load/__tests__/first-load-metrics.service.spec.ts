@@ -148,7 +148,8 @@ describe('FirstLoadMetricsService', () => {
     });
 
     it('вкладка в фоне и старый фронт без отметки — свои ряды', async () => {
-        const { tab: _tab, ...old } = HONEST;
+        const old: Partial<typeof HONEST> = { ...HONEST };
+        delete old.tab;
         send({ ...HONEST, tab: 'hidden' }, bearer(PORTAL));
         send(old, bearer(PORTAL));
         for (const name of [

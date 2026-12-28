@@ -33,9 +33,9 @@ describe('колонки портала в сохранённом фильтре
 
     it('набор задан, но всем не применяли — личный выбор главнее', () => {
         const filter = saved({ savedAt: BEFORE });
-        expect(
-            withPortalColumns(filter, { ...portal, forAllAt: null }),
-        ).toBe(filter);
+        expect(withPortalColumns(filter, { ...portal, forAllAt: null })).toBe(
+            filter,
+        );
     });
 
     it.each([

@@ -181,6 +181,17 @@ const CONTRACT: Record<
         type: 'string',
         default: 'full',
     },
+    // Колонки отчёта по умолчанию (28.12.2026): пусто — видны все.
+    reportViewColumns: {
+        code: 'report_view_columns',
+        type: 'string',
+        default: '',
+    },
+    reportViewColumnsForAllAt: {
+        code: 'report_view_columns_for_all_at',
+        type: 'string',
+        default: '',
+    },
     // Дайджест: задачи Битрикса рядом с «План CRM» (12.12.2026) — выключено.
     digestTasksEnabled: {
         code: 'digest_tasks_enabled',

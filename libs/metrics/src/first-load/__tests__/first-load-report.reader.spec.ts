@@ -76,7 +76,8 @@ describe('readFirstLoadReport: тело замера', () => {
     });
 
     it('старый фронт про вкладку не присылает — none', () => {
-        const { tab: _tab, ...old } = HONEST;
+        const old: Partial<typeof HONEST> = { ...HONEST };
+        delete old.tab;
         const report = readFirstLoadReport(old);
         expect(report?.tab).toBe('none');
         expectMatchesDto(report);
