@@ -1,4 +1,5 @@
 import { DocumentVariantDto } from '@app/konstructor/document-generate/dto/document-variant/document-variant.dto';
+import { RegionDto } from '@app/konstructor/document-generate/dto/region.dto';
 import { INFOBLOCK_GROUP_TYPE } from '@app/konstructor/document-generate/dto/complect/complect.type';
 import {
     ContractSpecificationCodeEnum,
@@ -31,6 +32,28 @@ export const initSupplyForVariant = (
         variant.contractSpecificationState ??
         specificationFromComplect(variant, dto.contractSpecificationState),
 });
+
+/**
+ * Регион страницы участника, когда их несколько. Заявка несёт регион открытой
+ * сборки, а соседний вариант мог быть собран для другого региона. Поэтому
+ * название остаётся, только если законодательство региона есть в наполнении
+ * варианта: блоком региона или в общем «Региональном законодательстве».
+ */
+export const regionForVariant = (
+    region: RegionDto,
+    variant: DocumentVariantDto,
+): RegionDto => {
+    const isInComplect = (variant.complect ?? []).some(group =>
+        group.value.some(
+            block =>
+                block.checked &&
+                (block.code === region?.name ||
+                    (Boolean(block.title) &&
+                        block.title === region?.infoblock)),
+        ),
+    );
+    return isInComplect ? region : { ...region, title: '' };
+};
 
 /** Группы наполнения → код спецификации, который читают блоки таймлайна. */
 const SPECIFICATION_CODE_BY_GROUP: Partial<

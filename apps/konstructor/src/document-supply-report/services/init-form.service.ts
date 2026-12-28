@@ -92,7 +92,11 @@ export class InitFormService {
             providers,
             client: { rq: [], bank: [], address: [] },
             provider: { rq: [], bank: [], address: [] },
-            contract: this.getContractGeneralForm(dto.arows, contractQuantity),
+            contract: this.getContractGeneralForm(
+                dto.arows,
+                contractType,
+                contractQuantity,
+            ),
             specification: this.getSpecification(
                 dto.complect.name || dto.complect.title,
                 dto.products,
@@ -258,9 +262,14 @@ export class InitFormService {
     /** Общая форма договора — порт Laravel getContractGeneralForm (ContractSpecificationFormService). */
     private getContractGeneralForm(
         arows: ProductRowDto[],
+        contractType: CONTRACT_LTYPE,
         contractQuantity?: number,
     ): FormFieldDto[] {
-        return this.contractForm.legacyContractForm(arows, contractQuantity);
+        return this.contractForm.legacyContractForm(
+            arows,
+            contractType,
+            contractQuantity,
+        );
     }
 
     /**

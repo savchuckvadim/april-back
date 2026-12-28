@@ -7,6 +7,9 @@ import {
 import { InitSupplyDto } from '../../dto/init-supply.dto';
 import { ContractTypeService } from './lib/contract-type.service';
 
+const normalize = (text: string): string =>
+    text.replace(/\s+/g, ' ').trim().toLowerCase();
+
 @Injectable()
 export class ComplectCommentService {
     public getComplectComment(dto: InitSupplyDto): string {
@@ -21,13 +24,13 @@ export class ComplectCommentService {
 
         if (complectNameValue) {
             // оба уже жирные: вторая обёртка дала бы [b][b]…[/b][/b]
-            if (supplyName) {
+            if (supplyName && !this.hasSupplyName(complectNameValue, dto)) {
                 complectNameValue = `${complectNameValue}, ${supplyName}`;
             }
             if (contractTypeName) {
                 complectNameValue = `${complectNameValue}, ${contractTypeName}`;
             }
-            const list = [complectNameValue];
+            const list = [complectNameValue, this.getRegionComment(dto)];
             return `
             ${RpaCommentHelper.getHeaderWithIcon(RpaIconEnum.COMPLECT, 'Наименование комплекта: ')}
             ${RpaCommentHelper.getList(list)}
@@ -35,6 +38,17 @@ export class ComplectCommentService {
         }
         return '';
     }
+    /** Новый фронт пишет поставку в самом названии товара: «Гарант-Мастер Интернет 1 ОД». */
+    private hasSupplyName(complectName: string, dto: InitSupplyDto): boolean {
+        return normalize(complectName).includes(normalize(dto.supply.name));
+    }
+
+    /** Регион клиента: по нему посчитана цена. Без региона строки нет. */
+    private getRegionComment(dto: InitSupplyDto): string {
+        const region = dto.region?.title?.trim();
+        return region ? `Регион: ${region}` : '';
+    }
+
     getSupplyNameComment(dto: InitSupplyDto): string {
         const supplyName = dto.supply?.name;
         return supplyName ? RpaCommentHelper.getBoldString(supplyName) : '';

@@ -100,7 +100,10 @@ export class ContractSpecificationFormService {
         };
 
         return {
-            contract: buildContractGeneralForm(money, contractCoefficient),
+            contract: buildContractGeneralForm(money, {
+                contractType: request.contractType,
+                contractCoefficient,
+            }),
             specification: filterSpecificationItems(
                 buildSpecificationItems(input),
                 {
@@ -115,12 +118,13 @@ export class ContractSpecificationFormService {
     /** Общая форма для легаси `init-form` (отчёт о поставке). */
     legacyContractForm(
         rows: ProductRowDto[],
+        contractType: CONTRACT_LTYPE,
         contractCoefficient?: number,
     ): FormFieldDto[] {
-        return buildContractGeneralForm(
-            rowsMoney(rows),
-            Number(contractCoefficient) || 1,
-        );
+        return buildContractGeneralForm(rowsMoney(rows), {
+            contractType,
+            contractCoefficient: Number(contractCoefficient) || 1,
+        });
     }
 
     /**
