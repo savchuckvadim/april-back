@@ -9,10 +9,8 @@ import {
     CLEARED_DEAL_FIELD_CODES,
     INIT_DEAL_RPA_FIELD,
 } from '../lib/init-deal-rpa-fields';
-import {
-    daysUntilContractEnd,
-    resolveServiceStageCode,
-} from '../lib/service-deal-stage.util';
+import { resolveServiceStageCode } from '@lib/portal-lib/portal/lib/service-renewal-stage.util';
+import { daysUntilContractEnd } from '../lib/service-deal-stage.util';
 
 /** Что Bitrix принимает значением пользовательского поля. */
 type BitrixFieldValue = string | number | boolean | string[] | number[];
