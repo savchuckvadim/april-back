@@ -88,7 +88,16 @@ const FAILED_STAGE: Record<MarketplaceInstallErrorStep, string> = {
 
 const INSTALL_BY_GUIDE = `по инструкции из шага «${CONNECTION_FLOW_STEP_TITLES.app_keys}», затем нажмите в этом шаге «Проверить подключение».`;
 
-export function installStep(facts: InstallFacts): ConnectionFlowStep {
+/**
+ * Шаг «сделан», только когда видно, что на портале работает приложение
+ * С ЭТИМИ ключами. Одной отметки об установке мало: она могла остаться от
+ * прежнего приложения (так было на april-dev — «установлено» от июля при
+ * ключах от декабря).
+ */
+export function installStep(
+    facts: InstallFacts,
+    keys: ConnectionFlowFacts['appKeys'],
+): ConnectionFlowStep {
     if (!facts.active) {
         return facts.uninstalledAt
             ? flowStep(
@@ -108,6 +117,14 @@ export function installStep(facts: InstallFacts): ConnectionFlowStep {
     const installed = facts.installedAt
         ? `Установлено ${moscowDateTime(facts.installedAt)}`
         : 'Установлено';
+    if (!keys.set) {
+        return flowStep(
+            'install',
+            'warn',
+            `${installed}, но ключи приложения в админке не внесены — доступ к порталу скоро перестанет обновляться.`,
+            `Внесите ключи в шаге «${CONNECTION_FLOW_STEP_TITLES.app_keys}», затем нажмите в этом шаге «Проверить подключение».`,
+        );
+    }
     const refresh = facts.lastRefresh;
     if (refresh && !refresh.ok) {
         return flowStep(
@@ -115,6 +132,14 @@ export function installStep(facts: InstallFacts): ConnectionFlowStep {
             'warn',
             `${installed}, но последнее обновление токена${refresh.at ? ` ${moscowDateTime(refresh.at)}` : ''} не удалось.`,
             'Проверьте ключи в этом шаге кнопкой «Проверить подключение»; если ключи подходят, откройте приложение April в Битрикс24 — токен обновится.',
+        );
+    }
+    if (keysNewerThanProof(facts, keys.updatedAt)) {
+        return flowStep(
+            'install',
+            'warn',
+            `${installed}, а ключи внесены позже${keys.updatedAt ? ` — ${moscowDateTime(keys.updatedAt)}` : ''}. Подходят ли они к приложению на портале, ещё не проверено.`,
+            'Нажмите в этом шаге «Проверить подключение». Если приложение с этими ключами в Битрикс24 ещё не установлено, сначала установите его.',
         );
     }
     return flowStep(
@@ -125,6 +150,20 @@ export function installStep(facts: InstallFacts): ConnectionFlowStep {
             : `${installed}, токен ещё не обновлялся.`,
         'Токен обновляется сам; проверить сейчас — кнопка «Проверить подключение» в этом шаге.',
     );
+}
+
+/** Ключи сменили после установки и после последнего удачного обновления. */
+function keysNewerThanProof(
+    facts: InstallFacts,
+    keysUpdatedAt: Date | null,
+): boolean {
+    if (!keysUpdatedAt) return false;
+    const refreshedAt = facts.lastRefresh?.ok ? facts.lastRefresh.at : null;
+    const provenAt = Math.max(
+        facts.installedAt?.getTime() ?? 0,
+        refreshedAt?.getTime() ?? 0,
+    );
+    return keysUpdatedAt.getTime() > provenAt;
 }
 
 /** Технический текст ошибки остаётся в журнале — здесь только этап. */

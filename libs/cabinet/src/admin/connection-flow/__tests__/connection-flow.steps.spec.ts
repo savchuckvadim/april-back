@@ -17,7 +17,11 @@ import {
     installStep,
     webhookStep,
 } from '../connection-flow-portal.steps';
-import { InstallFacts, OwnerFacts } from '../connection-flow.facts';
+import {
+    ConnectionFlowFacts,
+    InstallFacts,
+    OwnerFacts,
+} from '../connection-flow.facts';
 import { moscowDateTime } from '../connection-flow.format';
 
 const AT = new Date('2026-12-15T07:05:00Z');
@@ -174,26 +178,34 @@ describe('шаги мастера подключения портала', () => 
             active: true,
             installedAt: AT,
         };
+        const LATER = new Date(AT.getTime() + 60 * 60 * 1000);
+        const install = (
+            facts: InstallFacts,
+            appKeys: ConnectionFlowFacts['appKeys'] = {
+                set: true,
+                updatedAt: AT,
+            },
+        ) => installStep(facts, appKeys);
 
         it('не ставили и удалено — сделать', () => {
-            expect(installStep(none)).toMatchObject({
+            expect(install(none)).toMatchObject({
                 status: 'todo',
                 summary: 'Приложение April на портале не установлено.',
             });
-            expect(installStep({ ...none, uninstalledAt: AT })).toMatchObject({
+            expect(install({ ...none, uninstalledAt: AT })).toMatchObject({
                 status: 'todo',
                 summary: 'Приложение April удалено с портала 15.12.2026 10:05.',
             });
         });
 
         it('стоит — сделано; видно, обновлялся ли токен', () => {
-            expect(installStep(active)).toMatchObject({
+            expect(install(active)).toMatchObject({
                 status: 'done',
                 summary:
                     'Установлено 15.12.2026 10:05, токен ещё не обновлялся.',
             });
             expect(
-                installStep({ ...active, lastRefresh: { at: AT, ok: true } }),
+                install({ ...active, lastRefresh: { at: AT, ok: true } }),
             ).toMatchObject({
                 status: 'done',
                 summary:
@@ -201,9 +213,56 @@ describe('шаги мастера подключения портала', () => 
             });
         });
 
+        it('ключи не внесены — отметка об установке осталась от прежнего приложения', () => {
+            const step = install(active, { set: false, updatedAt: null });
+            expect(step.status).toBe('warn');
+            expect(step.summary).toContain(
+                'ключи приложения в админке не внесены',
+            );
+            expect(step.hint).toContain('«Ключи локального приложения»');
+        });
+
+        it('ключи внесены позже установки — ждём проверки, а не «сделано»', () => {
+            const step = install(active, { set: true, updatedAt: LATER });
+            expect(step).toMatchObject({
+                status: 'warn',
+                summary:
+                    'Установлено 15.12.2026 10:05, а ключи внесены позже — 15.12.2026 11:05. Подходят ли они к приложению на портале, ещё не проверено.',
+            });
+            expect(step.hint).toContain('«Проверить подключение»');
+        });
+
+        it('новые ключи проверены или приложение поставили после них — сделано', () => {
+            const newKeys = { set: true, updatedAt: LATER };
+            expect(
+                install(
+                    { ...active, lastRefresh: { at: LATER, ok: true } },
+                    newKeys,
+                ).status,
+            ).toBe('done');
+            expect(
+                install({ ...active, installedAt: LATER }, newKeys).status,
+            ).toBe('done');
+        });
+
+        it('токен обновлялся ДО смены ключей — это ещё не проверка новых', () => {
+            expect(
+                install(
+                    { ...active, lastRefresh: { at: AT, ok: true } },
+                    { set: true, updatedAt: LATER },
+                ).status,
+            ).toBe('warn');
+        });
+
+        it('даты ключей нет — судим по установке, как раньше', () => {
+            expect(install(active, { set: true, updatedAt: null }).status).toBe(
+                'done',
+            );
+        });
+
         it('токен не обновился — оговорка', () => {
             expect(
-                installStep({
+                install({
                     ...active,
                     installedAt: null,
                     lastRefresh: { at: AT, ok: false },
@@ -218,7 +277,7 @@ describe('шаги мастера подключения портала', () => 
         it.each(MARKETPLACE_INSTALL_ERROR_STEPS)(
             'установка упала на «%s» — оговорка с этапом по-русски, без кода',
             code => {
-                const step = installStep({
+                const step = install({
                     ...active,
                     failure: { step: code },
                     lastRefresh: { at: AT, ok: true },
@@ -232,7 +291,7 @@ describe('шаги мастера подключения портала', () => 
         it.each([null, 'unknown_step'])(
             'этап неизвестен (%s) — общая фраза без кода',
             code => {
-                const step = installStep({
+                const step = install({
                     ...active,
                     failure: { step: code },
                 });
@@ -245,7 +304,7 @@ describe('шаги мастера подключения портала', () => 
 
         it('ошибка удалённой установки не важна — нужно ставить заново', () => {
             expect(
-                installStep({
+                install({
                     ...none,
                     uninstalledAt: AT,
                     failure: { step: 'events' },
@@ -297,9 +356,10 @@ describe('шаги мастера подключения портала', () => 
             installed: [] as string[],
         };
 
-        it('не выбраны — сделать, где выбрать — «Настройки приложений»', () => {
+        it('не выбраны — сделать: отметить в шаге, тот же список в «Настройках приложений»', () => {
             const step = widgetsStep({ ...facts, selected: 0 }, true);
             expect(step.status).toBe('todo');
+            expect(step.hint).toContain('«Сохранить и обновить виджеты»');
             expect(step.hint).toContain(
                 '«Настройки приложений» → «Приложение April на портале»',
             );

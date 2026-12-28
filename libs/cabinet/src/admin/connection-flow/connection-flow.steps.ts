@@ -35,7 +35,7 @@ export function connectionFlowSteps(
         owner: ownerStep(client, facts.owner),
         webhook: webhookStep(facts.webhook, worksThroughApp),
         app_keys: appKeysStep(facts.appKeys),
-        install: installStep(facts.install),
+        install: installStep(facts.install, facts.appKeys),
         employees: employeesStep(facts.employees),
         widgets: widgetsStep(facts.widgets, installActive),
         entities: entitiesStep(facts.entities),
