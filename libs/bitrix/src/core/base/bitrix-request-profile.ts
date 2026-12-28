@@ -3,6 +3,7 @@ import * as https from 'https';
 import {
     BITRIX_CALL_CLASS,
     BitrixCallClass,
+    type BitrixCallContext,
 } from '../context/bitrix-call-context';
 
 /**
@@ -85,6 +86,29 @@ export const BITRIX_REQUEST_PROFILES: Record<
         transientRetries: 4,
         transientPausesMs: [10_000, 30_000, 60_000],
     },
+};
+
+/**
+ * Сроки и повторы обращения: профиль класса, а повторы после 5xx — свои,
+ * если работа попросила больше, чем даёт класс (`transientPausesMs`
+ * контекста). Меньше или столько же — остаётся класс: фон и так терпеливее.
+ */
+export const bitrixRequestProfileOf = ({
+    callClass,
+    transientPausesMs,
+}: Pick<
+    BitrixCallContext,
+    'callClass' | 'transientPausesMs'
+>): BitrixRequestProfile => {
+    const profile = BITRIX_REQUEST_PROFILES[callClass];
+    const classRetries = profile.transientRetries ?? profile.retries + 1;
+    return transientPausesMs && transientPausesMs.length + 1 > classRetries
+        ? {
+              ...profile,
+              transientPausesMs,
+              transientRetries: transientPausesMs.length + 1,
+          }
+        : profile;
 };
 
 /** Обращение длилось дольше — пишем предупреждение с методом и источником. */

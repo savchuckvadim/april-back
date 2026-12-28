@@ -18,6 +18,7 @@ export {
     runAsBackground,
     runAsInteractive,
     runAsManagerAction,
+    runAsPatientRead,
     runWithCallContext as runWithBitrixCallContext,
 } from '@/core/call-context/call-context';
 export type {

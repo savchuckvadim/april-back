@@ -12,6 +12,8 @@ import { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
 import { IBitrixBatchResponseResult } from '@/modules/bitrix/core/interface/bitrix-api-http.intterface';
 import { PbxDealCategoryCodeEnum } from '@lib/portal-lib/portal/services/types/deals/portal.deal.type';
 import { EventSalesFlowDto } from '../../dto/event-sale-flow/event-sales-flow.dto';
+import { runAsPatientRead } from '@lib/core/call-context';
+import { EVENT_FLOW_READ_PAUSES_MS } from '../../constants/event-flow.const';
 import { readReportContextBatch } from '../../lib/event-report-batch';
 import {
     DEAL_REFINE_FIELD_CODES,
@@ -566,7 +568,10 @@ export class EventReportInitService {
     ): Promise<IBXDeal | null> {
         try {
             // callType отдаёт обёртку IBitrixResponse — сущность в .result.
-            const response = await bitrix.deal.get(dealId);
+            const response = await runAsPatientRead(
+                EVENT_FLOW_READ_PAUSES_MS,
+                () => bitrix.deal.get(dealId),
+            );
             return response?.result ?? null;
         } catch (error) {
             this.logger.warn(

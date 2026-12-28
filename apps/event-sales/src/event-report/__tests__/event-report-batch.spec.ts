@@ -1,7 +1,9 @@
 import { AxiosInstance } from 'axios';
+import { getCallContext } from '@lib/core/call-context';
 import { BatchApiService } from '@/modules/bitrix/core/base/batch-api.service';
 import { BitrixCore } from '@/modules/bitrix/core/base/bitrix-core.service';
 import { IBitrixBatchResponseResult } from '@/modules/bitrix/core/interface/bitrix-api-http.intterface';
+import { EVENT_FLOW_READ_PAUSES_MS } from '../constants/event-flow.const';
 import {
     EventReportBatch,
     readReportContextBatch,
@@ -23,6 +25,8 @@ import { EventReportInitService } from '../services/init/event-report-init.servi
 class FakeBatchApi extends BatchApiService {
     /** Ключи команд каждого отправленного чанка — по порядку. */
     readonly sent: string[][] = [];
+    /** Свои паузы повторов 5xx, с которыми ушёл каждый чанк. */
+    readonly pauses: (readonly number[] | undefined)[] = [];
 
     constructor(private readonly responses: unknown[]) {
         super(
@@ -38,6 +42,7 @@ class FakeBatchApi extends BatchApiService {
     ): Promise<IBitrixBatchResponseResult> {
         const response = this.responses[this.sent.length];
         this.sent.push(batch.map(([key]) => key));
+        this.pauses.push(getCallContext().transientPausesMs);
         return Promise.resolve(response as IBitrixBatchResponseResult);
     }
 
@@ -191,6 +196,22 @@ describe('readReportContextBatch — чтение карточек перед з
             userMessage: EVENT_REPORT_BITRIX_MESSAGE.read,
         });
         expect(api.getCmdBatch()).toEqual({});
+    });
+
+    it('чтение пережидает всплеск 500 дольше, запись повторов не добавляет', async () => {
+        const api = new FakeBatchApi([okChunk('get_company'), okChunk('kpi')]);
+        api.addCmdBatch('get_company', 'crm.company.get', { id: 431 });
+        await readReportContextBatch(bitrixOf(api));
+
+        const batch = new EventReportBatch(bitrixOf(api));
+        queueReport(api, batch);
+        await batch.send();
+
+        expect(api.pauses[0]).toEqual(EVENT_FLOW_READ_PAUSES_MS);
+        expect(api.pauses.slice(1)).not.toHaveLength(0);
+        expect(api.pauses.slice(1).every(item => item === undefined)).toBe(
+            true,
+        );
     });
 
     it('чанк выполнен — ответ как есть', async () => {
