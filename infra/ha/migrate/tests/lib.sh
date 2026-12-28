@@ -56,7 +56,11 @@ make_copy_kit() { # узел с ночной копией
         "$r"/opt/april/back/infra/{backup/server,backup/pull,mirror-host/host}
     printf 'MIRROR_MODE=backup-only\nPROD_SSH=backup@old\nPROD_SSH_KEY=/k\nRESTIC_REPOSITORY=/r\nRESTIC_PASSWORD_FILE=/p\n' > "$r/etc/april-mirror/mirror.env"
     printf 'DB_SOURCE=cluster\n' > "$r/etc/april-backup/backup.env"
-    printf '#!/usr/bin/env bash\necho ok\n' > "$r/opt/april-backup/backup-export.sh"; chmod +x "$r/opt/april-backup/backup-export.sh"
+    # Часть копии выгрузка берёт так же, как настоящая: сперва из SSH_ORIGINAL_COMMAND (она сама — принудительная
+    # команда ключа копий), потом из аргумента. Чужая команда в этой переменной — «неизвестная часть»
+    printf '%s\n' '#!/usr/bin/env bash' 'case "${SSH_ORIGINAL_COMMAND:-${1:-}}" in ping) echo ok ;; *) echo "неизвестная команда" >&2; exit 1 ;; esac' \
+        > "$r/opt/april-backup/backup-export.sh"
+    chmod +x "$r/opt/april-backup/backup-export.sh"
     cp "$r/opt/april-backup/backup-export.sh" "$r/opt/april/back/infra/backup/server/"
     cp "$repo"/infra/backup/pull/backup-{pull,verify}.sh "$r/opt/april-mirror/kit/backup/"
     cp "$repo"/infra/backup/pull/backup-{pull,verify}.sh "$r/opt/april/back/infra/backup/pull/"

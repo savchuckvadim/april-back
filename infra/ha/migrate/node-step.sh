@@ -26,6 +26,9 @@ if [ -n "${SSH_ORIGINAL_COMMAND:-}" ]; then
     read -r -a ARGS <<<"$SSH_ORIGINAL_COMMAND"
     case "${ARGS[0]}" in node-step.sh|*/node-step.sh) ARGS=("${ARGS[@]:1}") ;; esac
     [ "${ARGS[0]:-}" != __job ] || { echo 'недопустимая команда' >&2; exit 2; }
+    # Дальше переменная не нужна и вредна: выгрузка копии (backup-export.sh) сама работает принудительной
+    # командой и прочла бы в ней чужую команду вместо своей части — проверка копии ложно отвечала «нет»
+    unset SSH_ORIGINAL_COMMAND
 else
     ARGS=("$@")
 fi
