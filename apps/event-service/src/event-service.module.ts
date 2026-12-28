@@ -8,7 +8,7 @@ import { EventServiceService } from './event-service.service';
 import { EventServiceAppModule } from './event-service-app.module';
 import { ScheduleModule } from '@nestjs/schedule';
 import { CronJobsReportModule } from '@lib/core/schedule';
-import { DealsCronRosterModule } from './deals-schedule/deals-cron-roster.module';
+import { EventServiceCronRosterModule } from './cron-roster/event-service-cron-roster.module';
 
 @Module({
     imports: [
@@ -21,7 +21,9 @@ import { DealsCronRosterModule } from './deals-schedule/deals-cron-roster.module
         ScheduleModule.forRoot(),
         // При старте — список кронов с ближайшими запусками и назначением
         // каждого в Telegram
-        CronJobsReportModule.forRoot({ imports: [DealsCronRosterModule] }),
+        CronJobsReportModule.forRoot({
+            imports: [EventServiceCronRosterModule],
+        }),
         HealthModule,
         EventServiceAppModule,
     ],

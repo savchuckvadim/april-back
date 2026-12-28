@@ -13,17 +13,13 @@ export class OrkActsProductRowsService {
         const smartCrmId = this.getSmartCrmId(dto.smartCrmId, dto.smartId);
 
         const dealProductRows = await this.getDealProductRows(dto.dealId);
-        console.log(dealProductRows);
-
-        const smartProductRows = dealProductRows
-            ? await this.setSmartProductRows(
-                  dto.smartId,
-                  dealProductRows,
-                  dto.quantity || 1,
-                  smartCrmId,
-              )
-            : undefined;
-        console.log(smartProductRows);
+        if (!dealProductRows) return;
+        await this.setSmartProductRows(
+            dto.smartId,
+            dealProductRows,
+            dto.quantity || 1,
+            smartCrmId,
+        );
     }
 
     public async getDealProductRows(
@@ -34,7 +30,6 @@ export class OrkActsProductRowsService {
             '=ownerId': dealId,
         };
         const response = await this.bitrix.productRow.list(getProductRowsData);
-        console.log(response);
         return response?.result?.productRows;
     }
     public getDealProductRowsBatchCommand(

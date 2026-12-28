@@ -10,11 +10,18 @@ import {
     resolveCreateStageForSlot,
 } from './utils/act-slot-sync.util';
 import { PBXService } from '@/modules/pbx';
+import {
+    ActSmart,
+    ActSmartResolver,
+} from '../services/smart/act-smart.resolver';
 import { CategorySmartActService } from '../services/smart/category-smart-act.service';
 import { SmartActService } from '../services/smart/smart-act.service';
 import { SmartProductRowService } from '../services/smart/smart-product-row.service';
 import { SmartDealProductRowService } from '../services/smart/smart-deal-product-row.service';
-import { getContractPeriodFieldBitrixId } from '../services/ork-deals/utils/get-contract-period-field.util';
+import {
+    getContractPeriodFieldBitrixId,
+    requireContractPeriodFields,
+} from '../../service-deals';
 import { BitrixService, IBXDeal } from '@/modules/bitrix';
 import { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
 import { SmartActTimelineChangeContractStartService } from '../services/timeline/smart-act.timeline.service';
@@ -22,11 +29,21 @@ import type { ISmartActWarningTaskSendData } from '../services/task/smart-act-pl
 import { buildSmartActWarningTasksFromPlan } from '../services/task/smart-act-plan-warning-from-plan.util';
 import { SmartActWarningTaskService } from '../services/task/smart-act-task-warning.service';
 
+/** Итог пересчёта: планы по сделкам и что ещё изменилось в CRM. */
+export interface ActsRefreshResult {
+    plans: IDealReconcilePlan[];
+    /** Сделок, у которых начало договора сдвинуто на месяц. */
+    shifted: number;
+    /** Поставлено задач-предупреждений. */
+    tasks: number;
+}
+
 @Injectable()
 export class ActNProductHandlerUseCase {
     constructor(
         private readonly pbx: PBXService,
         private readonly orkActsReconcilePlanUseCase: OrkActsReconcilePlanUseCase,
+        private readonly actSmart: ActSmartResolver,
         private readonly categorySmartActService: CategorySmartActService,
     ) {}
 
@@ -34,14 +51,17 @@ export class ActNProductHandlerUseCase {
         domain: string,
         dealId?: number,
         withTasks = true,
-    ): Promise<{ plans: IDealReconcilePlan[] }> {
-        // 1) Планы reconcile по сделкам (акты, товары, действия) на основе текущих данных CRM.
+    ): Promise<ActsRefreshResult> {
+        // 1) Подключение Bitrix API и проверка портала. Без смарта актов или полей договора
+        //    останавливаемся до первой записи: иначе успели бы сдвинуть даты договоров.
+        const { bitrix, PortalModel } = await this.pbx.init(domain);
+        requireContractPeriodFields(PortalModel);
+        const act = await this.actSmart.resolve(domain, PortalModel);
+        // 2) Планы reconcile по сделкам (акты, товары, действия) на основе текущих данных CRM.
         let { plans } = await this.orkActsReconcilePlanUseCase.execute(
             domain,
             dealId,
         );
-        // 2) Подключение Bitrix API и модели портала (маппинг UF полей договора и т.д.).
-        const { bitrix, PortalModel } = await this.pbx.init(domain);
         // 3) Флаг: хотя бы у одной сделки сдвинули дату начала договора по паттерну лицензии.
         let didShiftContractStart = false;
         const changedFromContractTasks: ISmartActWarningTaskSendData[] = [];
@@ -67,33 +87,32 @@ export class ActNProductHandlerUseCase {
             // 6) После изменения UF пересобираем планы — totalMonths/слоты/qty уже от новой даты начала.
             ({ plans } = await this.orkActsReconcilePlanUseCase.execute(
                 domain,
-                Number(dealId),
+                dealId,
             ));
         }
         for (const plan of plans) {
             // 7) Синхронизация актов и строк по итоговому плану (создание, закрытие, qty сделки).
-            await this.syncDealActsFromPlan(domain, plan);
+            await this.syncDealActsFromPlan(domain, act, plan);
         }
         // 8) Задачи-предупреждения: сдвиг «начала договора» (changed_from) + проблемы по плану (один batch).
         //    При withTasks=false (напр. часть прогонов по расписанию) акты синхронизируем, но задачи не ставим.
-        if (withTasks) {
-            const planWarningTasks = plans.flatMap(p =>
-                buildSmartActWarningTasksFromPlan(p),
-            );
-            const warningTasks = [
-                ...changedFromContractTasks,
-                ...planWarningTasks,
-            ];
-            if (warningTasks.length > 0) {
-                const warningTaskService = new SmartActWarningTaskService(
-                    bitrix,
-                );
-                await warningTaskService.sendTasks(warningTasks);
-            }
+        const warningTasks = withTasks
+            ? [
+                  ...changedFromContractTasks,
+                  ...plans.flatMap(p => buildSmartActWarningTasksFromPlan(p)),
+              ]
+            : [];
+        if (warningTasks.length > 0) {
+            const warningTaskService = new SmartActWarningTaskService(bitrix);
+            await warningTaskService.sendTasks(warningTasks);
         }
 
-        // 9) Ответ API — финальные планы (после возможного второго reconcile).
-        return { plans };
+        // 9) Финальные планы (после возможного второго reconcile) и счётчики для сводки.
+        return {
+            plans,
+            shifted: changedFromContractTasks.length,
+            tasks: warningTasks.length,
+        };
     }
 
     /**
@@ -141,6 +160,7 @@ export class ActNProductHandlerUseCase {
      */
     private async syncDealActsFromPlan(
         domain: string,
+        act: ActSmart,
         plan: IDealReconcilePlan,
     ): Promise<void> {
         const actionTypes = new Set(plan.actions.map(a => a.type));
@@ -148,7 +168,7 @@ export class ActNProductHandlerUseCase {
         const smartActService = new SmartActService(
             domain,
             bitrix,
-            PortalModel,
+            act,
             this.categorySmartActService,
         );
         const smartProductRowService = new SmartProductRowService(
@@ -218,7 +238,7 @@ export class ActNProductHandlerUseCase {
 
             // Нет акта под этот месяц — создаём (прошедшие — success/Сдан, текущий — inwork/Выписан, будущие — planned/Запланирован).
             if (!match) {
-                const newId = await smartActService.createSmartActGsr({
+                const newId = await smartActService.createSmartAct({
                     dealId: dealIdNum,
                     companyId: plan.companyId,
                     responsibleId: Number(plan.assignedById),

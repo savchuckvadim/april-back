@@ -1,25 +1,24 @@
-import { PBXModule } from '@/modules/pbx';
 import { Module } from '@nestjs/common';
-import { DealServiceService } from './services/ork-deals/deal-service.service';
+import { PBXModule } from '@/modules/pbx';
+import { PortalAppSettingsModule } from '@lib/portal-lib/store/app-settings';
+import { QueueModule } from '@lib/queue';
+import { DealsOrderProcessor } from './queue/deals-order.processor';
 import {
+    CompanyInfoService,
     DealContractPeriodService,
     DealGroupingService,
-    DealQueryService,
     DealMessageService,
+    DealProblemsService,
     DealWarningsBbcodeFormatterService,
-    CompanyInfoService,
     UserInfoService,
-    DealsOrderQueueService,
 } from './services';
 import { SendDealsWarningsUseCase } from './usecases/send-deals-warnings.use-case';
-import { DealsOrderProcessor } from './queue/deals-order.processor';
-import { QueueModule } from '@/modules/queue/queue.module';
 
+/** Пятничная проверка сервисных сделок: пустые даты договора и дубли. */
 @Module({
-    imports: [PBXModule, QueueModule],
+    imports: [PBXModule, QueueModule, PortalAppSettingsModule],
     providers: [
-        DealServiceService,
-        DealQueryService,
+        DealProblemsService,
         DealGroupingService,
         DealContractPeriodService,
         DealMessageService,
@@ -27,9 +26,7 @@ import { QueueModule } from '@/modules/queue/queue.module';
         CompanyInfoService,
         UserInfoService,
         SendDealsWarningsUseCase,
-        DealsOrderQueueService,
         DealsOrderProcessor,
     ],
-    exports: [DealsOrderQueueService],
 })
 export class DealsOrderModule {}

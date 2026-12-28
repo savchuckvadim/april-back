@@ -52,11 +52,6 @@ export class SmartProductRowService {
         if (!this.syncEnabled || dealProductRows.length === 0) {
             return;
         }
-        console.log(
-            'syncDealRowsToSmartIfNeeded',
-            dealProductRows,
-            smartItemId,
-        );
 
         const { crmId } = this.getSmartActOwnerType(this.portalModel);
         const desired = buildMonthlyProductRowsForSmart(
@@ -71,7 +66,6 @@ export class SmartProductRowService {
             '=ownerId': smartItemId,
             '>price': 1,
         };
-        console.log('filter', filter);
         const listed = await this.bitrix.productRow.list(filter);
         const existing = listed?.result?.productRows as
             | IBXProductRowRow[]
@@ -86,7 +80,6 @@ export class SmartProductRowService {
             ownerId: smartItemId,
             productRows: desired,
         } as IBXProductRow;
-        console.log('setData', setData);
         // Тело set: владелец — смарт-элемент; каждая строка в productRows тоже с этим ownerType/ownerId.
         await this.bitrix.productRow.set(setData);
     }
@@ -101,7 +94,6 @@ export class SmartProductRowService {
         if (!targetSmart) {
             throw new Error('Target smart not found');
         }
-        console.log('targetSmart', targetSmart);
         const entityTypeId = targetSmart.entityTypeId;
         if (!entityTypeId) {
             throw new Error('Entity type ID not found');

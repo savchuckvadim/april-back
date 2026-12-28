@@ -37,7 +37,6 @@ export class SmartActWarningTaskService {
             companyId,
             responsibleId,
         );
-        console.log(taskSendData);
         this.bitrix.batch.task.add(batchKey, taskSendData);
     }
 

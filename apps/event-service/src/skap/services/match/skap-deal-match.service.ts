@@ -4,7 +4,7 @@ import { IBXDeal } from '@/modules/bitrix';
 import { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
 import { PbxDealCategoryCodeEnum } from '@lib/portal-lib/portal/services/types/deals/portal.deal.type';
 import { SKAP_DEAL_COMPLECT_FIELD } from '@lib/portal-lib/pbx/pbx-skap-smart';
-import { getContractPeriodFieldBitrixId } from '../../../smart-act/services/ork-deals/utils/get-contract-period-field.util';
+import { getContractPeriodFieldBitrixId } from '../../../service-deals';
 
 /** Кандидат-сделка воронки Сервис для привязки элемента СКАП. */
 export interface SkapDealCandidate {

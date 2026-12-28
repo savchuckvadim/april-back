@@ -1,4 +1,4 @@
-import type { IActSmartItemResult } from '../../services/smart/smart-act-gsr.service';
+import type { IActSmartItemResult } from '../../services/smart/smart-act-items.service';
 import type { IContractActPeriodSlot } from '../../services/ork-deals/utils/build-contract-act-periods.util';
 
 /** Допуск по времени для сравнения дат из Bitrix и расчётных ISO (таймзоны). */

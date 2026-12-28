@@ -3,12 +3,9 @@ import { Logger } from '@nestjs/common';
 import { Job } from 'bull';
 import { annotateCallContext, CallSource } from '@lib/core/call-context';
 import { JobNames, QueueNames } from '@lib/queue';
+import { ScheduledJobData } from '../../cron-portals/scheduled-job';
 import { SignalReportStore } from '../services/signal-report.store';
 import { ProcessServiceSignalsUseCase } from '../use-cases/process-service-signals.use-case';
-
-export interface ServiceSignalsJobData {
-    domain: string;
-}
 
 /** Сбой запуска повторяется каждые 10 минут — в Telegram он идёт раз в час. */
 const FAILURE_REPORT_TTL_SEC = 60 * 60;
@@ -28,7 +25,7 @@ export class ServiceSignalsProcessor {
         `queue:${JobNames.SERVICE_SIGNALS_RUN}`,
         'Очередь: сервисные сигналы',
     )
-    async handleRun(job: Job<ServiceSignalsJobData>): Promise<void> {
+    async handleRun(job: Job<ScheduledJobData>): Promise<void> {
         const { domain } = job.data;
         annotateCallContext(() => ({ domain }));
         try {

@@ -4,6 +4,3 @@ export enum CronJobName {
     CHECK_DEALS_EVERY_WEEK = 'checkDealsEveryWeek',
     ACTUALIZE_FIN_SERVICES_WITH_TASKS = 'actualizeDealsFinServicesWithTasks',
 }
-
-/** Единственный портал, для которого крон пересчитывает акты и ставит задачи. */
-export const ACTUALIZE_FIN_SERVICES_DOMAIN = 'gsr.bitrix24.ru';

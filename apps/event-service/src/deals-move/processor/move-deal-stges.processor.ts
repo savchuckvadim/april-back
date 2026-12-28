@@ -1,10 +1,15 @@
-import { JobNames } from '@/modules/queue/constants/job-names.enum';
-import { QueueNames } from '@/modules/queue/constants/queue-names.enum';
 import { Process, Processor } from '@nestjs/bull';
-import { MoveDealStagesService } from '../services/move-deal-stages';
 import { Logger } from '@nestjs/common';
 import { Job } from 'bull';
+import { CallSource } from '@lib/core/call-context';
+import { JobNames, QueueNames } from '@lib/queue';
+import {
+    runScheduledJob,
+    ScheduledJobData,
+} from '../../cron-portals/scheduled-job';
+import { MoveDealStagesService } from '../services/move-deal-stages';
 
+/** Воркер переноса сделок по стадиям: одно задание — один портал. */
 @Processor(QueueNames.SERVICE_DEALS_SCHEDULE)
 export class EventServiceMoveDealStagesProcessor {
     private readonly logger = new Logger(
@@ -12,17 +17,19 @@ export class EventServiceMoveDealStagesProcessor {
     );
 
     constructor(
-        // @InjectQueue(QueueNames.SERVICE_DEALS_SCHEDULE)
-
         private readonly moveDealStagesService: MoveDealStagesService,
-    ) {
-        this.logger.log('SERVICE_DEAL_MOVE_STAGES');
-    }
+    ) {}
 
     @Process(JobNames.SERVICE_DEAL_MOVE_STAGES)
-    async handle(job: Job) {
-        this.logger.log('SERVICE_DEAL_MOVE_STAGES');
-        console.log(' handle');
-        await this.moveDealStagesService.moveDealStages();
+    @CallSource(
+        `queue:${JobNames.SERVICE_DEAL_MOVE_STAGES}`,
+        'Очередь: перенос сервисных сделок по стадиям',
+    )
+    async handle({ data }: Job<ScheduledJobData>): Promise<void> {
+        const { domain } = data;
+        await runScheduledJob(
+            { logger: this.logger, title: 'Перенос сделок по стадиям', domain },
+            () => this.moveDealStagesService.moveDealStages(domain),
+        );
     }
 }

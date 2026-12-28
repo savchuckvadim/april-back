@@ -1,3 +1,4 @@
+import { summarySection as section } from '../../shared/telegram/summary-section.util';
 import {
     FailedSignal,
     LinkedSignal,
@@ -18,7 +19,6 @@ export interface SignalRun {
 }
 
 /** Пределы подобраны под сообщение Telegram: длиннее 4000 знаков его режет. */
-const LINES_LIMIT = 4;
 const TITLE_LIMIT = 70;
 const ERROR_LIMIT = 100;
 
@@ -27,18 +27,6 @@ const cut = (text: string, limit: number): string =>
 
 const taskUrl = (domain: string, taskId: number): string =>
     `https://${domain}/company/personal/user/0/tasks/task/view/${taskId}/`;
-
-/** Раздел «заголовок: число» и первые строки; пустой раздел не выводится. */
-const section = (header: string, lines: readonly string[]): string[] => {
-    if (!lines.length) return [];
-    const rest = lines.length - LINES_LIMIT;
-    return [
-        '',
-        `${header}: ${lines.length}`,
-        ...lines.slice(0, LINES_LIMIT).map(line => `• ${line}`),
-        ...(rest > 0 ? [`…и ещё ${rest}`] : []),
-    ];
-};
 
 const linksNote = (signal: LinkedSignal): string =>
     [
