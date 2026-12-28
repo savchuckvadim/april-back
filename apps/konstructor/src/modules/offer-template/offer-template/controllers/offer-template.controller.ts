@@ -12,6 +12,7 @@ import {
     BadRequestException,
 } from '@nestjs/common';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { SuperUserOnly } from '@lib/auth';
 import { OfferTemplateService } from '../services/offer-template.service';
 import { UpdateOfferTemplateDto } from '../dtos/update-offer-template.dto';
 import {
@@ -38,6 +39,7 @@ import { randomUUID } from 'crypto';
 import { offer_templates_visibility } from 'generated/prisma';
 
 @ApiTags('Konstructor Offer Template')
+@SuperUserOnly()
 @Controller('offer-templates')
 export class OfferTemplateController {
     constructor(private readonly offerTemplateService: OfferTemplateService) {}

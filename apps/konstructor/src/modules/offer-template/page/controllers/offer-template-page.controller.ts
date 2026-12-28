@@ -14,6 +14,7 @@ import { OfferTemplatePageService } from '../services/offer-template-page.servic
 
 import { OfferTemplatePage } from '../entities/offer-template-page.entity';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { SuperUserOnly } from '@lib/auth';
 import { OfferTemplatePageQueryDto } from '../dtos/find-all-offer-template-page.dto';
 import { PageType } from '../dtos/create-offer-template-page.dto';
 import {
@@ -28,6 +29,7 @@ import {
 import { UpdateOfferTemplatePageRequestDto } from '../dtos/update-offer-template-page.dto';
 
 @ApiTags('Konstructor Offer Template')
+@SuperUserOnly()
 @Controller('offer-template-pages')
 export class OfferTemplatePageController {
     constructor(

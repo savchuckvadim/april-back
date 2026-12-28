@@ -23,6 +23,7 @@ import {
     ApiResponse,
     ApiTags,
 } from '@nestjs/swagger';
+import { TemplateEditorProtected } from '../../template-access';
 import { InvoiceTemplateService } from '../services/invoice-template.service';
 import { InvoiceTemplateDownloadService } from '../services/invoice-template-download.service';
 import {
@@ -77,6 +78,7 @@ export class InvoiceTemplateController {
 
     @ApiOperation({ summary: 'Создать шаблон + загрузить файл (.docx)' })
     @ApiResponse({ status: 201, type: InvoiceTemplateResponseDto })
+    @TemplateEditorProtected()
     @Post()
     @UseInterceptors(FileInterceptor('file'))
     @ApiConsumes('multipart/form-data')
@@ -111,6 +113,7 @@ export class InvoiceTemplateController {
 
     @ApiOperation({ summary: 'Обновить шаблон (опционально новый файл)' })
     @ApiResponse({ status: 200, type: InvoiceTemplateResponseDto })
+    @TemplateEditorProtected()
     @Put(':id')
     @UseInterceptors(FileInterceptor('file'))
     @ApiConsumes('multipart/form-data')
@@ -124,6 +127,7 @@ export class InvoiceTemplateController {
     }
 
     @ApiOperation({ summary: 'Удалить шаблон и файл' })
+    @TemplateEditorProtected()
     @Delete(':id')
     async remove(@Param() params: InvoiceTemplateIdParamsDto): Promise<void> {
         await this.invoiceTemplateService.delete(params.id);
@@ -131,6 +135,7 @@ export class InvoiceTemplateController {
 
     @ApiOperation({ summary: 'Привязать / отвязать портал (1:1)' })
     @ApiResponse({ status: 200, type: InvoiceTemplateResponseDto })
+    @TemplateEditorProtected()
     @Patch(':id/portal')
     async setPortal(
         @Param() params: InvoiceTemplateIdParamsDto,
@@ -141,6 +146,7 @@ export class InvoiceTemplateController {
 
     @ApiOperation({ summary: 'Привязать / отвязать агента (id с фронта)' })
     @ApiResponse({ status: 200, type: InvoiceTemplateResponseDto })
+    @TemplateEditorProtected()
     @Patch(':id/agent')
     async setAgent(
         @Param() params: InvoiceTemplateIdParamsDto,
@@ -150,6 +156,7 @@ export class InvoiceTemplateController {
     }
 
     @ApiOperation({ summary: 'Активен / неактивен' })
+    @TemplateEditorProtected()
     @Patch(':id/active')
     async setActive(
         @Param() params: InvoiceTemplateIdParamsDto,
@@ -161,6 +168,7 @@ export class InvoiceTemplateController {
     @ApiOperation({
         summary: 'Шаблон по умолчанию в своей группе (visibility+portal+agent)',
     })
+    @TemplateEditorProtected()
     @Patch(':id/default')
     async setDefault(
         @Param() params: InvoiceTemplateIdParamsDto,
@@ -173,6 +181,7 @@ export class InvoiceTemplateController {
     }
 
     @ApiOperation({ summary: 'В архив' })
+    @TemplateEditorProtected()
     @Patch(':id/archive')
     async archive(
         @Param() params: InvoiceTemplateIdParamsDto,
@@ -181,6 +190,7 @@ export class InvoiceTemplateController {
     }
 
     @ApiOperation({ summary: 'Из архива' })
+    @TemplateEditorProtected()
     @Patch(':id/unarchive')
     async unarchive(
         @Param() params: InvoiceTemplateIdParamsDto,

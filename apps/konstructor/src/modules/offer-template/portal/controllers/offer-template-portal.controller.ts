@@ -10,6 +10,7 @@ import {
     HttpStatus,
 } from '@nestjs/common';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { SuperUserOnly } from '@lib/auth';
 import { OfferTemplatePortalService } from '../services/offer-template-portal.service';
 import { CreateOfferTemplatePortalDto } from '../dtos/create-offer-template-portal.dto';
 import { OfferTemplatePortalIdParamsDto } from '../dtos/offer-template-portal-params.dto';
@@ -29,6 +30,7 @@ import {
  * только создание/удаление/флаги.
  */
 @ApiTags('Offer template portals')
+@SuperUserOnly()
 @Controller('offer-template-portals')
 export class OfferTemplatePortalController {
     constructor(

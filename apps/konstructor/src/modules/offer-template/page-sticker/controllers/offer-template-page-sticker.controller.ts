@@ -7,12 +7,14 @@ import {
     HttpCode,
     HttpStatus,
 } from '@nestjs/common';
+import { SuperUserOnly } from '@lib/auth';
 import { OfferTemplatePageStickerService } from '../services/offer-template-page-sticker.service';
 import { CreateOfferTemplatePageStickerDto } from '../dtos/create-offer-template-page-sticker.dto';
 import { OfferTemplatePageSticker } from '../entities/offer-template-page-sticker.entity';
 import { OfferTemplatePageStickerIdParamsDto } from '../dtos/offer-template-page-sticker-params.dto';
 import { ReorderStickersDto } from '../dtos/reorder-stickers.dto';
 
+@SuperUserOnly()
 @Controller('offer-template-page-stickers')
 export class OfferTemplatePageStickerController {
     constructor(

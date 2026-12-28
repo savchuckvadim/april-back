@@ -24,6 +24,7 @@ import {
     ApiBody,
     ApiProduces,
 } from '@nestjs/swagger';
+import { TemplateEditorProtected } from '../../../template-access';
 import { WordTemplateService } from '../services/word-template.service';
 import { DownloadTemplateService } from '../services/download-template.service';
 import { WordTemplatePreviewService } from '../services/word-template-preview.service';
@@ -75,6 +76,7 @@ export class WordTemplateController {
         description: 'Word template created successfully',
         type: CreateWordTemplateResponseDto,
     })
+    @TemplateEditorProtected()
     @Post()
     @UseInterceptors(FileInterceptor('file'))
     @ApiConsumes('multipart/form-data')
@@ -293,6 +295,7 @@ export class WordTemplateController {
             'Картинка PNG, JPEG или WebP — заменяет сгенерированное превью.',
     })
     @ApiResponse({ status: 200, type: Boolean })
+    @TemplateEditorProtected()
     @Put(':id/preview')
     @UseInterceptors(
         FileInterceptor('file', { limits: { fileSize: 3 * 1024 * 1024 } }),
@@ -318,6 +321,7 @@ export class WordTemplateController {
         description: 'Возвращает сгенерированное превью.',
     })
     @ApiResponse({ status: 200, type: Boolean })
+    @TemplateEditorProtected()
     @Delete(':id/preview')
     async removePreview(
         @Param() params: WordTemplateIdParamsDto,
@@ -335,6 +339,7 @@ export class WordTemplateController {
         description: 'Word template updated successfully',
         type: WordTemplateDto,
     })
+    @TemplateEditorProtected()
     @Put(':id')
     @UseInterceptors(FileInterceptor('file'))
     @ApiConsumes('multipart/form-data')
@@ -363,6 +368,7 @@ export class WordTemplateController {
         type: Boolean,
         description: 'Word template deleted successfully',
     })
+    @TemplateEditorProtected()
     @Delete(':id')
     async remove(@Param() params: WordTemplateIdParamsDto): Promise<boolean> {
         return await this.wordTemplateService.delete(BigInt(params.id));
@@ -373,6 +379,7 @@ export class WordTemplateController {
         deprecated: true,
     })
     @ApiResponse({ status: 200, type: Boolean })
+    @TemplateEditorProtected()
     @Get(':id/archive')
     async archive(@Param() params: WordTemplateIdParamsDto): Promise<boolean> {
         return await this.wordTemplateService.archive(BigInt(params.id));
@@ -383,6 +390,7 @@ export class WordTemplateController {
         deprecated: true,
     })
     @ApiResponse({ status: 200, type: Boolean })
+    @TemplateEditorProtected()
     @Get(':id/unarchive')
     async unarchive(
         @Param() params: WordTemplateIdParamsDto,
@@ -397,6 +405,7 @@ export class WordTemplateController {
             'его может дёрнуть предпросмотр ссылки или краулер. GET оставлен ради легаси-фронта.',
     })
     @ApiResponse({ status: 200, type: Boolean })
+    @TemplateEditorProtected()
     @Patch(':id/archive')
     async archivePatch(
         @Param() params: WordTemplateIdParamsDto,
@@ -406,6 +415,7 @@ export class WordTemplateController {
 
     @ApiOperation({ summary: 'Вернуть шаблон из архива (PATCH)' })
     @ApiResponse({ status: 200, type: Boolean })
+    @TemplateEditorProtected()
     @Patch(':id/unarchive')
     async unarchivePatch(
         @Param() params: WordTemplateIdParamsDto,
@@ -422,6 +432,7 @@ export class WordTemplateController {
         description: 'Word template active status updated',
         type: WordTemplateDto,
     })
+    @TemplateEditorProtected()
     @Patch(':id/active')
     async setActiveWordTemplate(
         @Param() params: WordTemplateIdParamsDto,
@@ -443,6 +454,7 @@ export class WordTemplateController {
         description: 'Word template default status updated',
         type: WordTemplateDto,
     })
+    @TemplateEditorProtected()
     @Patch(':id/default')
     async setDefault(
         @Param() params: WordTemplateIdParamsDto,
@@ -462,6 +474,7 @@ export class WordTemplateController {
             'Пустой список снимает все привязки. Под мультиселект порталов в админке.',
     })
     @ApiResponse({ status: 200, type: [OfferTemplatePortalResponseDto] })
+    @TemplateEditorProtected()
     @Put(':id/portals')
     async syncPortals(
         @Param() params: WordTemplateIdParamsDto,

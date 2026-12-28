@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { PortalSessionModule } from '@lib/auth';
 import { PrismaService } from '@lib/core/prisma/prisma.service';
 import { StorageModule } from '@lib/core/storage/storage.module';
 import { LibreOfficeModule } from '@app/konstructor/modules/libre-office/libre-office.module';
@@ -28,7 +29,8 @@ import { WordTemplateController } from './controllers/word-template.controller';
 import { WordTemplateTagsController } from './controllers/word-template-tags.controller';
 
 @Module({
-    imports: [StorageModule, LibreOfficeModule],
+    // PortalSessionModule: проверка пишущих ручек (@TemplateEditorProtected)
+    imports: [StorageModule, LibreOfficeModule, PortalSessionModule],
     providers: [
         PrismaService,
 

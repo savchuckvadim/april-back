@@ -1,5 +1,6 @@
 import { Test } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
+import { AUTH_OPTIONS, AuthTokenService } from '@lib/auth';
 import { PrismaService } from 'src/core/prisma';
 import { StorageService } from '@lib/core/storage/storage.service';
 import { SupplyReportTemplateController } from '../controllers/supply-report-template.controller';
@@ -26,6 +27,8 @@ describe('SupplyReportTemplateModule (граф зависимостей)', () =>
                 { provide: PrismaService, useValue: {} },
                 { provide: StorageService, useValue: {} },
                 { provide: ConfigService, useValue: { get: () => undefined } },
+                { provide: AuthTokenService, useValue: {} },
+                { provide: AUTH_OPTIONS, useValue: {} },
                 {
                     provide: SupplyReportTemplateRepository,
                     useClass: SupplyReportTemplatePrismaRepository,

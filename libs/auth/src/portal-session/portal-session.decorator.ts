@@ -2,6 +2,7 @@ import { applyDecorators, SetMetadata, UseGuards } from '@nestjs/common';
 import { ApiForbiddenResponse, ApiUnauthorizedResponse } from '@nestjs/swagger';
 import {
     PORTAL_SESSION_ENFORCE_KEY,
+    PORTAL_SESSION_VENDOR_KEY,
     PORTAL_SESSION_VIEW_AS_KEY,
 } from './portal-session.const';
 import { PortalSessionGuard } from './portal-session.guard';
@@ -34,6 +35,12 @@ export interface PortalSessionProtectedOptions {
      * понятным текстом. По умолчанию открыт — для читающих ручек.
      */
     viewAs?: boolean;
+    /**
+     * `true` — ручкой пользуются и сотрудники портала, и админка: Bearer
+     * суперпользователя вендора проходит, портал запроса с ним не
+     * сверяется. По умолчанию такой токен отклоняется (`wrong_role`).
+     */
+    vendor?: boolean;
 }
 
 /**
@@ -46,11 +53,13 @@ export function PortalSessionProtected(
 ): MethodDecorator & ClassDecorator {
     const enforce = options.enforce === true;
     const viewAsClosed = options.viewAs === false;
+    const vendorOpen = options.vendor === true;
     return applyDecorators(
         ...(enforce ? [SetMetadata(PORTAL_SESSION_ENFORCE_KEY, true)] : []),
         ...(viewAsClosed
             ? [SetMetadata(PORTAL_SESSION_VIEW_AS_KEY, false)]
             : []),
+        ...(vendorOpen ? [SetMetadata(PORTAL_SESSION_VENDOR_KEY, true)] : []),
         UseGuards(PortalSessionGuard),
         ApiUnauthorizedResponse({
             description: enforce

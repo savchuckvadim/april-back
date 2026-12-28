@@ -21,6 +21,7 @@ import {
     ApiResponse,
     ApiTags,
 } from '@nestjs/swagger';
+import { TemplateEditorProtected } from '../../../template-access';
 
 @ApiTags('KonstructorUserSelectedTemplate')
 @Controller('user-selected-templates')
@@ -41,6 +42,7 @@ export class UserSelectedTemplateController {
         type: CreateUserSelectedTemplateDto,
         description: 'User selected template data',
     })
+    @TemplateEditorProtected()
     @Post()
     async createUserSelectedTemplate(
         @Body() createUserSelectedTemplateDto: CreateUserSelectedTemplateDto,
@@ -63,6 +65,7 @@ export class UserSelectedTemplateController {
         description: 'The user selected template id',
         example: 1,
     })
+    @TemplateEditorProtected()
     @Delete(':id')
     @HttpCode(HttpStatus.NO_CONTENT)
     async remove(
@@ -76,6 +79,7 @@ export class UserSelectedTemplateController {
         description: 'Set the current user selected template',
     })
     @HttpCode(HttpStatus.OK)
+    @TemplateEditorProtected()
     @Post('current')
     @ApiBody({
         type: CreateUserSelectedTemplateDto,
@@ -106,6 +110,7 @@ export class UserSelectedTemplateController {
         description: 'Set the favorite user selected template',
     })
     @HttpCode(HttpStatus.OK)
+    @TemplateEditorProtected()
     @Post('favorite')
     @ApiBody({
         type: CreateUserSelectedTemplateDto,
@@ -146,6 +151,7 @@ export class UserSelectedTemplateController {
         description: 'Active user selected template set successfully',
         type: UserSelectedTemplateEntityDto,
     })
+    @TemplateEditorProtected()
     @Post('active')
     async setActiveUserSelectedTemplate(
         @Query('is_active') is_active: string,

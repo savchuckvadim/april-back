@@ -17,6 +17,7 @@ import { AuthJwtPayload, AuthUser } from '../types/auth-user.interface';
 import { Role } from '../types/role.enum';
 import {
     PORTAL_SESSION_ENFORCE_KEY,
+    PORTAL_SESSION_VENDOR_KEY,
     PORTAL_SESSION_VIEW_AS_KEY,
     PortalSessionGuardMode,
 } from './portal-session.const';
@@ -80,6 +81,9 @@ type SessionCheck =
  * PortalSessionGuard маркетплейса, при выключенной общей авторизации
  * сессионные ручки открытыми быть не должны.
  *
+ * Ручка с `@PortalSessionProtected({ vendor: true })` принимает и вход
+ * админки: Bearer суперпользователя вендора проходит без сверки портала.
+ *
  * Ручка с `@PortalSessionProtected({ enforce: true })` проверяется всегда,
  * в любом режиме: так помечаются ручки, которые нельзя оставить открытыми
  * ни на время выкатки (прокси Битрикса от имени портала).
@@ -107,6 +111,7 @@ export class PortalSessionGuard implements CanActivate {
         const rejection = await this.inspect(
             request,
             this.viewAsOpenFor(context),
+            this.metaOf(PORTAL_SESSION_VENDOR_KEY, context) === true,
         );
         if (!rejection) return true;
 
@@ -157,10 +162,15 @@ export class PortalSessionGuard implements CanActivate {
     private async inspect(
         request: PortalSessionRequest,
         viewAsOpen: boolean,
+        vendorOpen: boolean,
     ): Promise<PortalSessionRejection | null> {
-        const session = this.verifySession(request);
+        const session = this.verifySession(request, vendorOpen);
         if (!session.ok) return session.rejection;
         const { user, body } = session;
+        if (user.role === Role.SUPER_USER) {
+            request.user = user;
+            return null;
+        }
 
         const requester = bodyField(body, 'requesterUserId');
         if (requester.kind === 'invalid') {
@@ -186,7 +196,10 @@ export class PortalSessionGuard implements CanActivate {
     }
 
     /** Ключ, роль и домен тела — в прежнем порядке, без обращения к порту. */
-    private verifySession(request: PortalSessionRequest): SessionCheck {
+    private verifySession(
+        request: PortalSessionRequest,
+        vendorOpen: boolean,
+    ): SessionCheck {
         const reject = (rejection: PortalSessionRejection): SessionCheck => ({
             ok: false,
             rejection,
@@ -208,6 +221,9 @@ export class PortalSessionGuard implements CanActivate {
                 message:
                     'Невалидный или просроченный portal-context токен — переоткройте приложение из Битрикс24',
             });
+        }
+        if (vendorOpen && user.role === Role.SUPER_USER) {
+            return { ok: true, user, body: bodyOf(request) };
         }
         if (user.role !== Role.CLIENT) {
             return reject({

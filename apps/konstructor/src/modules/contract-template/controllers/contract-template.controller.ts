@@ -22,6 +22,7 @@ import {
     ApiResponse,
     ApiTags,
 } from '@nestjs/swagger';
+import { SuperUserOnly } from '@lib/auth';
 import {
     ContractTemplateActiveDto,
     ContractTemplateDefaultDto,
@@ -69,6 +70,7 @@ function toUploads(
 }
 
 @ApiTags('Contract templates')
+@SuperUserOnly()
 @Controller('contract-templates')
 export class ContractTemplateController {
     constructor(

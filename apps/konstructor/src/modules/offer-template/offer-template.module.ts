@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AuthModule, PortalSessionModule } from '@lib/auth';
 import { PrismaService } from '@lib/core/prisma/prisma.service';
 
 // Repositories
@@ -57,6 +58,8 @@ import { OfferTemplatePortalController } from './portal/';
 import { UserSelectedTemplateController } from './user-selected/';
 
 @Module({
+    // проверка входа: @SuperUserOnly у PDF-шаблонов, @TemplateEditorProtected у выбора сотрудника
+    imports: [AuthModule.forIssuer(), PortalSessionModule],
     providers: [
         PrismaService,
 
