@@ -7,6 +7,7 @@ import {
     buildVariantLinksField,
     initSupplyForVariant,
     participantVariantIds,
+    regionForVariant,
     selectLeftoutVariantIds,
     specificationFromComplect,
 } from '../lib/init-supply-variants';
@@ -54,6 +55,39 @@ describe('init-supply: варианты', () => {
         expect(view.contractSpecificationState.items[0].code).toBe(
             'complect_name',
         );
+    });
+
+    describe('регион страницы участника', () => {
+        const region = {
+            number: 0,
+            abs: 1,
+            name: 'stavropol',
+            title: 'Ставропольский край',
+            infoblock: 'Законодательство Ставропольского края',
+        };
+        const withBlock = (block: Record<string, unknown>) =>
+            variant({
+                complect: [
+                    { type: 'npa', value: [{ checked: true, ...block }] },
+                ] as unknown as DocumentVariantDto['complect'],
+            });
+        const titleFor = (block: Record<string, unknown>) =>
+            regionForVariant(region, withBlock(block)).title;
+
+        it('законодательство региона в наполнении есть — название остаётся', () => {
+            expect(titleFor({ code: 'reg', title: region.infoblock })).toBe(
+                region.title,
+            );
+            expect(titleFor({ code: 'stavropol' })).toBe(region.title);
+        });
+
+        it('вариант собран для другого региона — названия нет', () => {
+            expect(
+                titleFor({ code: 'reg', title: 'Законодательство Москвы' }),
+            ).toBe('');
+            expect(titleFor({ code: 'stavropol', checked: false })).toBe('');
+            expect(regionForVariant(region, variant({})).title).toBe('');
+        });
     });
 
     describe('спецификация из наполнения', () => {
@@ -199,9 +233,9 @@ describe('init-supply: варианты', () => {
         });
 
         it('без участников закрывать нечего', () => {
-            expect(
-                selectLeftoutVariantIds([{ smartId: 5001 }], []),
-            ).toEqual([]);
+            expect(selectLeftoutVariantIds([{ smartId: 5001 }], [])).toEqual(
+                [],
+            );
         });
     });
 });

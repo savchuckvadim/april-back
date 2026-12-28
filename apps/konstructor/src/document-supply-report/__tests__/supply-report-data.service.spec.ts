@@ -144,6 +144,37 @@ describe('SupplyReportDataService.prepareTemplateData', () => {
         );
     });
 
+    it('четыре лицензии на два года: срок 24 месяца, месяц — за все четыре', () => {
+        const price = {
+            current: 4019146.32,
+            sum: 16076585.28,
+            quantity: 4,
+            measure: { name: 'лиц. 24 мес.' },
+        };
+        const data = service.prepareTemplateData(
+            dto({
+                contractType: CONTRACT_LTYPE.LIC,
+                arows: [{ ...arow, price: { ...arow.price, ...price } }],
+                total: {
+                    name: 'Итого',
+                    price,
+                    product: { contractCoefficient: 24 },
+                },
+            }),
+        );
+
+        expect(data).toMatchObject({
+            prepayment_quantity: 24,
+            prepayment_sum: 669857.72,
+        });
+        expect(data.totalData).toMatchObject({
+            total_quantity: 24,
+            total_quantity_string: '24 месяца',
+            total_month_sum: '669857.72',
+            contract_total_sum: '16076585.28',
+        });
+    });
+
     it('сумма строк до копеек: хвост сложения в отчёт не печатается', () => {
         // три строки по 21604.8 в сумме дают 64814.399999999994
         const rowOf = (name: string) => ({

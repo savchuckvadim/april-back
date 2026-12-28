@@ -1,5 +1,6 @@
 import { ProductRowDto } from '../../dto/product-row/product-row.dto';
 import { ClientTypeEnum } from '../../type/client.type';
+import { CONTRACT_CODE } from '../../type/contract.type';
 import { DocumentTotalRowService } from '../total-row.service';
 
 /** Итоговая строка набора: цена единицы, количество, месяцев в единице. */
@@ -8,6 +9,7 @@ const total = (
     quantity: number,
     contractCoefficient: number,
     measure: string,
+    contractCode = CONTRACT_CODE.INTERNET,
 ): ProductRowDto =>
     ({
         name: 'Гарант-Офис',
@@ -18,15 +20,17 @@ const total = (
             measure: { name: measure },
             discount: { precent: 1 },
         },
-        product: { contractCoefficient },
+        product: { contractCoefficient, contract: { code: contractCode } },
     }) as unknown as ProductRowDto;
 
 /** Договор услуг, 4 месяца авансом */
 const service4 = total(8187, 4, 1, 'мес.');
 /** Лицензия на 6 месяцев, одна штука */
-const lic6 = total(49122, 1, 6, 'лиц. 6 мес.');
+const lic6 = total(49122, 1, 6, 'лиц. 6 мес.', CONTRACT_CODE.LIC6);
 /** Четыре лицензии на два года */
-const lic24x4 = total(4019146.32, 4, 24, 'лиц. 24 мес.');
+const lic24x4 = total(4019146.32, 4, 24, 'лиц. 24 мес.', CONTRACT_CODE.LIC24);
+/** Два абонемента на полгода: идут подряд, это год */
+const abon6x2 = total(60000, 2, 6, 'абон. 6 мес.', CONTRACT_CODE.ABON6);
 
 describe('DocumentTotalRowService', () => {
     const service = new DocumentTotalRowService();
@@ -87,11 +91,19 @@ describe('DocumentTotalRowService', () => {
             });
         });
 
-        it('четыре лицензии на два года: срок и месяц — на все лицензии', () => {
+        it('четыре лицензии на два года: срок 24 месяца, месяц — за все четыре', () => {
             expect(zofferOf(lic24x4)).toMatchObject({
                 totalSum: 16076585.28,
-                totalSumMonth: 167464.43,
-                totalQuantity: 96,
+                totalSumMonth: 669857.72,
+                totalQuantity: 24,
+            });
+        });
+
+        it('два абонемента на полгода идут подряд: 12 месяцев', () => {
+            expect(zofferOf(abon6x2)).toMatchObject({
+                totalSum: 120000,
+                totalSumMonth: 10000,
+                totalQuantity: 12,
             });
         });
 

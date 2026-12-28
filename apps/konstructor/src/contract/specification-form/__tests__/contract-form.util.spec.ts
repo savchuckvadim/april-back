@@ -315,6 +315,20 @@ describe('buildSpecificationItems + filter', () => {
         },
     );
 
+    it('число лицензий — у главного товара: Академия в конце списка всегда одна', () => {
+        const items = buildSpecificationItems({
+            ...input,
+            contractCoefficient: 24,
+            rows: [
+                { month: 167464.43, sum: 16076585.28, quantity: 4 },
+                { month: 0, sum: 5000, quantity: 1 },
+            ],
+        });
+        expect(items.find(item => item.code === 'lic_long')?.value).toBe(
+            'Количество лицензий: 4\nСрок действия лицензии: 24 (месяц) ',
+        );
+    });
+
     it('несколько платных пакетов LT: у каждого своя пара строк, первый — с легаси-кодами', () => {
         const items = buildSpecificationItems({
             ...input,

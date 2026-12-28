@@ -10,39 +10,47 @@ const textOf = (comment: string) => RpaCommentHelper.toTimelineText(comment);
 
 describe('комментарий заявки: сумма', () => {
     const service = new TotalSumCommentService();
-    const linesOf = (quantity: number, unitMonths: number, sum: number) =>
+    const { SERVICE, LIC, ABON } = CONTRACT_LTYPE;
+    const linesOf = (
+        contractType: CONTRACT_LTYPE,
+        quantity: number,
+        unitMonths: number,
+        sum: number,
+    ) =>
         textOf(
             service.getTotalSumComment({
+                contractType,
                 contract: { prepayment: unitMonths },
                 total: [{ price: { quantity, sum } }],
             } as unknown as InitSupplyDto),
         ).split('\n');
 
     it.each([
-        ['услуги на 5 месяцев', 5, 1, 122910, '5 мес.', '24582'],
-        ['лицензия на год', 1, 12, 272788.99, '12 мес.', '22732.42'],
-        ['абонемент на полгода', 1, 6, 60000, '6 мес.', '10000'],
+        ['услуги на 5 месяцев', SERVICE, 5, 1, 122910, 5, 24582],
+        ['лицензия на год', LIC, 1, 12, 272788.99, 12, 22732.42],
+        ['абонемент на полгода', ABON, 1, 6, 60000, 6, 10000],
+        ['два абонемента на полгода', ABON, 2, 6, 120000, 12, 10000],
     ])(
         '%s: месяц — сумма на все месяцы срока',
-        (_title, quantity, unitMonths, sum, period, month) => {
-            expect(linesOf(quantity, unitMonths, sum)).toEqual([
+        (_title, type, quantity, unitMonths, sum, months, month) => {
+            expect(linesOf(type, quantity, unitMonths, sum)).toEqual([
                 expect.stringContaining('Сумма:'),
-                `• [b]Всего за ${period}: ${sum} руб.[/b]`,
+                `• [b]Всего за ${months} мес.: ${sum} руб.[/b]`,
                 `• [b]В месяц: ${month} руб.[/b]`,
             ]);
         },
     );
 
-    it('четыре лицензии на два года: штуки и срок отдельно, месяц за одну', () => {
-        expect(linesOf(4, 24, 16076585.28)).toEqual([
+    it('четыре лицензии на два года: штуки и срок отдельно, месяц за все и за одну', () => {
+        expect(linesOf(LIC, 4, 24, 16076585.28)).toEqual([
             expect.stringContaining('Сумма:'),
             '• [b]Всего за 4 шт. на 24 мес.: 16076585.28 руб.[/b]',
-            '• [b]В месяц за 1 шт.: 167464.43 руб.[/b]',
+            '• [b]В месяц: 669857.72 руб., за 1 шт.: 167464.43 руб.[/b]',
         ]);
     });
 
     it('нулевое количество не даёт «не число»', () => {
-        expect(linesOf(0, 12, 0).join()).toContain('В месяц: 0 руб.');
+        expect(linesOf(LIC, 0, 12, 0).join()).toContain('В месяц: 0 руб.');
     });
 });
 

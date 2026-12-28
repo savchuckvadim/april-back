@@ -13,6 +13,11 @@ import {
     normalizeContractMonths,
     usesContractMonths,
 } from '../lib/contract-months.util';
+import {
+    isLicenceRow,
+    productTermOf,
+    termMonthSum,
+} from '../lib/product-term.util';
 
 interface IContractTotalRowData {
     total_product_name: string;
@@ -89,14 +94,21 @@ export class DocumentTotalRowService {
      * Итог для «3 КП»: сумма за весь срок, срок в месяцах и цена месяца.
      * Сумма строки уже посчитана за весь срок лицензии или абонемента, на
      * месяцы договора она не делится: деление занижало её в 6, 12 или 24 раза.
+     * Письмо называет их вместе, поэтому месяц × срок равен сумме: четыре
+     * лицензии на два года идут как 24 месяца, и месяц считается за все четыре.
      */
     getZofferData(total: ProductRowDto): IZofferTotalRowData {
         const totalProductName = total.name;
         const supplyShortName = total.currentSupply.name;
         const supplyFullName = total.currentSupply.quantityForKp ?? '';
-        const totalSumMonth = this.perMonthSum(total);
+        const term = productTermOf(
+            total.price.quantity,
+            total.product.contractCoefficient,
+            isLicenceRow(total),
+        );
+        const totalSumMonth = termMonthSum(total.price.sum, term);
         const totalSum = Number(total.price.sum.toFixed(2));
-        const totalQuantity = Number(this.totalMonths(total).toFixed(2));
+        const totalQuantity = Number(term.months.toFixed(2));
         const totalMeasure = 'мес.'; // totalPrice.measure.name
 
         return {
@@ -181,14 +193,9 @@ export class DocumentTotalRowService {
         };
     }
 
-    /** Месяцев во всём количестве товара: количество × месяцев в единице. */
-    private totalMonths(total: ProductRowDto): number {
-        return total.price.quantity * total.product.contractCoefficient;
-    }
-
-    /** Цена за месяц: сумма / количество / месяцев в единице; нет срока — ноль. */
+    /** Цена единицы за месяц: сумма / количество / месяцев в единице; нет срока — ноль. */
     private perMonthSum(total: ProductRowDto): number {
-        const months = this.totalMonths(total);
+        const months = total.price.quantity * total.product.contractCoefficient;
         return months > 0 ? Number((total.price.sum / months).toFixed(2)) : 0;
     }
 

@@ -1,4 +1,10 @@
 import { Injectable } from '@nestjs/common';
+import {
+    productTermOf,
+    termMonthSum,
+    type ProductTerm,
+} from '@app/konstructor/document-generate/lib/product-term.util';
+import { CONTRACT_LTYPE } from '@app/konstructor/document-generate/type/contract.type';
 import { InitSupplyDto } from '../../dto/init-supply.dto';
 import {
     RpaCommentHelper,
@@ -13,17 +19,17 @@ export class TotalSumCommentService {
         const total = totals[0];
         if (total && total.price) {
             const totalSum = Number(total.price.sum.toFixed(2));
-            const { period, month, monthLabel } = this.getTerm(
+            const term = productTermOf(
                 total.price.quantity,
                 dto.contract.prepayment,
-                totalSum,
+                dto.contractType === CONTRACT_LTYPE.LIC,
             );
 
             const totalSumString = RpaCommentHelper.getBoldString(
-                `Всего за ${period}: ${totalSum} руб.`,
+                `Всего за ${this.getPeriod(term)}: ${totalSum} руб.`,
             );
             const totalMonthSumString = RpaCommentHelper.getBoldString(
-                `${monthLabel}: ${month} руб.`,
+                this.getMonth(totalSum, term),
             );
 
             const paragrafName = RpaCommentHelper.getHeaderWithIcon(
@@ -36,27 +42,20 @@ export class TotalSumCommentService {
         return comment;
     }
 
+    /** «5 мес.»; у нескольких лицензий штуки и срок отдельно: «4 шт. на 24 мес.» */
+    private getPeriod({ count, months }: ProductTerm): string {
+        return count > 1 ? `${count} шт. на ${months} мес.` : `${months} мес.`;
+    }
+
     /**
-     * Срок и цена месяца. Цена месяца — сумма на все месяцы: у лицензии на
-     * год сумма / 12, у договора услуг на 5 месяцев сумма / 5. Несколько
-     * лицензий идут параллельно, поэтому штуки и срок пишутся отдельно, а
-     * месяц считается за одну:
-     *   Всего за 5 мес.: 122910 руб.          В месяц: 24582 руб.
-     *   Всего за 4 шт. на 24 мес.: 960000 руб. В месяц за 1 шт.: 10000 руб.
+     * Цена месяца: сумма на весь срок. У лицензии на год это сумма / 12, у
+     * договора услуг на 5 месяцев сумма / 5. У нескольких лицензий рядом стоит
+     * и месяц одной: «В месяц: 40000 руб., за 1 шт.: 10000 руб.».
      */
-    private getTerm(
-        quantity: number,
-        unitMonths: number,
-        totalSum: number,
-    ): { period: string; month: number; monthLabel: string } {
-        const months = quantity * unitMonths;
-        const isSeveralTerms = unitMonths > 1 && quantity > 1;
-        return {
-            period: isSeveralTerms
-                ? `${quantity} шт. на ${unitMonths} мес.`
-                : `${months} мес.`,
-            month: months > 0 ? Number((totalSum / months).toFixed(2)) : 0,
-            monthLabel: isSeveralTerms ? 'В месяц за 1 шт.' : 'В месяц',
-        };
+    private getMonth(totalSum: number, term: ProductTerm): string {
+        const month = `В месяц: ${termMonthSum(totalSum, term)} руб.`;
+        return term.count > 1
+            ? `${month}, за 1 шт.: ${termMonthSum(totalSum / term.count, term)} руб.`
+            : month;
     }
 }

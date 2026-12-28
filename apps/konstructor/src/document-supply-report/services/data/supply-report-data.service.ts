@@ -11,6 +11,10 @@ import dayjs from 'dayjs';
 import customParseFormat from 'dayjs/plugin/customParseFormat';
 import localizedFormat from 'dayjs/plugin/localizedFormat';
 import { roundMoney } from '../../../document-generate/lib/money.util';
+import {
+    productTermOf,
+    termMonthSum,
+} from '../../../document-generate/lib/product-term.util';
 import { formatRuble } from '../../../document-generate/lib/rubles.util';
 import { ClientTypeEnum } from '../../../document-generate/type/client.type';
 import {
@@ -161,9 +165,11 @@ export class SupplyReportDataService {
             : totalPayload;
 
         // Вычисляем суммы
+        const isLicence = contractType === CONTRACT_LTYPE.LIC;
         const { totalSum, totalMonth, quantity } = this.calculateTotals(
             arows,
             contractFullTotal,
+            isLicence,
         );
 
         // фронт шлёт clientType объектом SelectItem, ветка IS_BACK — строкой
@@ -210,6 +216,7 @@ export class SupplyReportDataService {
         const totalData = this.getSupplyTotal(
             contractFullTotal,
             clientTypeCode,
+            isLicence,
         );
 
         // Обрабатываем реквизиты клиента
@@ -269,10 +276,12 @@ export class SupplyReportDataService {
      * Вычисляет итоговые суммы. Сумма строк округляется до копеек и после
      * сложения: копеечные слагаемые дают хвост плавающей точки
      * (21604.8 + 43209.6 = 64814.399999999994), а он печатается в отчёте.
+     * `quantity` — срок в месяцах: четыре лицензии на два года дают 24.
      */
     private calculateTotals(
         arows: ProductRowDto[],
         total: ProductRowDto | undefined,
+        isLicence: boolean,
     ): { totalSum: number; totalMonth: number; quantity: number } {
         let sum = 0;
 
@@ -281,12 +290,17 @@ export class SupplyReportDataService {
         }
 
         const totalSum = roundMoney(sum);
-        const quantity =
-            (total?.product?.contractCoefficient || 1) *
-            (total?.price?.quantity || 1);
-        const totalMonth = roundMoney(totalSum / quantity);
+        const term = productTermOf(
+            total?.price?.quantity || 1,
+            total?.product?.contractCoefficient || 1,
+            isLicence,
+        );
 
-        return { totalSum, totalMonth, quantity };
+        return {
+            totalSum,
+            totalMonth: termMonthSum(totalSum, term),
+            quantity: term.months,
+        };
     }
 
     /**
@@ -640,11 +654,13 @@ export class SupplyReportDataService {
      * Порт `ContractController::getSupplyTotal` (Laravel, строка 4462).
      *
      * Ветка `org_state` в Laravel закомментирована — итоги одинаковы для всех
-     * типов клиента, поэтому её здесь нет.
+     * типов клиента, поэтому её здесь нет. От Laravel отличается срок
+     * нескольких лицензий: он остаётся сроком одной, а месяц считается за все.
      */
     private getSupplyTotal(
         total: ProductRowDto | undefined,
         clientType: ClientTypeEnum,
+        isLicence: boolean,
     ): Record<string, string | number> {
         void clientType;
 
@@ -652,14 +668,16 @@ export class SupplyReportDataService {
             return {};
         }
 
-        const productQuantity = Number(total.price?.quantity) || 0;
-        const productContractCoefficient =
-            Number(total.product?.contractCoefficient) || 1;
-        const totalQuantity = productQuantity * productContractCoefficient;
+        const term = productTermOf(
+            Number(total.price?.quantity) || 0,
+            Number(total.product?.contractCoefficient) || 1,
+            isLicence,
+        );
+        const totalQuantity = term.months;
 
         const contractSum = toMoneyString(total.price?.sum);
         const totalSumMonth = toMoneyString(
-            (Number(total.price?.current) || 0) / productContractCoefficient,
+            termMonthSum(Number(total.price?.sum) || 0, term),
         );
 
         const totalQuantityString = getMonthTitleAccusative(totalQuantity);

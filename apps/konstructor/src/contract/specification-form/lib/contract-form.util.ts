@@ -13,6 +13,7 @@ import {
 } from '@app/konstructor/document-generate/type/bx-rq.type';
 import { CONTRACT_LTYPE } from '@app/konstructor/document-generate/type/contract.type';
 import { roundMoney } from '@app/konstructor/document-generate/lib/money.util';
+import { productTermOf } from '@app/konstructor/document-generate/lib/product-term.util';
 import type { SupplyTexts } from '@lib/garant';
 import { ContractIBlocks } from './contract-iblocks.util';
 import {
@@ -135,28 +136,29 @@ const ALL_CONTRACTS: CONTRACT_LTYPE[] = [
 export interface ContractMoney {
     monthSum: number;
     prepaymentSum: number;
-    /** Количество главного товара (легаси generalProductQuantity, по умолчанию 1) */
+    /** Количество главного товара, он идёт первым (легаси generalProductQuantity, по умолчанию 1) */
     generalQuantity: number;
 }
 
 /**
  * Суммы по строкам — одинаково для общей формы и спецификации. Сложение
  * копеечных сумм строк оставляет хвост плавающей точки (21604.8 + 43209.6 =
- * 64814.399999999994), поэтому итоги округляются до копеек.
+ * 64814.399999999994), поэтому итоги округляются до копеек. Количество
+ * берётся у первой строки: у Академии в конце списка оно своё, всегда 1.
  */
 export const sumContractMoney = (rows: RowMoney[]): ContractMoney => {
     let monthSum = 0;
     let prepaymentSum = 0;
-    let generalQuantity = 1;
+    let generalQuantity = 0;
     for (const row of rows) {
         monthSum += Number(row.month) || 0;
         prepaymentSum += Number(row.sum) || 0;
-        generalQuantity = Math.trunc(Number(row.quantity)) || generalQuantity;
+        generalQuantity ||= Math.trunc(Number(row.quantity)) || 0;
     }
     return {
         monthSum: roundMoney(monthSum),
         prepaymentSum: roundMoney(prepaymentSum),
-        generalQuantity,
+        generalQuantity: generalQuantity || 1,
     };
 };
 
@@ -196,19 +198,6 @@ export const contractPeriodSum = (
               name: `Сумма по договору за ${SERVICE_SUM_MONTHS} мес.`,
               value: roundMoney(money.monthSum * SERVICE_SUM_MONTHS),
           };
-
-/**
- * Число лицензий и срок одной. У лицензии на срок это количество товара и
- * месяцы в единице: 20 лицензий на 12 месяцев. Лицензия без своего срока
- * (множитель 1) одна, а количество товара и есть её срок, как в легаси.
- */
-export const licenceTermOf = (
-    quantity: number,
-    contractCoefficient: number,
-): { count: number; months: number } =>
-    contractCoefficient > 1
-        ? { count: quantity, months: contractCoefficient }
-        : { count: 1, months: quantity };
 
 type FieldSeed = Pick<
     FormFieldDto,
@@ -396,9 +385,10 @@ export const buildSpecificationItems = (
     const money = sumContractMoney(input.rows);
     const { supply, lt, consalting, iblocks } = input;
     const quantityMonths = money.generalQuantity * input.contractCoefficient;
-    const licence = licenceTermOf(
+    const licence = productTermOf(
         money.generalQuantity,
         input.contractCoefficient,
+        true,
     );
     // нет платных — пара пустых неактивных строк, как в легаси (их ждут потребители)
     const paidPackets = paidLtPacketsOf(lt);
