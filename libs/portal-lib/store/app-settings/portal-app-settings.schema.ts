@@ -181,6 +181,8 @@ export const toXoStartBusyDuplicateTask = (
  * Чем заполняется значение в админке вместо свободного ввода:
  * `bitrix-users` — Bitrix-id сотрудников портала через запятую (тип string),
  * `bitrix-user` — один Bitrix-id (тип number, 0 — никто),
+ * `bitrix-groups` — Bitrix-id рабочих групп портала через запятую (тип
+ * string): админка рисует выбор из живых групп (ручка `pbx-group-install`),
  * `bitrix-deal-fields` / `bitrix-company-fields` / `bitrix-lead-fields` —
  * имена пользовательских полей сущности портала (`UF_CRM_…`) через запятую
  * (тип string): админка рисует выбор из живых полей портала,
@@ -198,6 +200,7 @@ export const toXoStartBusyDuplicateTask = (
 export const PORTAL_APP_SETTING_PICKS = [
     'bitrix-users',
     'bitrix-user',
+    'bitrix-groups',
     'bitrix-deal-fields',
     'bitrix-company-fields',
     'bitrix-lead-fields',
@@ -4099,11 +4102,13 @@ export const PORTAL_APP_SETTINGS_SCHEMA = {
             code: 'signals_task_group_ids',
             name: 'Группы задач сервисных сигналов',
             description:
-                'ID рабочих групп Битрикс24, куда приходят задачи «Сервисный ' +
-                'сигнал», через запятую: «34, 66». Групп может быть ' +
-                'несколько. Пусто — одна группа, которую знает код.',
+                'Рабочие группы Битрикс24, куда приходят задачи «Сервисный ' +
+                'сигнал». Групп может быть несколько. Не выбраны — на gsr и ' +
+                'april-garant действует прежняя группа, на остальных ' +
+                'порталах сигналы не обрабатываются.',
             type: 'string',
             default: '',
+            pick: 'bitrix-groups',
         }),
         signalsLookbackHours: setting({
             code: 'signals_lookback_hours',

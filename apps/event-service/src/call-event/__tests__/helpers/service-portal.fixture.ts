@@ -38,6 +38,7 @@ export const ufName = (code: string): string => `UF_CRM_${code.toUpperCase()}`;
 
 const portalData = (domain: string) => ({
     domain,
+    callingGroups: [] as { group: string; bitrixId: number }[],
     lists: [orkHistoryList()],
     company: {
         bitrixfields: Object.values(ServiceCompanyFieldCode).map(code =>

@@ -6,13 +6,18 @@ import {
 } from '../consts/service-signals.const';
 import { SignalWindow } from '../types/service-signal.type';
 
-/** Группы задач сигналов: из настройки портала, а без неё — из кода. */
+/**
+ * Группы задач сигналов: выбранные в админке, а без них — известная коду.
+ * Пусто — портал новый, и группы на нём ещё не выбрали.
+ */
 export const resolveSignalGroupIds = (
     setting: string,
     portal: PortalModel,
 ): number[] => {
     const ids = parseUserIds(setting);
-    return ids.length ? ids : [portal.getServiceSignalTaskGroupId()];
+    if (ids.length) return ids;
+    const known = portal.getServiceSignalTaskGroupId();
+    return known ? [known] : [];
 };
 
 /** Окно поиска: последние N часов без самых свежих задач. */

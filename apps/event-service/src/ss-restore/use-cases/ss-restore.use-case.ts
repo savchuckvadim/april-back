@@ -12,6 +12,7 @@ import {
     EnumPortalAppCode,
     PortalAppSettingsService,
 } from '@lib/portal-lib/store/app-settings';
+import { NO_SIGNAL_GROUPS_TEXT } from '../../service-signals/consts/service-signals.const';
 import { resolveSignalGroupIds } from '../../service-signals/lib/signal-settings.util';
 import {
     SsRestoreApplyResponseDto,
@@ -75,6 +76,9 @@ export class SsRestoreUseCase {
         const groupIds = options.groupIds?.length
             ? options.groupIds
             : resolveSignalGroupIds(settings.signalsTaskGroupIds, portal);
+        if (!groupIds.length) {
+            throw new BadRequestException(NO_SIGNAL_GROUPS_TEXT);
+        }
         const from = options.from ?? DEFAULT_FROM;
 
         const scanner = new SsTaskScanner(bitrix, portal, list);

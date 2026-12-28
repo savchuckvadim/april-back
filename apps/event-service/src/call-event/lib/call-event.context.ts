@@ -29,6 +29,7 @@ export interface CallEventContext {
     /** Сделка, по которой отчитались; 0 — без сделки. */
     dealId: number;
     managerId: number;
+    /** Группа новых задач; нет ни в событии, ни в админке — без группы. */
     taskGroupId?: number;
     report: CallingEventDto['report'];
     plan: CallingEventDto['plan'];
@@ -67,7 +68,9 @@ export const createCallEventContext = (
         companyId,
         dealId: bx.dealId ?? 0,
         managerId: dto.departament.currentUser.ID,
-        taskGroupId: bx.taskGroupId,
+        // Группа из приложения главнее: по ней же оно показывает задачи.
+        taskGroupId:
+            bx.taskGroupId || portal.getCallingGroupByCode('service')?.bitrixId,
         report,
         plan,
         deadline: plan.isActive

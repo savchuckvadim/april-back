@@ -185,6 +185,16 @@ describe('обработка сервисных сигналов портала'
         );
     });
 
+    it('группы не выбраны, а портал коду незнаком — понятная ошибка', async () => {
+        jest.spyOn(portal.model, 'getServiceSignalTaskGroupId').mockReturnValue(
+            undefined,
+        );
+        await expect(useCase.execute(DOMAIN, NOW)).rejects.toThrow(
+            'Не выбраны группы задач',
+        );
+        expect(portal.getAllTasks).not.toHaveBeenCalled();
+    });
+
     it('строки истории отбираются точным фильтром по типу и действию', async () => {
         await useCase.execute(DOMAIN, NOW);
         const [[{ filter }]] = portal.getAllRows.mock.calls;

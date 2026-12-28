@@ -185,6 +185,19 @@ describe('PORTAL_APP_SETTINGS_SCHEMA: сотрудники выбираются,
         }
     });
 
+    it('группы задач тоже выбираются списком', () => {
+        const groups = all.filter(item => /_group_ids$/.test(item.code));
+        expect(
+            groups.map(({ code, pick, type }) => ({ code, pick, type })),
+        ).toEqual([
+            {
+                code: 'signals_task_group_ids',
+                pick: 'bitrix-groups',
+                type: 'string',
+            },
+        ]);
+    });
+
     it('одиночный выбор сотрудника — у числового ключа, 0 = никто', () => {
         const singles = all.filter(item => item.pick === 'bitrix-user');
         expect(singles.map(item => item.code)).toEqual([

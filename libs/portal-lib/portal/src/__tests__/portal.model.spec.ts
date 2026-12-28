@@ -105,3 +105,29 @@ describe('PortalModel: группа задач обзвона', () => {
         expect(withGroup({}).getConfiguredSalesTaskGroupId()).toBeUndefined();
     });
 });
+
+describe('PortalModel: группы задач отдела сервиса', () => {
+    const portal = (overrides: Partial<IPortal>): PortalModel =>
+        new PortalModel({ ...makePortal([]), ...overrides }, telegramStub);
+
+    it('«ОС Звонки» — назначенная в админке, продажи её не заменяют', () => {
+        const callingGroups = [
+            { group: 'sales', bitrixId: 41 },
+            { group: 'service', bitrixId: 45 },
+        ] as IPortal['callingGroups'];
+
+        expect(
+            portal({ callingGroups }).getCallingGroupByCode('service')
+                ?.bitrixId,
+        ).toBe(45);
+        expect(portal({}).getCallingGroupByCode('service')).toBeUndefined();
+    });
+
+    it.each([
+        ['gsr.bitrix24.ru', 9],
+        ['april-garant.bitrix24.ru', 34],
+        ['client.bitrix24.ru', undefined],
+    ])('сигналы без настройки: %s — %s', (domain, expected) => {
+        expect(portal({ domain }).getServiceSignalTaskGroupId()).toBe(expected);
+    });
+});

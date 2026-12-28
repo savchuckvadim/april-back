@@ -39,6 +39,19 @@ describe('разбор события звонка', () => {
         expect(ctx.dealId).toBe(0);
     });
 
+    it('группа задач — из приложения, а без неё «ОС Звонки» из админки', () => {
+        const portal = portalModel({
+            callingGroups: [{ group: 'service', bitrixId: 45 }],
+        });
+        const groupOf = (taskGroupId: number | undefined, model = portal) =>
+            eventContext(callingEventDto({ bx: { taskGroupId } }), model)
+                .taskGroupId;
+
+        expect(groupOf(34)).toBe(34);
+        expect(groupOf(undefined)).toBe(45);
+        expect(groupOf(undefined, portalModel())).toBeUndefined();
+    });
+
     it('новая задача ставится только по активному и непросроченному плану', () => {
         expect(contextOf({ plan: { isActive: false } }).isNewTask).toBe(false);
         expect(contextOf({ plan: { isExpired: true } }).isNewTask).toBe(false);

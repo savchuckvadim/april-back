@@ -517,7 +517,7 @@ export const PORTAL_APP_SETTING_GROUPS = {
             'с контактом и сервисной сделкой и ведёт строку «Создан» в ' +
             '«ОРК История». Включается на каждом портале отдельно, начинать — ' +
             'с режима «только посчитать».',
-        links: [LINK.tasks, LINK.lists, LINK.dealFields],
+        links: [LINK.tasks, LINK.callGroup, LINK.lists, LINK.dealFields],
     },
     service_deal_schedules: {
         title: 'Сервисные сделки по расписанию',

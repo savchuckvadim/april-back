@@ -1,6 +1,7 @@
 import { Process, Processor } from '@nestjs/bull';
 import { Logger } from '@nestjs/common';
 import { Job } from 'bull';
+import { annotateCallContext, CallSource } from '@lib/core/call-context';
 import { JobNames, QueueNames } from '@lib/queue';
 import { SignalReportStore } from '../services/signal-report.store';
 import { ProcessServiceSignalsUseCase } from '../use-cases/process-service-signals.use-case';
@@ -23,8 +24,13 @@ export class ServiceSignalsProcessor {
     ) {}
 
     @Process(JobNames.SERVICE_SIGNALS_RUN)
+    @CallSource(
+        `queue:${JobNames.SERVICE_SIGNALS_RUN}`,
+        'Очередь: сервисные сигналы',
+    )
     async handleRun(job: Job<ServiceSignalsJobData>): Promise<void> {
         const { domain } = job.data;
+        annotateCallContext(() => ({ domain }));
         try {
             await this.useCase.execute(domain);
         } catch (error) {

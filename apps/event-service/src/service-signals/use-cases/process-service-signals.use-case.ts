@@ -1,10 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PBXService } from '@/modules/pbx';
-import { ORK_HISTORY_LIST } from '@lib/portal-lib/pbx/pbx-ork-history-bx-list';
 import {
     EnumPortalAppCode,
     PortalAppSettingsService,
 } from '@lib/portal-lib/store/app-settings';
+import { requireOrkHistoryList } from '../../ork-history';
+import { NO_SIGNAL_GROUPS_TEXT } from '../consts/service-signals.const';
 import {
     resolveSignalGroupIds,
     signalWindow,
@@ -45,14 +46,16 @@ export class ProcessServiceSignalsUseCase {
 
         const { bitrix, PortalModel: portal } =
             await this.pbxService.init(domain);
-        const list = portal.getListByCode(ORK_HISTORY_LIST.CODE);
-        if (!list?.bitrixId) {
-            throw new Error('На портале нет списка «ОРК История»');
-        }
+        const list = requireOrkHistoryList(portal);
+        const groupIds = resolveSignalGroupIds(
+            settings.signalsTaskGroupIds,
+            portal,
+        );
+        if (!groupIds.length) throw new Error(NO_SIGNAL_GROUPS_TEXT);
 
         const window = signalWindow(settings.signalsLookbackHours, now);
         const signals = await new SignalTaskReader(bitrix).load(
-            resolveSignalGroupIds(settings.signalsTaskGroupIds, portal),
+            groupIds,
             window,
         );
         if (!signals.length) return;
