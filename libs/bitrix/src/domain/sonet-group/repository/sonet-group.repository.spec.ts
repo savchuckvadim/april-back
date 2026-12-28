@@ -48,6 +48,30 @@ describe('BxSonetGroupRepository', () => {
         );
     });
 
+    it('getAll: читает страницы до конца, начиная со старых групп', async () => {
+        const portalGroups = Array.from({ length: 60 }, (_, index) => ({
+            ID: String(index + 1),
+        }));
+        callType.mockImplementation(
+            (_ns, _entity, _method, data: { FILTER: { '>ID': number } }) =>
+                Promise.resolve({
+                    result: portalGroups
+                        .filter(({ ID }) => Number(ID) > data.FILTER['>ID'])
+                        .slice(0, 50),
+                }),
+        );
+        await expect(repo.getAll({ ACTIVE: 'Y' })).resolves.toEqual(
+            portalGroups,
+        );
+        expect(callType).toHaveBeenCalledTimes(2);
+        expect(callType).toHaveBeenLastCalledWith(
+            EBxNamespace.SONET_GROUP,
+            EBXEntity.SONET_GROUP,
+            EBxMethod.GET,
+            { FILTER: { ACTIVE: 'Y', '>ID': 50 }, ORDER: { ID: 'ASC' } },
+        );
+    });
+
     it('delete: передаёт GROUP_ID', async () => {
         await repo.delete(42);
         expect(callType).toHaveBeenCalledWith(

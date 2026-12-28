@@ -18,8 +18,9 @@ export interface PortalGapFill {
  *
  * Правило простое и безопасное: секция берётся из локальной сборки,
  * только если внешняя ПУСТА. Внешние данные не перетираются — пока Laravel
- * остаётся источником истины, он же и приоритетный. Исключение — вебхук
- * (`key`): `nestKey`, если он задан, главнее Laravel-ключа.
+ * остаётся источником истины, он же и приоритетный. Исключений два: вебхук
+ * (`key`: `nestKey`, если он задан, главнее Laravel-ключа) и группы задач
+ * (`callingGroups`).
  */
 export const fillPortalGapsFromInternal = (
     external: IPortal,
@@ -59,6 +60,12 @@ export const fillPortalGapsFromInternal = (
     if (isBitrixWebhookKey(internal.key)) {
         if (!external.key) filled.push('key');
         portal.key = internal.key.trim();
+    }
+    // Группы задач обе стороны читают из одной таблицы, но слепок живёт 10
+    // часов, а локальная сборка минуту: группа, назначенная в админке, нужна
+    // приложениям сразу.
+    if (internal.callingGroups?.length) {
+        portal.callingGroups = internal.callingGroups;
     }
 
     return { portal, filled };

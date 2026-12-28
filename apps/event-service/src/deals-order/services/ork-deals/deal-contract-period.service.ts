@@ -1,7 +1,7 @@
 import { IBXDeal } from '@/modules/bitrix';
 import { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
 import { Injectable } from '@nestjs/common';
-import { getContractPeriodDealValue } from './utils/get-contract-period-field.util';
+import { getContractPeriodDealValue } from '../../../service-deals';
 
 @Injectable()
 export class DealContractPeriodService {

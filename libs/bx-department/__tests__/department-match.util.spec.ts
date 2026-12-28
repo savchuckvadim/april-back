@@ -23,6 +23,20 @@ describe('department-match.util', () => {
         expect(resolvePatterns(EDepartamentGroup.tmc, null)).toEqual([]);
     });
 
+    it.each([
+        ['ОС БЕЛГОРОД', true],
+        ['ОС Воронеж Группа 1', true],
+        ['Отдел сервиса', true],
+        ['Отдел сопровождения Уфа', true],
+        ['КМВ отдел сопровождения', true],
+        ['Отдел продаж', false],
+        ['Основной склад', false],
+    ])('отдел сервиса без тэга: «%s» — %s', (name, expected) => {
+        const patterns = resolvePatterns(EDepartamentGroup.service, null);
+
+        expect(matchesName(name, patterns)).toBe(expected);
+    });
+
     it('resolvePatterns: тэг — префиксы со словограницей, скобки — подстрока', () => {
         const byPrefix = resolvePatterns(EDepartamentGroup.sales, 'ОП, ОС');
         expect(matchesName('ОС Питер', byPrefix)).toBe(true);

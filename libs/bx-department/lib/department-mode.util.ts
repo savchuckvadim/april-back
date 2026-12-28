@@ -2,6 +2,7 @@ import {
     EDepartamentGroup,
     IPortal,
 } from '@lib/portal-lib/portal/interfaces/portal.interface';
+import { toPositiveInt } from './department-heads.util';
 import { tagCacheKey } from './department-match.util';
 
 /**
@@ -15,10 +16,18 @@ export interface DepartmentMode {
     readonly isMultiple: boolean;
     /** Тэг поиска отделов в мультирежиме; null — шаблоны группы. */
     readonly multipleTag: string | null;
+    /**
+     * Базовый отдел одиночного режима, выбранный в админке. У продаж не
+     * заполняется: их отдел отдаёт PortalModel.
+     */
+    readonly baseId?: number;
 }
 
-/** Часть ключа кэша: разные режимы и тэги — разные наборы отделов. */
-export type DepartmentModeCacheKey = 'single' | `multi_${string}`;
+/** Часть ключа кэша: разные режимы, отделы и тэги — разные наборы. */
+export type DepartmentModeCacheKey =
+    | 'single'
+    | `single_${number}`
+    | `multi_${string}`;
 
 /**
  * Флаг `is_multiple`: Prisma отдаёт boolean, но копии портала из
@@ -28,8 +37,8 @@ const toFlag = (raw: unknown): boolean =>
     raw === true || raw === 1 || raw === '1';
 
 /**
- * Мультирежим и тэг поиска — из БД (`departaments.is_multiple` /
- * `multiple_tag` локальной модели портала), а не из внешнего запроса.
+ * Мультирежим, тэг поиска и базовый отдел — из БД (`departaments`
+ * локальной модели портала), а не из внешнего запроса.
  * Нет локальной модели или отдела группы — одиночный режим.
  */
 export const resolveDepartmentMode = (
@@ -42,10 +51,18 @@ export const resolveDepartmentMode = (
     return {
         isMultiple: toFlag(department?.is_multiple),
         multipleTag: department?.multiple_tag ?? null,
+        baseId:
+            group === EDepartamentGroup.sales
+                ? undefined
+                : (toPositiveInt(department?.bitrixId) ?? undefined),
     };
 };
 
-export const departmentModeCacheKey = (
-    mode: DepartmentMode,
-): DepartmentModeCacheKey =>
-    mode.isMultiple ? `multi_${tagCacheKey(mode.multipleTag)}` : 'single';
+export const departmentModeCacheKey = ({
+    isMultiple,
+    multipleTag,
+    baseId,
+}: DepartmentMode): DepartmentModeCacheKey => {
+    if (isMultiple) return `multi_${tagCacheKey(multipleTag)}`;
+    return baseId ? `single_${baseId}` : 'single';
+};

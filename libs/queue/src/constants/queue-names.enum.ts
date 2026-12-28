@@ -136,6 +136,9 @@ export enum QueueNames {
     /** Импорт статистики СКАП с Диска в смарт (воркер в event-service) */
     SKAP_IMPORT = 'skap-import',
 
+    /** Сервисные сигналы: запуск по порталу раз в 10 минут (воркер в event-service) */
+    SERVICE_SIGNALS = 'service-signals',
+
     /**
      * Сценарии админки AI-аналитики: «обновить всё по порядку» — тик раз в
      * минуту двигает шаги (воркер ТОЛЬКО в apps/admin: общий

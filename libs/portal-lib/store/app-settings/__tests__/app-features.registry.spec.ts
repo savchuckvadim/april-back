@@ -31,7 +31,11 @@ const APPS_OF_PART: Record<AppPartCode, readonly EnumPortalAppCode[]> = {
         EnumPortalAppCode.eventSales,
         EnumPortalAppCode.konstructor,
     ],
-    service: [EnumPortalAppCode.konstructor, EnumPortalAppCode.skap],
+    service: [
+        EnumPortalAppCode.konstructor,
+        EnumPortalAppCode.skap,
+        EnumPortalAppCode.eventService,
+    ],
 };
 
 /** Служебные группы: настраивают портал, а не возможность. */

@@ -50,7 +50,7 @@ describe('внутренняя документация категорий на�
      * отправила бы сотрудника искать несуществующую настройку.
      */
     const SETTING_ONLY_PREFIX =
-        /^(lead_intake_|lead_work_|lead_client_|xo_rescue_|tmc_approval_rescue_|init_deal_rescue_|invoice_pay_link_|reject_revive_|deal_audit_|deal_movement_|duplicate_report_|period_digest_|with_|checklist_|ai_analytics_|bitrix_|visibility_|report_view_|report_plans_|report_day_store_|report_sheet_|report_task_store_|digest_|call_view_|support_monitor_|call_transcription_|data_import_|people_part_)[a-z0-9_]*[a-z0-9]$/;
+        /^(lead_intake_|lead_work_|lead_client_|xo_rescue_|tmc_approval_rescue_|init_deal_rescue_|invoice_pay_link_|reject_revive_|deal_audit_|deal_movement_|duplicate_report_|period_digest_|with_|checklist_|ai_analytics_|bitrix_|visibility_|report_view_|report_plans_|report_day_store_|report_sheet_|report_task_store_|digest_|call_view_|support_monitor_|call_transcription_|data_import_|people_part_|signals_|deal_stages_|deal_check_|acts_refresh_)[a-z0-9_]*[a-z0-9]$/;
 
     it.each(Object.entries(APP_SETTING_GROUP_DOCS))(
         '%s: упомянутые коды настроек существуют, клиентских оборотов нет',
@@ -365,6 +365,39 @@ describe('категории настроек приложений', () => {
             expect(
                 resolveAppSettingGroup(EnumPortalAppCode.kpiSales, code),
             ).toBe('kpi_call_view');
+        }
+    });
+
+    it('отдел сервиса: сигналы отдельно от расписаний по сделкам', () => {
+        const app = EnumPortalAppCode.eventService;
+        for (const code of [
+            'signals_enabled',
+            'signals_dry_run',
+            'signals_task_group_ids',
+            'signals_lookback_hours',
+        ]) {
+            expect(resolveAppSettingGroup(app, code)).toBe('service_signals');
+            expect(APP_SETTING_GROUP_DOCS.service_signals).toContain(code);
+        }
+        for (const code of [
+            'deal_stages_enabled',
+            'deal_check_enabled',
+            'deal_check_report_user_ids',
+            'acts_refresh_enabled',
+        ]) {
+            expect(resolveAppSettingGroup(app, code)).toBe(
+                'service_deal_schedules',
+            );
+            expect(APP_SETTING_GROUP_DOCS.service_deal_schedules).toContain(
+                code,
+            );
+        }
+        // Тексты групп — для людей: без кодов настроек.
+        for (const group of [
+            PORTAL_APP_SETTING_GROUPS.service_signals,
+            PORTAL_APP_SETTING_GROUPS.service_deal_schedules,
+        ]) {
+            expect(group.description).not.toMatch(/[a-z]+_[a-z_]+/);
         }
     });
 

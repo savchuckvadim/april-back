@@ -7,12 +7,14 @@ import {
     EnumOrkEventType,
     EnumOrkFieldCode,
 } from '@lib/portal-lib/pbx/pbx-ork-history-bx-list';
-import { OrkFieldResolver } from '../../call-event/services/ork/ork-field.resolver';
 import {
     extractCrmIds,
-    hasDoneInWindow,
     isoToCrmDateTime,
-} from '../lib/ss-restore.util';
+    OrkFieldResolver,
+    OrkHistoryRow,
+    OrkHistoryRowReader,
+} from '../../ork-history';
+import { hasDoneInWindow } from '../lib/ss-restore.util';
 
 /** Закрытая задача СС из скана. */
 export interface SsScannedTask {
@@ -56,6 +58,7 @@ interface TaskCommentRow {
 export class SsTaskScanner {
     private readonly logger = new Logger(SsTaskScanner.name);
     private readonly resolver: OrkFieldResolver;
+    private readonly reader: OrkHistoryRowReader;
 
     constructor(
         private readonly bitrix: BitrixService,
@@ -63,6 +66,7 @@ export class SsTaskScanner {
         private readonly list: IPBXList,
     ) {
         this.resolver = new OrkFieldResolver(list);
+        this.reader = new OrkHistoryRowReader(this.resolver);
     }
 
     /** Закрытые задачи группы СС за период. */
@@ -121,55 +125,38 @@ export class SsTaskScanner {
             IBLOCK_ID: this.list.bitrixId.toString(),
             // копия: listItem.all мутирует dto.filter (ID-курсор пагинации)
             filter: { [crmCamelId]: [`CO_${companyId}`] },
-        })) as unknown as Record<string, unknown>[];
+        })) as unknown as OrkHistoryRow[];
 
+        const { ork_event_type, ork_event_action } = EnumOrkFieldCode;
+        const { ea_ork_done, ea_ork_act_create } = EnumOrkEventAction;
         const result: SsCompanySignalRows = { doneDates: [], created: [] };
-        for (const element of items) {
-            const type = this.scalar(element, EnumOrkFieldCode.ork_event_type);
+        for (const row of items) {
             if (
-                !this.isItem(
-                    type,
-                    EnumOrkFieldCode.ork_event_type,
+                !this.reader.is(
+                    row,
+                    ork_event_type,
                     EnumOrkEventType.et_ork_signal,
                 )
             ) {
                 continue;
             }
-            const action = this.scalar(
-                element,
-                EnumOrkFieldCode.ork_event_action,
-            );
-            if (
-                this.isItem(
-                    action,
-                    EnumOrkFieldCode.ork_event_action,
-                    EnumOrkEventAction.ea_ork_done,
-                )
-            ) {
-                const date = this.scalar(
-                    element,
+            if (this.reader.is(row, ork_event_action, ea_ork_done)) {
+                const date = this.reader.value(
+                    row,
                     EnumOrkFieldCode.ork_event_date,
                 );
                 if (date) result.doneDates.push(date);
             } else if (
-                this.isItem(
-                    action,
-                    EnumOrkFieldCode.ork_event_action,
-                    EnumOrkEventAction.ea_ork_act_create,
-                )
+                this.reader.is(row, ork_event_action, ea_ork_act_create)
             ) {
-                const contactRaw = this.scalar(
-                    element,
-                    EnumOrkFieldCode.ork_crm_contact,
-                );
-                const contactId = contactRaw
-                    ? Number(String(contactRaw).replace(/^C_/, '')) || null
-                    : null;
-                const nameRaw = element['NAME'];
                 result.created.push({
-                    id: Number(element['ID'] ?? 0),
-                    name: typeof nameRaw === 'string' ? nameRaw : '',
-                    contactId,
+                    id: Number(row['ID'] ?? 0),
+                    name: typeof row['NAME'] === 'string' ? row['NAME'] : '',
+                    contactId: this.reader.crmId(
+                        row,
+                        EnumOrkFieldCode.ork_crm_contact,
+                        'C',
+                    ),
                 });
             }
         }
@@ -225,36 +212,5 @@ export class SsTaskScanner {
     /** Дата будущего элемента для превью. */
     elementDate(task: SsScannedTask): string {
         return isoToCrmDateTime(task.closedDate);
-    }
-
-    private scalar(
-        element: Record<string, unknown>,
-        fieldCode: EnumOrkFieldCode,
-    ): string | undefined {
-        const camelId = this.resolver.camelId(fieldCode);
-        if (!camelId) return undefined;
-        const raw = element[camelId];
-        if (typeof raw === 'object' && raw !== null) {
-            const values = Object.values(raw as Record<string, unknown>);
-            return values.length ? this.toScalar(values[0]) : undefined;
-        }
-        return this.toScalar(raw);
-    }
-
-    private toScalar(value: unknown): string | undefined {
-        if (value === undefined || value === null) return undefined;
-        if (typeof value === 'string') return value;
-        if (typeof value === 'number') return String(value);
-        return undefined;
-    }
-
-    private isItem(
-        rawValue: string | undefined,
-        fieldCode: EnumOrkFieldCode,
-        itemCode: string,
-    ): boolean {
-        if (rawValue === undefined) return false;
-        const bitrixId = this.resolver.itemBitrixId(fieldCode, itemCode);
-        return bitrixId !== undefined && String(rawValue) === String(bitrixId);
     }
 }

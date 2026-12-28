@@ -45,6 +45,13 @@ export class BxSonetGroupService {
     }
 
     /**
+     * Все группы портала: читает страницы до конца
+     */
+    async all(filter?: ISonetGroupFilter) {
+        return this.repo.getAll(filter);
+    }
+
+    /**
      * Удаляет группу
      */
     async delete(groupId: number | string) {

@@ -29,11 +29,15 @@ interface RawDepartment {
 // ├─ 3 Бухгалтерия: 10, 11
 // ├─ 5 Отдел сервиса: 12, 13
 // ├─ 79 Глава Воронеж (UF_HEAD 100): 100
-// │  └─ 63 ОП Воронеж (ОП) (UF_HEAD 101): 101, 102, 103
-// │     ├─ 67 Группа Звездочки (UF_HEAD 104): 104, 105, 106
-// │     └─ 69 Стажёры (не группа): 107
+// │  ├─ 63 ОП Воронеж (ОП) (UF_HEAD 101): 101, 102, 103
+// │  │  ├─ 67 Группа Звездочки (UF_HEAD 104): 104, 105, 106
+// │  │  └─ 69 Стажёры (не группа): 107
+// │  ├─ 11 ОС Воронеж Группа 1: 501, 502
+// │  └─ 15 ОС Воронеж Группа 2: 503
 // ├─ 81 Глава Санкт-Петербург (UF_HEAD 200): 200
-// │  └─ 37 ОП САНКТ-ПЕТЕРБУРГ (ОП) (UF_HEAD 201): 201…206
+// │  ├─ 37 ОП САНКТ-ПЕТЕРБУРГ (ОП) (UF_HEAD 201): 201…206
+// │  └─ 57 ОС САНКТ-ПЕТЕРБУРГ (UF_HEAD 504): 504
+// │     └─ 58 Группа Новички: 505
 // ├─ 59 Глава Ростов (UF_HEAD 300): 300
 // │  └─ 83 Отдел продаж Ростов (ОП) (UF_HEAD 301): 301…305
 // └─ 87 Тестовый филиал (без руководителя)
@@ -42,6 +46,8 @@ export const GARANT_DEPARTMENTS: RawDepartment[] = [
     { ID: '1', NAME: 'Гарант Сервис', SORT: 1, UF_HEAD: '1' },
     { ID: '3', NAME: 'Бухгалтерия', PARENT: '1', SORT: 2 },
     { ID: '5', NAME: 'Отдел сервиса', PARENT: '1', SORT: 3 },
+    { ID: '11', NAME: 'ОС Воронеж Группа 1', PARENT: '79', SORT: 3 },
+    { ID: '15', NAME: 'ОС Воронеж Группа 2', PARENT: '79', SORT: 3 },
     {
         ID: '37',
         NAME: 'ОП САНКТ-ПЕТЕРБУРГ (ОП)',
@@ -49,6 +55,14 @@ export const GARANT_DEPARTMENTS: RawDepartment[] = [
         SORT: 4,
         UF_HEAD: '201',
     },
+    {
+        ID: '57',
+        NAME: 'ОС САНКТ-ПЕТЕРБУРГ',
+        PARENT: '81',
+        SORT: 4,
+        UF_HEAD: '504',
+    },
+    { ID: '58', NAME: 'Группа Новички', PARENT: '57', SORT: 4 },
     { ID: '59', NAME: 'Глава Ростов', PARENT: '1', SORT: 5, UF_HEAD: '300' },
     {
         ID: '63',
@@ -91,7 +105,11 @@ export const GARANT_USERS_BY_DEPARTMENT: Record<number, IBXUser[]> = {
     1: users(1, 2, 3),
     3: users(10, 11),
     5: users(12, 13),
+    11: users(501, 502),
+    15: users(503),
     37: users(201, 202, 203, 204, 205, 206),
+    57: users(504),
+    58: users(505),
     59: users(300),
     63: users(101, 102, 103),
     67: users(104, 105, 106),
@@ -106,6 +124,9 @@ export const GARANT_USERS_BY_DEPARTMENT: Record<number, IBXUser[]> = {
 export const GARANT_OP_IDS = [37, 63, 83, 89];
 export const GARANT_CHILD_IDS = [67, 69];
 export const GARANT_PARENT_IDS = [1, 59, 79, 81, 87];
+
+/** Отделы сервиса garant: названия разные, филиалы тоже. */
+export const GARANT_OS_IDS = [5, 11, 15, 57];
 
 /** Все 20 сотрудников ОП и их подотделов (101 — в двух ОП, один раз). */
 export const GARANT_OP_USER_IDS = [
@@ -166,6 +187,21 @@ interface GarantDepartament {
 export interface GarantInternalPortal {
     departaments: GarantDepartament[];
 }
+
+/** Отдел сервиса garant, как его назначают в админке. */
+export const garantServicePortal = (
+    overrides: Partial<GarantDepartament> = {},
+): GarantInternalPortal => ({
+    departaments: [
+        {
+            group: EDepartamentGroup.service,
+            bitrixId: 57,
+            is_multiple: 0,
+            multiple_tag: null,
+            ...overrides,
+        },
+    ],
+});
 
 /** Отдел продаж garant: мультирежим по тэгу «(ОП)». */
 export const garantInternalPortal = (

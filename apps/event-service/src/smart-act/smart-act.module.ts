@@ -1,39 +1,30 @@
-import { PBXModule } from '@/modules/pbx';
-import { SmartActGsrService } from './services/smart/smart-act-gsr.service';
 import { Module } from '@nestjs/common';
-import { DealActController } from './controllers/deal-act.controller';
-import { UserInfoService } from './services/user/user-info.service';
-import { CompanyInfoService } from './services/company/company-info.service';
-import {
-    DealContractPeriodService,
-    DealGroupingService,
-    DealQueryService,
-    SmartActQueueService,
-} from './services';
-import { OrkDealsService } from './services/ork-deals.service';
-import { OrkActsUpdateUseCase } from './usecases/ork-acts-update.use-case';
-import { DealPerodDataService } from './services/ork-deals/deal-perod-data.service';
-import { CategorySmartActService } from './services/smart/category-smart-act.service';
 import { RedisModule } from '@/core/redis/redis.module';
-import { OrkActsReconcilePlanUseCase } from './usecases/ork-acts-reconcile-plan.use-case';
-import { ActNProductHandlerUseCase } from './usecases/act-n-product-handler.use-case';
-import { QueueModule } from '@/modules/queue/queue.module';
+import { PBXModule } from '@/modules/pbx';
+import { PbxSmartItemFieldsModule } from '@lib/portal-lib/pbx/smart-item-fields';
+import { QueueModule } from '@lib/queue';
+import { DealActController } from './controllers/deal-act.controller';
 import { SmartActProcessor } from './queue/smart-act.processor';
+import { SmartActQueueService } from './services';
+import { OrkDealsService } from './services/ork-deals.service';
+import { DealPerodDataService } from './services/ork-deals/deal-perod-data.service';
+import { ActSmartResolver } from './services/smart/act-smart.resolver';
+import { CategorySmartActService } from './services/smart/category-smart-act.service';
+import { SmartActItemsService } from './services/smart/smart-act-items.service';
+import { ActNProductHandlerUseCase } from './usecases/act-n-product-handler.use-case';
+import { OrkActsReconcilePlanUseCase } from './usecases/ork-acts-reconcile-plan.use-case';
+import { OrkActsUpdateUseCase } from './usecases/ork-acts-update.use-case';
 
 @Module({
-    imports: [PBXModule, RedisModule, QueueModule],
+    imports: [PBXModule, RedisModule, QueueModule, PbxSmartItemFieldsModule],
     controllers: [DealActController],
     providers: [
-        SmartActGsrService,
+        ActSmartResolver,
+        SmartActItemsService,
         OrkDealsService,
-        DealQueryService,
-        DealGroupingService,
-        DealContractPeriodService,
-        CompanyInfoService,
-        UserInfoService,
-        OrkActsUpdateUseCase,
         DealPerodDataService,
         CategorySmartActService,
+        OrkActsUpdateUseCase,
         OrkActsReconcilePlanUseCase,
         ActNProductHandlerUseCase,
         SmartActProcessor,

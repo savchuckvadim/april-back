@@ -1,11 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { QueueDispatcherService } from '@/modules/queue/dispatch/queue-dispatcher.service';
+import { JobNames, QueueDispatcherService, QueueNames } from '@lib/queue';
 import { CallingEventDto } from '../dto/calling-event.dto';
-import { JobNames, QueueNames } from '@lib/queue';
+import { CALL_EVENT_JOB_OPTIONS } from './call-event-job.options';
 
 /**
- * Постановка события звонка в очередь BullMQ. Контроллер отвечает Bitrix
- * мгновенно, обработка идёт в воркере (см. {@link CallEventProcessor}).
+ * Постановка отчёта менеджера в очередь. Контроллер отвечает сразу,
+ * обработка идёт в воркере (см. {@link CallEventProcessor}).
  */
 @Injectable()
 export class CallEventQueueService {
@@ -16,6 +16,8 @@ export class CallEventQueueService {
             QueueNames.SERVICE_CALL_EVENT,
             JobNames.SERVICE_CALL_EVENT,
             dto,
+            undefined,
+            CALL_EVENT_JOB_OPTIONS,
         );
     }
 }

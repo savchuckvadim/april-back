@@ -130,6 +130,8 @@ export enum EnumPortalAppCode {
     konstructor = 'konstructor',
     /** Импорт статистики СКАП (крон-конвейер event-service). */
     skap = 'skap',
+    /** Отдел сервиса: сервисные сигналы и расписания по сделкам. */
+    eventService = 'event-service',
 }
 
 /** Runtime-массив кодов приложений — для @IsIn и Swagger enum. */
@@ -179,6 +181,8 @@ export const toXoStartBusyDuplicateTask = (
  * Чем заполняется значение в админке вместо свободного ввода:
  * `bitrix-users` — Bitrix-id сотрудников портала через запятую (тип string),
  * `bitrix-user` — один Bitrix-id (тип number, 0 — никто),
+ * `bitrix-groups` — Bitrix-id рабочих групп портала через запятую (тип
+ * string): админка рисует выбор из живых групп (ручка `pbx-group-install`),
  * `bitrix-deal-fields` / `bitrix-company-fields` / `bitrix-lead-fields` —
  * имена пользовательских полей сущности портала (`UF_CRM_…`) через запятую
  * (тип string): админка рисует выбор из живых полей портала,
@@ -196,6 +200,7 @@ export const toXoStartBusyDuplicateTask = (
 export const PORTAL_APP_SETTING_PICKS = [
     'bitrix-users',
     'bitrix-user',
+    'bitrix-groups',
     'bitrix-deal-fields',
     'bitrix-company-fields',
     'bitrix-lead-fields',
@@ -4105,6 +4110,98 @@ export const PORTAL_APP_SETTINGS_SCHEMA = {
                 'не слать.',
             type: 'string',
             default: 'all',
+        }),
+    },
+    [EnumPortalAppCode.eventService]: {
+        // --- Сервисные сигналы (модуль service-signals): крон вместо
+        // отправщика из Битрикса, решение владельца 28.12.2026.
+        signalsEnabled: setting({
+            code: 'signals_enabled',
+            name: 'Фоновая обработка Сервисных сигналов',
+            description:
+                'Каждые 10 минут сервер сам находит новые задачи «Сервисный ' +
+                'сигнал», связывает их с контактом и сервисной сделкой и ' +
+                'пишет строку «Создан» в список «ОРК История». Отправка ' +
+                'задач из Битрикса к нам при этом не нужна. Начните с режима ' +
+                '«только посчитать».',
+            type: 'boolean',
+            default: false,
+        }),
+        signalsDryRun: setting({
+            code: 'signals_dry_run',
+            name: 'Сервисные сигналы: только посчитать, без записи',
+            description:
+                'Сигналы находим и разбираем, сводка приходит в Telegram, но ' +
+                'в Битрикс ничего не пишем: ни связи задачи, ни строку ' +
+                'истории. По умолчанию включено: сначала сверяем сводку с ' +
+                'задачами, потом выключаем.',
+            type: 'boolean',
+            default: true,
+        }),
+        signalsTaskGroupIds: setting({
+            code: 'signals_task_group_ids',
+            name: 'Группы задач сервисных сигналов',
+            description:
+                'Рабочие группы Битрикс24, куда приходят задачи «Сервисный ' +
+                'сигнал». Групп может быть несколько. Не выбраны — на gsr и ' +
+                'april-garant действует прежняя группа, на остальных ' +
+                'порталах сигналы не обрабатываются.',
+            type: 'string',
+            default: '',
+            pick: 'bitrix-groups',
+        }),
+        signalsLookbackHours: setting({
+            code: 'signals_lookback_hours',
+            name: 'Сервисные сигналы: за сколько часов искать',
+            description:
+                'Насколько старые задачи ещё обрабатываются. Этим же окном ' +
+                'догоняются пропуски после простоя сервера или Битрикса: ' +
+                'обработанные раньше задачи второй раз не записываются.',
+            type: 'number',
+            default: 72,
+        }),
+        // --- Расписания по сервисным сделкам. Пока настройка на портале не
+        // задана, действует прежний порядок: только gsr.
+        dealStagesEnabled: setting({
+            code: 'deal_stages_enabled',
+            name: 'Перенос сервисных сделок по стадиям',
+            description:
+                'Каждые 5 часов сервисная сделка переходит на стадию по ' +
+                'сроку до конца договора: в работе, полгода, три месяца, ' +
+                'месяц, две недели. Не задано — работает только на gsr.',
+            type: 'boolean',
+            default: false,
+        }),
+        dealCheckEnabled: setting({
+            code: 'deal_check_enabled',
+            name: 'Пятничная проверка сервисных сделок',
+            description:
+                'По пятницам в 15:00 сервисные сделки проверяются на дубли и ' +
+                'ошибки в заполнении, предупреждения приходят в Битрикс24. ' +
+                'Не задано — работает только на gsr.',
+            type: 'boolean',
+            default: false,
+        }),
+        dealCheckReportUserIds: setting({
+            code: 'deal_check_report_user_ids',
+            name: 'Кому приходит сводка пятничной проверки',
+            description:
+                'Сотрудники, которые получают общую сводку по всем ' +
+                'ответственным. Пусто — на gsr сводка идёт прежнему ' +
+                'получателю, на остальных порталах никому.',
+            type: 'string',
+            default: '',
+            pick: 'bitrix-users',
+        }),
+        actsRefreshEnabled: setting({
+            code: 'acts_refresh_enabled',
+            name: 'Пересчёт актов по четвергам',
+            description:
+                'По четвергам в 20:25 пересчитываются акты сервисных сделок ' +
+                'и ставятся задачи ответственным. Не задано — работает ' +
+                'только на gsr.',
+            type: 'boolean',
+            default: false,
         }),
     },
 } as const;

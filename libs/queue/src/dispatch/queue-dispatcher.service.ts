@@ -89,6 +89,9 @@ export class QueueDispatcherService {
         @InjectQueue(QueueNames.SKAP_IMPORT)
         private readonly skapImportQueue: Queue,
 
+        @InjectQueue(QueueNames.SERVICE_SIGNALS)
+        private readonly serviceSignalsQueue: Queue,
+
         @InjectQueue(QueueNames.EVENT_SALES_ZPR_FLOW)
         private readonly eventSalesZprFlowQueue: Queue,
 
@@ -215,6 +218,9 @@ export class QueueDispatcherService {
 
             case QueueNames.SKAP_IMPORT:
                 return this.skapImportQueue;
+
+            case QueueNames.SERVICE_SIGNALS:
+                return this.serviceSignalsQueue;
 
             case QueueNames.EVENT_SALES_ZPR_FLOW:
                 return this.eventSalesZprFlowQueue;

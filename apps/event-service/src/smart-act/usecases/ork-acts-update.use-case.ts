@@ -1,94 +1,70 @@
 import { Injectable } from '@nestjs/common';
-import { IOrkDeal, OrkDealsService } from '../services/ork-deals.service';
-import { PBXService } from '@/modules/pbx';
-import { OrkActsProductRowsService } from '../services/product-rows/product-row.service';
 import { IBXProductRowRow } from '@/modules/bitrix';
+import { PBXService } from '@/modules/pbx';
 import { delay } from '@/shared';
+import { IOrkDeal, OrkDealsService } from '../services/ork-deals.service';
+import { OrkActsProductRowsService } from '../services/product-rows/product-row.service';
+import { ActSmartResolver } from '../services/smart/act-smart.resolver';
 import {
     ISmartActItemsByDealResult,
-    SmartActGsrService,
-} from '../services/smart/smart-act-gsr.service';
+    SmartActItemsService,
+} from '../services/smart/smart-act-items.service';
 import { coefficientFromDealMeasureName } from '../services/smart/utils/deal-product-coefficient.util';
 
 export interface IDealWithRows {
     deal: IOrkDeal;
     rows: IBXProductRowRow[];
     productQuantity: number;
+    /** Сколько месяцев покрывает единица товара: 1, 3, 6, 12, 24. */
     productCoefficient: number;
     smartItems: ISmartActItemsByDealResult;
 }
-const assignedById = ''; //221
-const TEST_DEALS_COUNT_LIMIT = 10;
-const WITH_DEALS_COUNTLIMIT = false;
-// const assignedById = undefined;
+
+/** Пауза между сделками: пересчёт всего портала не должен занимать Битрикс. */
+const DEAL_PAUSE_MS = 2000;
+
+/** Сделки портала вместе с товарами и актами — данные для плана сверки. */
 @Injectable()
 export class OrkActsUpdateUseCase {
     constructor(
         private readonly pbx: PBXService,
         private readonly orkDealsService: OrkDealsService,
-        private readonly smartActGsrService: SmartActGsrService,
+        private readonly actSmart: ActSmartResolver,
+        private readonly smartActItems: SmartActItemsService,
     ) {}
 
     async execute(
         domain: string,
         dealId?: number,
-    ): Promise<{
-        dealsWithRows: IDealWithRows[];
-    }> {
+    ): Promise<{ dealsWithRows: IDealWithRows[] }> {
         const { bitrix, PortalModel } = await this.pbx.init(domain);
-        const deals = await this.orkDealsService.getDealService(
-            domain,
+        const act = await this.actSmart.resolve(domain, PortalModel);
+        const deals = await this.orkDealsService.load(
+            bitrix,
             PortalModel,
-            assignedById,
             dealId,
         );
-        const productRowsService = new OrkActsProductRowsService(bitrix);
+        const productRows = new OrkActsProductRowsService(bitrix);
 
-        /**
-         * Ограничения для тестов
-         *
-         */
-
-        const dealsItems = deals.openDeals.items;
-        const openDeals = WITH_DEALS_COUNTLIMIT
-            ? dealsItems.slice(0, TEST_DEALS_COUNT_LIMIT)
-            : dealsItems;
-        // const openDeals = deals.openDeals.items;
         const dealsWithRows: IDealWithRows[] = [];
-        for (const deal of openDeals) {
-            const dealWithRowsItem: IDealWithRows = {
-                deal: deal,
-                rows: [] as IBXProductRowRow[],
-                productQuantity: 0,
-                productCoefficient: 1, //12, 6, 3, 1
-                smartItems: {
-                    items: [],
-                    count: 0,
-                } as ISmartActItemsByDealResult,
-            };
-            const productRows = await productRowsService.getDealProductRows(
-                Number(deal.deal.ID),
-            );
-            dealWithRowsItem.rows = productRows ?? [];
-            dealWithRowsItem.productQuantity = Number(
-                dealWithRowsItem.rows[0]?.quantity ?? 1,
-            );
-            dealWithRowsItem.productCoefficient =
-                coefficientFromDealMeasureName(
-                    dealWithRowsItem.rows[0]?.measureName,
-                );
-
-            const smartItems =
-                await this.smartActGsrService.getSmartActItemsByDeal(
-                    Number(deal.deal.ID),
-                );
-            dealWithRowsItem.smartItems = smartItems;
-            await delay(2000); // 1 seconds
-
-            dealsWithRows.push(dealWithRowsItem); // результат со смартами
+        for (const deal of deals) {
+            const id = Number(deal.deal.ID);
+            const rows = (await productRows.getDealProductRows(id)) ?? [];
+            dealsWithRows.push({
+                deal,
+                rows,
+                productQuantity: Number(rows[0]?.quantity ?? 1),
+                productCoefficient: coefficientFromDealMeasureName(
+                    rows[0]?.measureName,
+                ),
+                smartItems: await this.smartActItems.getSmartActItemsByDeal(
+                    bitrix,
+                    act,
+                    id,
+                ),
+            });
+            await delay(DEAL_PAUSE_MS);
         }
-        return {
-            dealsWithRows,
-        };
+        return { dealsWithRows };
     }
 }

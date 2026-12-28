@@ -56,6 +56,8 @@ const KPI_SALES = PORTAL_APP_SETTINGS_SCHEMA[EnumPortalAppCode.kpiSales];
 const EVENT_SALES = PORTAL_APP_SETTINGS_SCHEMA[EnumPortalAppCode.eventSales];
 const KONSTRUCTOR = PORTAL_APP_SETTINGS_SCHEMA[EnumPortalAppCode.konstructor];
 const SKAP = PORTAL_APP_SETTINGS_SCHEMA[EnumPortalAppCode.skap];
+const EVENT_SERVICE =
+    PORTAL_APP_SETTINGS_SCHEMA[EnumPortalAppCode.eventService];
 
 /** Порядок записей — порядок карточек в админке. */
 const FEATURES = [
@@ -370,6 +372,36 @@ const FEATURES = [
         composition: 'draft',
         widgets: ['event-service'],
         settingGroups: [],
+        enabledSetting: null,
+        needsEntities: true,
+    },
+    {
+        code: 'service_signals',
+        part: 'service',
+        title: 'Сервисные сигналы',
+        description:
+            'Новые задачи «Сервисный сигнал» сами попадают в историю работы ' +
+            'с клиентом и связываются с контактом и сделкой.',
+        composition: 'draft',
+        widgets: [],
+        settingGroups: ['service_signals'],
+        enabledSetting: {
+            app: EnumPortalAppCode.eventService,
+            code: EVENT_SERVICE.signalsEnabled.code,
+        },
+        needsEntities: true,
+    },
+    {
+        code: 'service_deal_schedules',
+        part: 'service',
+        title: 'Сервисные сделки по расписанию',
+        description:
+            'Сделки сами переходят по стадиям к концу договора, раз в неделю ' +
+            'проверяется заполнение и пересчитываются акты.',
+        composition: 'draft',
+        widgets: [],
+        settingGroups: ['service_deal_schedules'],
+        // Три расписания — три переключателя.
         enabledSetting: null,
         needsEntities: true,
     },

@@ -409,10 +409,9 @@ export class PortalModel {
     }
 
     /**
-     * Рабочая группа звонков из PortalDB (таблица callings → IPortal):
-     * типизированная замена доменных хардкодов getServiceTaskGroupId.
-     * undefined — группа не установлена (ставится каноном pbx-install,
-     * PbxGroupInstallUseCase).
+     * Рабочая группа звонков из PortalDB (таблица callings → IPortal).
+     * undefined — группа не назначена: страница «Группы звонков» в админке
+     * или канон pbx-install (PbxGroupInstallUseCase).
      */
     getCallingGroupByCode = (
         group: IPCallingTasksGroup['group'],
@@ -443,21 +442,11 @@ export class PortalModel {
             : undefined;
     };
 
-    getServiceTaskGroupId = (): number => {
-        const domain = this.portal.domain;
-        if (domain.includes('dev')) {
-            return 15;
-        }
-        if (domain.includes('gsr')) {
-            return 45;
-        }
-        if (domain.includes('april')) {
-            return 34;
-        }
-        return 41;
-    };
-
-    getServiceSignalTaskGroupId = (): number => {
+    /**
+     * Группа сервисных сигналов, пока в админке («Отдел сервиса») группы не
+     * выбраны. Остальные порталы не угадываем — undefined.
+     */
+    getServiceSignalTaskGroupId = (): number | undefined => {
         const domain = this.portal.domain;
         if (domain.includes('dev')) {
             return 17;
@@ -468,6 +457,6 @@ export class PortalModel {
         if (domain.includes('april')) {
             return 34;
         }
-        return 41;
+        return undefined;
     };
 }

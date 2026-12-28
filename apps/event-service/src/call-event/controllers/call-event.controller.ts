@@ -5,8 +5,8 @@ import { CallingEventResponseDto } from '../dto/calling-event-response.dto';
 import { CallEventQueueService } from '../queue/call-event-queue.service';
 
 /**
- * Приём хука Bitrix о событии звонка (отдел сервиса). Кладёт событие в очередь
- * и сразу отвечает Bitrix `{ resultCode: 0 }`; вся обработка идёт в воркере.
+ * Приём отчётов менеджеров отдела сервиса. Кладёт отчёт в очередь и сразу
+ * отвечает `{ resultCode: 0 }`; вся обработка идёт в воркере.
  */
 @ApiTags('Event Service Calling')
 @Controller('event-service/calling')
@@ -16,12 +16,17 @@ export class CallEventController {
     constructor(private readonly queueService: CallEventQueueService) {}
 
     @ApiOperation({
-        summary: 'Хук события звонка',
+        summary: 'Отчёт менеджера о звонке',
         description:
-            'Принимает событие звонка от Bitrix, ставит его в очередь обработки ' +
-            '(задачи, ОРК-история, смарт-отчёт) и мгновенно отвечает resultCode=0.',
+            'Принимает отчёт менеджера отдела сервиса из приложения в ' +
+            'Битрикс24, ставит его в очередь и сразу отвечает resultCode=0. ' +
+            'Обработка идёт следом: задачи, таймлайн, «ОРК История», поля ' +
+            'компании и сделки, карточки «Отчёт за месяц».',
     })
-    @ApiBody({ type: CallingEventDto })
+    @ApiBody({
+        type: CallingEventDto,
+        description: 'Что было на звонке и что запланировано дальше.',
+    })
     @ApiOkResponse({
         description: 'Событие принято и поставлено в очередь.',
         type: CallingEventResponseDto,
@@ -37,12 +42,4 @@ export class CallEventController {
         await this.queueService.enqueue(dto);
         return { resultCode: 0 };
     }
-
-    // @ApiOperation({ summary: 'CORS preflight хука звонка' })
-    // @ApiOkResponse({ type: CallingEventResponseDto })
-    // @Options()
-    // @HttpCode(200)
-    // preflight(): CallingEventResponseDto {
-    //     return { resultCode: 0 };
-    // }
 }

@@ -6,7 +6,7 @@ import {
 import {
     IActSmartItemResult,
     ISmartActItemsByDealResult,
-} from '../services/smart/smart-act-gsr.service';
+} from '../services/smart/smart-act-items.service';
 import {
     buildContractActPeriods,
     IContractActPeriodSlot,
@@ -77,7 +77,7 @@ export class OrkActsReconcilePlanUseCase {
     ): Promise<{ plans: IDealReconcilePlan[] }> {
         const { dealsWithRows } = await this.orkActsUpdateUseCase.execute(
             domain,
-            Number(dealId),
+            dealId,
         );
         const plans = dealsWithRows.map(item => {
             const result = this.buildDealPlan(item);
@@ -147,7 +147,6 @@ export class OrkActsReconcilePlanUseCase {
                   )
                 : [];
 
-        console.log('actsSummury', actsSummury);
         if (hasMissingPeriod || hasMissingProducts) {
             actions.push({
                 type: 'notify_responsible_missing_data',

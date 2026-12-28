@@ -1,8 +1,9 @@
+import { Logger } from '@nestjs/common';
 import {
     ISmartActItemsByDealResult,
     TStageType,
-} from './smart-act-gsr.service';
-import { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
+} from './smart-act-items.service';
+import { ActSmart } from './act-smart.resolver';
 import {
     CategorySmartActService,
     IGetStageData,
@@ -23,22 +24,20 @@ export interface ICreateSmartAct {
     stageType: TStageType;
 }
 export class SmartActService {
-    targetSmart!: IPSmart;
+    private readonly logger = new Logger(SmartActService.name);
+    private readonly targetSmart: IPSmart;
+
     constructor(
         private readonly domain: string,
         private readonly bitrix: BitrixService,
-        portalModel: PortalModel,
+        private readonly act: ActSmart,
         private readonly categorySmartActService: CategorySmartActService,
     ) {
-        const targetSmart = this.getSmartActType(portalModel);
-        if (!targetSmart || !targetSmart?.entityTypeId) {
-            throw new Error('Target smart not found');
-        }
-        this.targetSmart = targetSmart;
+        this.targetSmart = act.smart;
     }
 
-    async createSmartActGsr(dto: ICreateSmartAct): Promise<number | null> {
-        console.log('CREATE SMART id', dto.dealId);
+    async createSmartAct(dto: ICreateSmartAct): Promise<number | null> {
+        this.log(`сделка ${dto.dealId}: новый акт`);
         const stageData = await this.resolveStageData(dto.stageType);
         if (!stageData.stage) {
             return null;
@@ -52,9 +51,9 @@ export class SmartActService {
             parentId4: dto.companyId,
             assignedById: dto.responsibleId,
             title: this.formatActPeriodTitle(dto.from, dto.to),
-            ufCrm13PeriodFrom: dto.from,
-            ufCrm13PeriodTo: dto.to,
-            ufCrm13ProductCount: dto.quantity,
+            [this.act.fields.from]: dto.from,
+            [this.act.fields.to]: dto.to,
+            [this.act.fields.quantity]: dto.quantity,
         };
         const res = await this.bitrix.item.add(entityTypeId, data);
         const rawId = (res as { result?: { item?: { id?: number | string } } })
@@ -73,47 +72,16 @@ export class SmartActService {
         from: string,
         to: string,
     ): Promise<boolean> {
-        console.log('UPDATE SMART FromTo id', id);
+        this.log(`акт ${id}: новый период ${from} — ${to}`);
         await this.bitrix.item.update(id, this.targetSmart.entityTypeId, {
-            ufCrm13PeriodFrom: from,
-            ufCrm13PeriodTo: to,
-        });
-        // await this.bitrix.batch.item.update(
-        //     'dfgdfgupdate_batch',
-        //     id,
-        //     this.targetSmart.entityTypeId, {
-        //     ufCrm13PeriodFrom: from,
-        //     ufCrm13PeriodTo: to,
-        // });
-        return true;
-    }
-
-    async updtaeSmartActCloseToSuccess(id: number): Promise<boolean> {
-        // const domain = 'gsr.bitrix24.ru';
-        // const { PortalModel } = await this.pbx.init(domain);
-        // const targetSmart = this.getSmartActType(PortalModel);
-        // if (!targetSmart?.entityTypeId) {
-        //     return false;
-        // }
-
-        const stagesData =
-            await this.categorySmartActService.getSmartStageDataForCreate(
-                this.domain,
-                this.targetSmart,
-            );
-        const stageData = stagesData.success;
-
-        if (!stageData.stage) {
-            return false;
-        }
-        await this.bitrix.item.update(id, this.targetSmart.entityTypeId, {
-            stageId: stageData.stage.STATUS_ID,
+            [this.act.fields.from]: from,
+            [this.act.fields.to]: to,
         });
         return true;
     }
 
     async delete(id: number): Promise<boolean> {
-        console.log('DELETE SMART id', id);
+        this.log(`акт ${id}: удаляем`);
         const entityTypeId = this.targetSmart.entityTypeId.toString();
 
         await this.bitrix.item.delete(id, entityTypeId);
@@ -146,7 +114,7 @@ export class SmartActService {
         if (currentSort != null && currentSort >= targetSort) {
             return false;
         }
-        console.log('MOVE SMART STAGE id', id, '->', target.stage.STATUS_ID);
+        this.log(`акт ${id}: на стадию ${target.stage.STATUS_ID}`);
         await this.bitrix.item.update(id, this.targetSmart.entityTypeId, {
             stageId: target.stage.STATUS_ID,
         });
@@ -196,9 +164,8 @@ export class SmartActService {
         return Number.isFinite(n) ? n : 0;
     }
 
-    private getSmartActType(portal: PortalModel) {
-        const targetSmart = portal.getSmartByType('service_act');
-        return targetSmart;
+    private log(text: string): void {
+        this.logger.log(`${this.domain}: ${text}`, { domain: this.domain });
     }
 
     /** Например: «с 1 апреля 2026 по 31 апреля 2026» */

@@ -1,20 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { IBXDeal } from '@/modules/bitrix';
-
-type DuplicateWarning = {
-    companyId: string;
-    companyTitle: string;
-    duplicateStartMonths: string[];
-    duplicateEndMonths: string[];
-    deals: IBXDeal[];
-};
-
-type EmployeeReport = {
-    userId: string;
-    emptyFrom: IBXDeal[];
-    emptyTo: IBXDeal[];
-    duplicateWarnings: DuplicateWarning[];
-};
+import {
+    DuplicateWarning,
+    EmployeeReport,
+} from '../../types/deal-warnings.type';
 
 @Injectable()
 export class DealWarningsBbcodeFormatterService {
@@ -77,7 +66,6 @@ export class DealWarningsBbcodeFormatterService {
             const companyId = String(deal.COMPANY_ID ?? '');
             const companyTitle = this.getCompanyTitle(
                 companyId,
-                undefined,
                 companyTitleById,
             );
             const dealUrl = this.dealUrl(domain, String(deal.ID));
@@ -101,7 +89,6 @@ export class DealWarningsBbcodeFormatterService {
         for (const warning of warnings) {
             const companyTitle = this.getCompanyTitle(
                 warning.companyId,
-                warning.companyTitle,
                 companyTitleById,
             );
             const companyUrl = this.companyUrl(domain, warning.companyId);
@@ -139,12 +126,10 @@ export class DealWarningsBbcodeFormatterService {
 
     private getCompanyTitle(
         companyId: string,
-        fallbackTitle: string | undefined,
         companyTitleById: Map<string, string>,
     ): string {
         return (
             companyTitleById.get(companyId) ||
-            (fallbackTitle && fallbackTitle.trim()) ||
             `Компания ${companyId || 'без ID'}`
         );
     }
