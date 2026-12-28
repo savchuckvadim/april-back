@@ -85,5 +85,14 @@ import { SalesDocumentFlowModule } from '../../modules/sales-document-flow/sales
         ContractCommentService,
         TotalSumCommentService,
     ],
+    // облегчённая передача в сервис (direct-service-deal) собирает контакты,
+    // файлы, папку Диска и страницы состава теми же сервисами
+    exports: [
+        InitSupplyContactsService,
+        InitSupplyDealFileFieldsService,
+        InitSupplyDiskService,
+        InitSupplyFileService,
+        InitSupplyTimelineCommentService,
+    ],
 })
 export class InitSupplyModule {}

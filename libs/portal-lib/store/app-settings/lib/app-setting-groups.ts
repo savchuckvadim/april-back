@@ -473,6 +473,14 @@ export const PORTAL_APP_SETTING_GROUPS = {
             'постоянная ссылка СБП для счетов физических лиц.',
         links: [],
     },
+    supply_handover: {
+        title: 'Поставка: передача в отдел сервиса',
+        description:
+            'Как клиент переходит из отдела продаж в отдел сервиса: через ' +
+            'заявку RPA «Поставка» или сразу из конструктора, окном с рег. ' +
+            'листом, id комплектов в АРМ и менеджером ОС.',
+        links: [LINK.dealFields],
+    },
     init_deal_rescue: {
         title: 'Поставка: подстраховка сервисной сделки',
         description:
@@ -676,6 +684,7 @@ const GROUP_RULES: Record<EnumPortalAppCode, readonly GroupRule[]> = {
     [EnumPortalAppCode.konstructor]: [
         { group: 'konstructor_features', codes: ['zakupki_enabled'] },
         { group: 'konstructor_alerts', prefixes: ['alert_level_'] },
+        { group: 'supply_handover', prefixes: ['supply_light_handover_'] },
         { group: 'init_deal_rescue', prefixes: ['init_deal_rescue_'] },
         { group: 'requisites_lookup', prefixes: ['requisites_lookup_'] },
         { group: 'invoice_pay_link', prefixes: ['invoice_pay_link_'] },

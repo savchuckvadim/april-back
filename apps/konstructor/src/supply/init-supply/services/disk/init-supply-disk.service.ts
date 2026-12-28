@@ -10,7 +10,9 @@ import { InitSupplyFileService } from '../file/init-supply-file.service';
 export interface InitSupplyDiskParams {
     dto: InitSupplyDto;
     /** Id заявки RPA: по нему называется подпапка. */
-    rpaId: number | undefined;
+    rpaId?: number;
+    /** Имя подпапки, когда заявки нет (облегчённая передача в сервис). */
+    subfolder?: string;
 }
 
 export interface InitSupplyDiskResult {
@@ -44,9 +46,12 @@ export class InitSupplyDiskService {
 
     async save(params: InitSupplyDiskParams): Promise<InitSupplyDiskResult> {
         const { dto, rpaId } = params;
-        const where = `${dto.domain}, заявка ${rpaId ?? 'без id'}, сделка ${dto.dealId ?? 'без сделки'}`;
+        const subfolder =
+            params.subfolder ??
+            (rpaId ? buildDiskFolderName(dto.flow, rpaId) : null);
+        const where = `${dto.domain}, ${params.subfolder ?? `заявка ${rpaId ?? 'без id'}`}, сделка ${dto.dealId ?? 'без сделки'}`;
 
-        if (!rpaId) {
+        if (!subfolder) {
             return this.failed(
                 where,
                 'в ответе Битрикса нет id заявки, подпапку назвать нечем',
@@ -67,7 +72,7 @@ export class InitSupplyDiskService {
                 domain: dto.domain,
                 dealId: dto.dealId,
                 companyId: dto.companyId,
-                subfolder: buildDiskFolderName(dto.flow, rpaId),
+                subfolder,
                 files,
             });
             for (const item of saved.failed) {

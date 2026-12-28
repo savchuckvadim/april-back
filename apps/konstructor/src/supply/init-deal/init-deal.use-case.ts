@@ -42,7 +42,7 @@ import { RpaCommentHelper } from '../init-supply/services/rpa-timeline-comment/l
 import { addRpaComment } from '../init-supply/services/rpa-timeline-comment/lib/rpa-comment.writer';
 import { CopyProductRowsService } from './services/copy-product-rows.service';
 import { CopyComplectVariantsService } from './services/copy-complect-variants.service';
-import { ComplectVariantLifecycleService } from '../../modules/complect-variant-lifecycle';
+import { closeSourceVariants } from './services/close-source-variants';
 import { InnerDealService } from '../../modules/inner-deal/services/inner-deal.service';
 import { QueueDispatcherService } from '@lib/queue/dispatch/queue-dispatcher.service';
 import { JobNames } from '@lib/queue/constants/job-names.enum';
@@ -554,14 +554,11 @@ export class InitDealUseCase {
                     newDealId,
                     ctx.responsibleId,
                 );
-                await this.closeSourceVariants(
+                await closeSourceVariants(
                     domain,
                     bitrix,
                     ctx.portalModel,
-                    {
-                        movedSourceIds: variantsResult.movedSourceIds,
-                        notMovedSourceIds: variantsResult.notMovedSourceIds,
-                    },
+                    variantsResult,
                 );
             });
         }
@@ -796,42 +793,6 @@ export class InitDealUseCase {
         } catch (error) {
             this.logger.warn(
                 `init-deal ${domain}: отметка «Отправлена в очередь» не записана — ${(error as Error).message}`,
-            );
-        }
-    }
-
-    /**
-     * Судьба вариантов исходной сделки: уехавшие → «Успех», оставшиеся →
-     * «Не состоялся».
-     *
-     * Единственное место, где судьба вообще известна: дальше по коду исходные
-     * элементы не фигурируют. Шаг best-effort — сам по себе он ничего не
-     * создаёт, поэтому его падение (нет прав на смарт, выключены стадии,
-     * Битрикс отдал 500) не должно ронять робота: сделка уже создана, и
-     * повторный прогон ничего не починит, а только наплодит дублей.
-     */
-    private async closeSourceVariants(
-        domain: string,
-        bitrix: BitrixService,
-        portalModel: PortalModel,
-        variants: { movedSourceIds: number[]; notMovedSourceIds: number[] },
-    ): Promise<void> {
-        if (
-            !variants.movedSourceIds.length &&
-            !variants.notMovedSourceIds.length
-        ) {
-            return;
-        }
-        try {
-            const lifecycle = new ComplectVariantLifecycleService(
-                bitrix,
-                portalModel,
-            );
-            await lifecycle.markSuccess(domain, variants.movedSourceIds);
-            await lifecycle.markRejected(domain, variants.notMovedSourceIds);
-        } catch (error) {
-            this.logger.warn(
-                `${domain}: стадии вариантов не проставлены — ${(error as Error).message}`,
             );
         }
     }

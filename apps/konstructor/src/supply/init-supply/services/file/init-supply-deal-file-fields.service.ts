@@ -9,10 +9,20 @@ const DEAL_FILE_FIELD_FALLBACK: Record<string, string> = {
     [SupplyReportCodeEnum.current_invoice]: 'UF_CRM_CURRENT_INVOICE',
 };
 
-const DEAL_FILE_CODES = [
+/** Файлы формы, которые живут в полях сделки: договор и счёт. */
+export const DEAL_FILE_CODES = [
     SupplyReportCodeEnum.current_contract,
     SupplyReportCodeEnum.current_invoice,
-];
+] as const;
+
+/** Имя поля сделки под файл формы; поля нет ни в pbx, ни в легаси — пусто. */
+export const dealFileFieldId = (
+    code: string,
+    portalModel: PortalModel,
+): string =>
+    portalModel.getDealFieldBitrixIdByCode(code) ||
+    DEAL_FILE_FIELD_FALLBACK[code] ||
+    '';
 
 export type DealFileFields = Record<string, { fileData: [string, string] }>;
 
@@ -37,9 +47,7 @@ export class InitSupplyDealFileFieldsService {
                 continue;
             }
 
-            const dealFieldBitrixId =
-                portalModel.getDealFieldBitrixIdByCode(code) ||
-                DEAL_FILE_FIELD_FALLBACK[code];
+            const dealFieldBitrixId = dealFileFieldId(code, portalModel);
             if (!dealFieldBitrixId) {
                 continue;
             }

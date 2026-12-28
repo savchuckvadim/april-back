@@ -1,340 +1,226 @@
-import { PBXService } from '@lib/pbx';
-import { InnerDealService } from '../../../modules/inner-deal/services/inner-deal.service';
+import { Logger } from '@nestjs/common';
+import { UserInputException } from '@lib/core/filters/user-input.exception';
+import type { PBXService } from '@lib/pbx';
+import type { PortalAppSettingsService } from '@lib/portal-lib/store/app-settings';
+import { InitSupplyFlow } from '../../init-supply/dto/init-supply.dto';
+import type { InitSupplyContactsService } from '../../init-supply/services/contacts/init-supply-contacts.service';
+import type { DirectServiceDealDto } from '../dto/direct-service-deal.dto';
+import type { HandoverContext } from '../lib/handover-context';
+import { HandoverOperationService } from '../services/handover-operation.service';
+import { ServiceDealFinderService } from '../services/service-deal-finder.service';
+import type { ServiceDealTransferService } from '../services/service-deal-transfer.service';
+import { ServiceDealWriterService } from '../services/service-deal-writer.service';
 import { DirectServiceDealUseCase } from '../use-cases/direct-service-deal.use-case';
-import { DirectServiceDealDto } from '../dto/direct-service-deal.dto';
+import {
+    COMPANY_ID,
+    DOMAIN,
+    fieldsWithout,
+    makeBitrix,
+    makeDto,
+    makePortalModel,
+    SERVICE_DEAL_ID,
+    SOURCE_DEAL_ID,
+    sourceDeal,
+} from './handover.fixtures';
 
-/**
- * Облегчённая поставка: сервисная сделка создаётся из конструктора, минуя RPA.
- * Рег-лист компании обязателен — менеджер видит текущий и либо оставляет его,
- * либо заменяет.
- */
-describe('DirectServiceDealUseCase', () => {
-    const SOURCE_DEAL = {
-        ID: 100,
-        TITLE: 'Гарант-Юрист',
-        COMPANY_ID: '555',
-        UF_CRM_NOTE: 'из базовой сделки',
-    };
-
-    const build = (
-        over: {
-            company?: Record<string, unknown>;
-            variants?: { smartId: number }[];
-            /** Что вернёт поиск сервисных сделок (deal.getList). */
-            serviceDeals?: Record<string, unknown>[];
-            /** Варианты, которые уже есть у обновляемой сделки. */
-            targetVariants?: { smartId: number }[];
-        } = {},
-    ) => {
-        const dealSet = jest.fn().mockResolvedValue({ result: 200 });
-        const dealUpdate = jest.fn().mockResolvedValue({});
-        const dealGetList = jest
-            .fn()
-            .mockResolvedValue({ result: over.serviceDeals ?? [] });
-        const companyUpdate = jest.fn().mockResolvedValue({});
-        const contactUpdate = jest.fn().mockResolvedValue({});
-        const productRowGet = jest
-            .fn()
-            .mockResolvedValue({ result: [{ ID: 1, PRODUCT_NAME: 'Гарант' }] });
-
-        const bitrix = {
-            deal: {
-                get: jest.fn().mockResolvedValue({ result: SOURCE_DEAL }),
-                set: dealSet,
-                update: dealUpdate,
-                getList: dealGetList,
-                contactItemsGet: jest
-                    .fn()
-                    .mockResolvedValue({ result: [{ CONTACT_ID: 11 }] }),
-            },
-            company: {
-                get: jest.fn().mockResolvedValue({
-                    result: over.company ?? {
-                        TITLE: 'ООО Ромашка',
-                        UF_CRM_USER_CARDNUM: '61-000-001',
-                    },
-                }),
-                update: companyUpdate,
-            },
-            contact: { update: contactUpdate },
-            api: { call: productRowGet },
-        };
-
-        const portalModel = {
-            getDealCategoryByCode: () => ({ bitrixId: 5, stages: [] }),
-            getDealStageByCode: () => ({ bitrixId: 'REG_ONE' }),
-            getDealFieldBitrixIdByCode: (code: string) =>
-                `UF_CRM_${code.toUpperCase()}`,
-            getDealFields: () => [],
-            getFieldBitrixId: (item: { bitrixId: string }) => item.bitrixId,
-            getSmartByType: () => undefined,
-        };
-
-        const pbx = {
-            init: jest
-                .fn()
-                .mockResolvedValue({ bitrix, PortalModel: portalModel }),
-        } as unknown as PBXService;
-
-        // варианты исходной сделки и варианты целевой различаются: по ним
-        // решается, переносить ли наборы повторно при обновлении
-        const listVariants = jest
-            .fn()
-            .mockImplementation((_domain: string, dealId: number) =>
-                Promise.resolve(
-                    dealId === 100
-                        ? (over.variants ?? [])
-                        : (over.targetVariants ?? []),
-                ),
-            );
-        const copySnapshot = jest
-            .fn()
-            .mockResolvedValue({ copied: true, reason: null, deal: null });
-        const innerDeal = {
-            listVariants,
-            copySnapshot,
-        } as unknown as InnerDealService;
-
-        return {
-            useCase: new DirectServiceDealUseCase(pbx, innerDeal),
-            dealSet,
-            dealUpdate,
-            dealGetList,
-            companyUpdate,
-            contactUpdate,
-            copySnapshot,
-        };
-    };
-
-    const dto = (over: Partial<DirectServiceDealDto> = {}) =>
-        ({
-            domain: 'gsr.bitrix24.ru',
-            sourceDealId: 100,
-            managerOsId: 77,
-            companyRegistrationList: '61-000-002',
-            contractEnd: '2026-09-21T00:00:00+03:00',
-            fields: [{ code: 'note', value: 'от менеджера' }],
-            ...over,
-        }) as DirectServiceDealDto;
-
-    it('prepare показывает текущий рег-лист компании', async () => {
-        const { useCase } = build();
-
-        const result = await useCase.prepare('gsr.bitrix24.ru', 100);
-
-        expect(result.companyId).toBe(555);
-        expect(result.companyTitle).toBe('ООО Ромашка');
-        expect(result.currentRegistrationList).toBe('61-000-001');
-        expect(result.contactIds).toEqual([11]);
-    });
-
-    it('создаёт сделку в сервисной воронке с ответственным-менеджером ОРК', async () => {
-        const { useCase, dealSet } = build();
-
-        const result = await useCase.execute(dto());
-
-        expect(result.dealId).toBe(200);
-        const [fields] = dealSet.mock.calls[0] as [Record<string, unknown>];
-        expect(fields.CATEGORY_ID).toBe(5);
-        expect(fields.ASSIGNED_BY_ID).toBe('77');
-        expect(fields.COMPANY_ID).toBe('555');
-        // стадия по остатку срока договора
-        expect(fields.STAGE_ID).toBe('C5:REG_ONE');
-    });
-
-    it('поля менеджера приоритетнее значений базовой сделки', async () => {
-        const { useCase, dealSet } = build();
-
-        await useCase.execute(dto());
-
-        const [fields] = dealSet.mock.calls[0] as [Record<string, unknown>];
-        expect(fields.UF_CRM_NOTE).toBe('от менеджера');
-    });
-
-    it('рег-лист записывается в компанию, ответственные переводятся', async () => {
-        const { useCase, companyUpdate, contactUpdate } = build();
-
-        await useCase.execute(dto());
-
-        expect(companyUpdate).toHaveBeenCalledWith(555, {
-            ASSIGNED_BY_ID: '77',
-            UF_CRM_USER_CARDNUM: '61-000-002',
-        });
-        expect(contactUpdate).toHaveBeenCalledWith(11, { ASSIGNED_BY_ID: 77 });
-    });
-
-    it('слепок конструктора переносится на новую сделку', async () => {
-        const { useCase, copySnapshot } = build();
-
-        const result = await useCase.execute(dto());
-
-        expect(result.snapshotCopied).toBe(true);
-        expect(copySnapshot).toHaveBeenCalledWith(
-            expect.objectContaining({
-                targetDealId: 200,
-                department: 'service',
-                force: true,
+const setup = (
+    options: { enabled?: boolean; portalFields?: string[] } = {},
+) => {
+    const fake = makeBitrix();
+    const pbx = {
+        init: jest.fn().mockResolvedValue({
+            bitrix: fake.bitrix,
+            PortalModel: makePortalModel({
+                fields: fieldsWithout(...(options.portalFields ?? [])),
             }),
+        }),
+    };
+    const settings = {
+        resolve: jest.fn().mockResolvedValue({
+            supplyLightHandoverEnabled: options.enabled ?? true,
+        }),
+    };
+    const contacts = {
+        sync: jest.fn().mockResolvedValue({
+            contactIds: [11, 12],
+            linked: [],
+            warnings: [],
+        }),
+    };
+    const transfer = {
+        run: jest.fn<Promise<number>, [HandoverContext, unknown]>(() =>
+            Promise.resolve(2),
+        ),
+    };
+    const finder = new ServiceDealFinderService();
+    const useCase = new DirectServiceDealUseCase(
+        pbx as unknown as PBXService,
+        settings as unknown as PortalAppSettingsService,
+        contacts as unknown as InitSupplyContactsService,
+        finder,
+        new HandoverOperationService(),
+        new ServiceDealWriterService(finder),
+        transfer as unknown as ServiceDealTransferService,
+    );
+    return { ...fake, contacts, pbx, transfer, useCase };
+};
+
+describe('DirectServiceDealUseCase', () => {
+    beforeEach(() => {
+        jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+        jest.spyOn(Logger.prototype, 'warn').mockImplementation(
+            () => undefined,
         );
     });
+    afterEach(() => jest.restoreAllMocks());
 
-    it('нет сервисной воронки — понятная ошибка, а не создание в никуда', async () => {
-        const { useCase } = build();
-        const pbx = (
-            useCase as unknown as {
-                pbx: { init: jest.Mock };
-            }
-        ).pbx;
-        const { bitrix, PortalModel } = (await pbx.init()) as {
-            bitrix: unknown;
-            PortalModel: { getDealCategoryByCode: () => unknown };
-        };
-        PortalModel.getDealCategoryByCode = () => undefined;
-        pbx.init.mockResolvedValue({ bitrix, PortalModel });
+    describe('prepare: данные окна', () => {
+        const prepare = (useCase: DirectServiceDealUseCase) =>
+            useCase.prepare({ domain: DOMAIN, sourceDealId: SOURCE_DEAL_ID });
 
-        await expect(useCase.execute(dto())).rejects.toThrow(
-            /нет сервисной воронки/,
-        );
+        it('компания, её рег. лист и id комплектов из сделки', async () => {
+            const { deal, useCase } = setup();
+            deal.get.mockResolvedValue({
+                result: sourceDeal({
+                    UF_CRM_RPA_ARM_COMPLECT_ID: ['7001', '7002'],
+                }),
+            });
+
+            expect(await prepare(useCase)).toEqual({
+                companyId: COMPANY_ID,
+                companyTitle: 'ООО Ромашка',
+                currentRegistrationList: '61-000-001',
+                complectArmIds: ['7001', '7002'],
+                existingServiceDeal: null,
+            });
+        });
+
+        it('сервисная сделка уже есть: приходит вместе с данными', async () => {
+            const { deal, useCase } = setup();
+            deal.getList.mockResolvedValue({
+                result: [{ ID: '300', TITLE: 'ООО Ромашка' }],
+            });
+
+            expect(await prepare(useCase)).toMatchObject({
+                existingServiceDeal: { id: 300, matchedBy: 'link' },
+            });
+        });
+
+        it('компания не прочиталась: окно открывается с пустым рег. листом', async () => {
+            const { company, useCase } = setup();
+            company.get.mockRejectedValue(new Error('timeout'));
+
+            expect(await prepare(useCase)).toMatchObject({
+                companyId: COMPANY_ID,
+                companyTitle: null,
+                currentRegistrationList: null,
+            });
+        });
+
+        it('поля id комплектов на портале нет: пустой список', async () => {
+            const { useCase } = setup({
+                portalFields: ['rpa_arm_complect_id'],
+            });
+
+            expect(await prepare(useCase)).toMatchObject({
+                complectArmIds: [],
+            });
+        });
+
+        it('сделки нет: понятный отказ', async () => {
+            const { deal, useCase } = setup();
+            deal.get.mockResolvedValue({ result: undefined });
+
+            await expect(prepare(useCase)).rejects.toThrow(
+                'Сделка 100 не найдена',
+            );
+        });
     });
 
-    describe('переотправка в отдел сервиса', () => {
-        it('prepare показывает уже созданную сервисную сделку, найденную по связи', async () => {
-            const { useCase, dealGetList } = build({
-                serviceDeals: [
-                    {
-                        ID: '300',
-                        TITLE: 'Гарант-Юрист',
-                        STAGE_ID: 'C5:REG_ONE',
-                        DATE_CREATE: '2026-09-01T10:15:00+03:00',
-                    },
-                ],
+    describe('execute: передача', () => {
+        it('создаёт сервисную сделку и отдаёт итог', async () => {
+            const { contacts, transfer, useCase } = setup();
+            contacts.sync.mockResolvedValue({
+                contactIds: [11],
+                linked: [],
+                warnings: ['контакт 12 не привязан'],
             });
 
-            const result = await useCase.prepare('gsr.bitrix24.ru', 100);
-
-            expect(result.existingServiceDeal).toEqual({
-                id: 300,
-                title: 'Гарант-Юрист',
-                stageId: 'C5:REG_ONE',
-                createdAt: '2026-09-01T10:15:00+03:00',
-                matchedBy: 'link',
+            expect(await useCase.execute(makeDto(), 9)).toEqual({
+                dealId: SERVICE_DEAL_ID,
+                action: 'created',
+                variantsCopied: 2,
+                warnings: ['Контакты: контакт 12 не привязан'],
             });
-            // искали в сервисной воронке по полю-связи с базовой сделкой
-            const [filter] = dealGetList.mock.calls[0] as [
-                Record<string, unknown>,
-            ];
-            expect(filter.CATEGORY_ID).toBe(5);
-            expect(filter.UF_CRM_TO_SALE_DEAL).toEqual(['D_100', '100']);
-        });
-
-        it('нет связи — ищем по компании и честно помечаем находку как вероятную', async () => {
-            const { useCase, dealGetList } = build();
-            dealGetList
-                .mockResolvedValueOnce({ result: [] })
-                .mockResolvedValueOnce({
-                    result: [{ ID: '301', TITLE: 'Старая сервисная' }],
-                });
-
-            const result = await useCase.prepare('gsr.bitrix24.ru', 100);
-
-            expect(result.existingServiceDeal).toMatchObject({
-                id: 301,
-                matchedBy: 'company',
+            const [context, target] = transfer.run.mock.calls[0] ?? [];
+            expect(target).toEqual({
+                dealId: SERVICE_DEAL_ID,
+                action: 'created',
+                isNew: true,
             });
-            const [companyFilter] = dealGetList.mock.calls[1] as [
-                Record<string, unknown>,
-            ];
-            expect(companyFilter.COMPANY_ID).toBe('555');
+            expect(context).toMatchObject({
+                companyId: COMPANY_ID,
+                contactIds: [11],
+                registrationList: '61-000-002',
+                armIds: ['7001', '7002'],
+            });
         });
 
-        it('дублей нет — existingServiceDeal пустой, вопрос менеджеру не задаётся', async () => {
-            const { useCase } = build({ serviceDeals: [] });
+        it.each([
+            ['сотрудник из сессии важнее тела', 9, 9],
+            ['в сессии сотрудника нет: берётся из тела', null, 447],
+        ])('автор: %s', async (_label, actor, expected) => {
+            const { transfer, useCase } = setup();
 
-            const result = await useCase.prepare('gsr.bitrix24.ru', 100);
+            await useCase.execute(makeDto(), actor);
 
-            expect(result.existingServiceDeal).toBeNull();
+            expect(transfer.run.mock.calls[0]?.[0].dto.userId).toBe(expected);
         });
 
-        it('при создании в сделку пишется ссылка на базовую — по ней найдётся дубль', async () => {
-            const { useCase, dealSet } = build();
+        it('рег. лист и id комплектов очищаются от пробелов и повторов', async () => {
+            const { transfer, useCase } = setup();
 
-            const result = await useCase.execute(dto());
-
-            const [fields] = dealSet.mock.calls[0] as [Record<string, unknown>];
-            expect(fields.UF_CRM_TO_SALE_DEAL).toBe('D_100');
-            expect(result.action).toBe('created');
-        });
-
-        it('нет поля связи на портале — сделка всё равно создаётся', async () => {
-            const { useCase, dealSet } = build();
-            const pbx = (useCase as unknown as { pbx: { init: jest.Mock } })
-                .pbx;
-            const { bitrix, PortalModel } = (await pbx.init()) as {
-                bitrix: unknown;
-                PortalModel: {
-                    getDealFieldBitrixIdByCode: (code: string) => string | null;
-                };
-            };
-            PortalModel.getDealFieldBitrixIdByCode = (code: string) =>
-                code === 'to_sale_deal' ? null : `UF_CRM_${code.toUpperCase()}`;
-            pbx.init.mockResolvedValue({ bitrix, PortalModel });
-
-            const result = await useCase.execute(dto());
-
-            expect(result.dealId).toBe(200);
-            const [fields] = dealSet.mock.calls[0] as [Record<string, unknown>];
-            expect(fields.UF_CRM_TO_SALE_DEAL).toBeUndefined();
-        });
-
-        it('update обновляет существующую сделку и не создаёт вторую', async () => {
-            const { useCase, dealSet, dealUpdate } = build();
-
-            const result = await useCase.execute(
-                dto({ mode: 'update', targetDealId: 300 }),
+            await useCase.execute(
+                makeDto({
+                    clientArmId: '  61-000-003 ',
+                    complectArmIds: [' 7001 ', '7001', ''],
+                }),
+                9,
             );
 
-            expect(dealSet).not.toHaveBeenCalled();
-            expect(dealUpdate).toHaveBeenCalledTimes(1);
-            const [dealId, fields] = dealUpdate.mock.calls[0] as [
-                number,
-                Record<string, unknown>,
-            ];
-            expect(dealId).toBe(300);
-            expect(fields.ASSIGNED_BY_ID).toBe('77');
-            expect(fields.UF_CRM_NOTE).toBe('от менеджера');
-            expect(result).toMatchObject({ dealId: 300, action: 'updated' });
-        });
-
-        it('update без targetDealId — ошибка, а не молчаливое создание дубля', async () => {
-            const { useCase, dealSet } = build();
-
-            await expect(
-                useCase.execute(dto({ mode: 'update' })),
-            ).rejects.toThrow(/targetDealId/);
-            expect(dealSet).not.toHaveBeenCalled();
-        });
-
-        it('update: слепок конструктора перезаписывается с force', async () => {
-            const { useCase, copySnapshot } = build();
-
-            await useCase.execute(dto({ mode: 'update', targetDealId: 300 }));
-
-            expect(copySnapshot).toHaveBeenCalledWith(
-                expect.objectContaining({ targetDealId: 300, force: true }),
-            );
-        });
-
-        it('update: варианты, которые уже есть у сделки, повторно не переносятся', async () => {
-            const { useCase } = build({
-                variants: [{ smartId: 1 }],
-                targetVariants: [{ smartId: 9 }],
+            expect(transfer.run.mock.calls[0]?.[0]).toMatchObject({
+                registrationList: '61-000-003',
+                armIds: ['7001'],
             });
-
-            const result = await useCase.execute(
-                dto({ mode: 'update', targetDealId: 300 }),
-            );
-
-            expect(result.variantsCopied).toBe(0);
         });
+
+        it.each<[string, Partial<DirectServiceDealDto>, RegExp]>([
+            [
+                'перезаключение',
+                { flow: InitSupplyFlow.RENEWAL },
+                /только поставка/,
+            ],
+            ['конструктор без сделки', { dealId: null }, /без сделки/],
+        ])('%s: отказ до обращения к Битриксу', async (_label, over, text) => {
+            const { deal, useCase } = setup();
+
+            const result = useCase.execute(makeDto(over), 9);
+
+            await expect(result).rejects.toBeInstanceOf(UserInputException);
+            await expect(result).rejects.toThrow(text);
+            expect(deal.get).not.toHaveBeenCalled();
+        });
+    });
+
+    it('настройка портала выключена: закрыты обе ручки', async () => {
+        const { pbx, useCase } = setup({ enabled: false });
+
+        await expect(useCase.execute(makeDto(), 9)).rejects.toThrow(
+            /выключена в настройках портала/,
+        );
+        await expect(
+            useCase.prepare({ domain: DOMAIN, sourceDealId: SOURCE_DEAL_ID }),
+        ).rejects.toThrow(/выключена в настройках портала/);
+        expect(pbx.init).not.toHaveBeenCalled();
     });
 });

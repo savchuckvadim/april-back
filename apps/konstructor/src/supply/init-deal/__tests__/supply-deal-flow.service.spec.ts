@@ -1,4 +1,4 @@
-import { BitrixService, IBxRpaItem } from '@lib/bitrix';
+import { BitrixService, IBXDeal, IBxRpaItem } from '@lib/bitrix';
 import { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
 import { SupplyDealFlowService } from '../services/supply-deal-flow.service';
 
@@ -101,6 +101,28 @@ describe('SupplyDealFlowService', () => {
         });
 
         expect(values).toEqual({ UF_CRM_NOTE: 'важное' });
+    });
+
+    it('из уже прочитанной сделки: тот же отбор без запроса в Битрикс', () => {
+        const get = jest.fn();
+        const service = new SupplyDealFlowService(
+            bitrixWith({ deal: { get } }),
+            portalModelWith(),
+        );
+
+        const values = service.pickBaseDealValues(
+            {
+                ID: 100,
+                TITLE: 'Базовая',
+                UF_CRM_NOTE: 'важное',
+                UF_CRM_EMPTY: '',
+                UF_CRM_NOTE2: 'перетирать нельзя',
+            } as unknown as IBXDeal,
+            { UF_CRM_NOTE2: 'из формы' } as unknown as Partial<IBXDeal>,
+        );
+
+        expect(values).toEqual({ UF_CRM_NOTE: 'важное' });
+        expect(get).not.toHaveBeenCalled();
     });
 
     it('базовая сделка не прочиталась — пустой набор, а не падение', async () => {

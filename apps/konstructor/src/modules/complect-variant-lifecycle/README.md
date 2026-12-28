@@ -10,8 +10,10 @@
 
 | Когда | Кто | Что ставит |
 | --- | --- | --- |
-| вариант уехал в сервисную сделку (робот поставки/перезаключения) | `InitDealUseCase.closeSourceVariants` → `markSuccess` | `cvar_success` («Успех») исходному элементу |
+| вариант уехал в сервисную сделку (робот поставки/перезаключения) | `init-deal/services/close-source-variants.ts` → `markSuccess` | `cvar_success` («Успех») исходному элементу |
 | вариант остался на сделке и не был закрыт раньше | тот же шаг → `markRejected` | `cvar_failed` («Не состоялся») |
+| облегчённая передача в сервис без заявки RPA (`supply/direct-service-deal`) | `ServiceDealTransferService` → `markStageForward`, затем `closeSourceVariants` | участникам `cvar_supply` («Поставка») до переноса, поэтому копия приезжает с этой стадией; исходным после переноса те же «Успех» / «Не состоялся» |
+| облегчённая передача обновила сервисную сделку | тот же шаг, копии прошлой передачи | `cvar_failed` («Не состоялся») прежним копиям |
 | менеджер отправил заявку поставки (`init-supply`), вариант в неё не вошёл | `InitSupplyUseCase.closeLeftoutVariants` → `markRejected` | `cvar_failed` («Не состоялся») |
 | менеджер нажал «Сделать текущим» / «Отклонить» | легаси-фронт, `complect-variant-thunk` | `cvar_current` / `cvar_rejected` |
 

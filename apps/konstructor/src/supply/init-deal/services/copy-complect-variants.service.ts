@@ -37,9 +37,26 @@ export interface CopyComplectVariantsResult {
      * ИСХОДНЫЕ элементы, которые остались на старой сделке и ещё не закрыты:
      * неучастники отбора. Их робот помечает «Не состоялся». Уже финальные
      * (успех / отклонён / не состоялся) сюда не попадают — переписывать ручное
-     * решение менеджера нельзя.
+     * решение менеджера нельзя. При `replaceExisting` здесь же прежние копии
+     * сервисной сделки, которые заменили новые наборы.
      */
     notMovedSourceIds: number[];
+}
+
+/** Чем облегчённая передача (direct-service-deal) отличается от робота. */
+export interface CopyComplectVariantsOptions {
+    /**
+     * Элементы, которые продаёт менеджер. Заявки RPA нет, и остальные варианты
+     * сделки к этому моменту ещё не закрыты (в пути через RPA их закрывает
+     * init-supply). Пусто — едут все незакрытые.
+     */
+    participantIds?: readonly number[];
+    /**
+     * Обновление уже созданной сервисной сделки: новые наборы встают на место
+     * прежних, прежние копии попадают в `notMovedSourceIds`. Без признака
+     * сделка с вариантами считается повтором робота, перенос пропускается.
+     */
+    replaceExisting?: boolean;
 }
 
 /** Перенос не состоялся: смарта нет, вариантов нет или робот идёт повторно. */
@@ -102,6 +119,7 @@ export class CopyComplectVariantsService {
         sourceDealId: number,
         targetDealId: number,
         userId: number | null,
+        options: CopyComplectVariantsOptions = {},
     ): Promise<CopyComplectVariantsResult> {
         const portalSmart = this.portalModel.getSmartByType(
             COMPLECT_VARIANT_SMART_TYPE,
@@ -127,7 +145,7 @@ export class CopyComplectVariantsService {
             domain,
             targetDealId,
         );
-        if (alreadyInTarget.length) {
+        if (alreadyInTarget.length && !options.replaceExisting) {
             this.logger.log(
                 `${domain}: в сделке ${targetDealId} уже ${alreadyInTarget.length} вариант(ов) — перенос пропущен`,
             );
@@ -155,7 +173,11 @@ export class CopyComplectVariantsService {
             });
         }
 
-        const selected = selectVariantsToCopy(candidates);
+        const participants = new Set(options.participantIds);
+        const selected = selectVariantsToCopy(candidates).filter(
+            candidate =>
+                !participants.size || participants.has(candidate.sourceItemId),
+        );
         const movedSourceIds: number[] = [];
         // id исходного элемента → id его копии на новой сделке
         const copyIds = new Map<number, number>();
@@ -220,6 +242,13 @@ export class CopyComplectVariantsService {
                     !isFinalVariantStage(candidate.stageId),
             )
             .map(candidate => candidate.sourceItemId);
+        // новые наборы встали на место прежних копий: две сборки сразу дали бы
+        // сервису договор с двойным составом
+        if (movedSourceIds.length) {
+            for (const replaced of alreadyInTarget) {
+                if (replaced.smartId) notMovedSourceIds.push(replaced.smartId);
+            }
+        }
 
         this.logger.log(
             `${domain}: вариантов ${variants.length}, отобрано ${selected.length}, перенесено ${copied} (сделка ${sourceDealId} → ${targetDealId})`,

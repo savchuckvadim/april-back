@@ -256,6 +256,88 @@ describe('CopyComplectVariantsService', () => {
         expect(itemAdd).toHaveBeenCalledTimes(2);
     });
 
+    describe('облегчённая передача (без заявки RPA)', () => {
+        const smart = { entityTypeId: ENTITY_TYPE_ID, crm: 'T416_' };
+
+        it('едут участники, остальные незакрытые идут на закрытие', async () => {
+            const { bitrix, itemAdd } = makeBitrix({
+                5003: 'DT1046_1:REJECTED',
+            });
+            const service = new CopyComplectVariantsService(
+                bitrix,
+                portalModelWith(smart),
+                makeInnerDeal([
+                    { smartId: 5001 },
+                    { smartId: 5002 },
+                    { smartId: 5003 },
+                ]).innerDeal,
+            );
+
+            expect(
+                await service.copy('d.ru', 100, 200, 7, {
+                    participantIds: [5002],
+                }),
+            ).toMatchObject({
+                copied: 1,
+                movedSourceIds: [5002],
+                notMovedSourceIds: [5001],
+            });
+            expect(itemAdd).toHaveBeenCalledTimes(1);
+        });
+
+        it('обновление: новый набор едет, прежние копии идут на закрытие', async () => {
+            const { bitrix, itemAdd } = makeBitrix();
+            const service = new CopyComplectVariantsService(
+                bitrix,
+                portalModelWith(smart),
+                makeInnerDeal(
+                    [{ smartId: 5001 }],
+                    [{ smartId: 8001 }],
+                ).innerDeal,
+            );
+
+            expect(
+                await service.copy('d.ru', 100, 200, 7, {
+                    participantIds: [5001],
+                    replaceExisting: true,
+                }),
+            ).toMatchObject({
+                copied: 1,
+                movedSourceIds: [5001],
+                notMovedSourceIds: [8001],
+            });
+            expect(itemAdd).toHaveBeenCalledTimes(1);
+        });
+
+        it('обновление без новых наборов: прежние копии остаются, чужой открытый вариант снимается', async () => {
+            const { bitrix, itemAdd } = makeBitrix({
+                5001: 'DT1046_1:SUCCESS',
+            });
+            const { innerDeal, updateSettings } = makeInnerDeal(
+                [{ smartId: 5001 }],
+                [{ smartId: 8001 }],
+                { source: composition({ openVariantSmartId: 5001 }) },
+            );
+            const service = new CopyComplectVariantsService(
+                bitrix,
+                portalModelWith(smart),
+                innerDeal,
+            );
+
+            expect(
+                await service.copy('d.ru', 100, 200, 7, {
+                    replaceExisting: true,
+                }),
+            ).toMatchObject({ movedSourceIds: [], notMovedSourceIds: [] });
+            expect(itemAdd).not.toHaveBeenCalled();
+            expect(updateSettings).toHaveBeenCalledWith(
+                'd.ru',
+                200,
+                expect.objectContaining({ openVariantSmartId: null }),
+            );
+        });
+    });
+
     it('слепок каждого варианта привязывается к НОВОМУ элементу смарта', async () => {
         const { bitrix } = makeBitrix();
         const { innerDeal, copySnapshot } = makeInnerDeal([{ smartId: 5001 }]);

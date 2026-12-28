@@ -93,6 +93,7 @@ const FEATURES = [
         settingGroups: [
             'konstructor_features',
             'konstructor_alerts',
+            'supply_handover',
             'onec_invoices',
             'requisites_lookup',
             'invoice_pay_link',
