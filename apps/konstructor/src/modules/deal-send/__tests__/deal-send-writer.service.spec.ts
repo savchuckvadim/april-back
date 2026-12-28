@@ -1,6 +1,12 @@
 import { BitrixService } from '@lib/bitrix';
-import { DealSendWriterService } from '../services/deal-send-writer.service';
+import { getCallContext, runAsInteractive } from '@lib/core/call-context';
+import { DealWriteRejectedException } from '../lib/deal-write-rejected.exception';
+import {
+    DEAL_WRITE_OPERATION,
+    DealSendWriterService,
+} from '../services/deal-send-writer.service';
 import { DealSendJobDto } from '../dto/deal-send-job.dto';
+import { bitrixError, lostAnswer } from './deal-send.fixtures';
 
 const makeBitrix = () => {
     const bitrix = {
@@ -61,6 +67,61 @@ describe('DealSendWriterService', () => {
             /строки — .*ACCESS_DENIED/,
         );
         expect(bitrix.deal.update).toHaveBeenCalledTimes(1);
+    });
+
+    // повтор ядра через 30 с лёг бы поверх сохранения, которое прошло за это время
+    it('ядро Битрикса запись не повторяет: это делает задание', async () => {
+        const { bitrix, writer } = makeBitrix();
+        const contexts: ReturnType<typeof getCallContext>[] = [];
+        const remember = () => {
+            contexts.push(getCallContext());
+            return Promise.resolve({ result: true });
+        };
+        bitrix.deal.update.mockImplementation(remember);
+        bitrix.productRow.set.mockImplementation(remember);
+
+        await runAsInteractive('konstructor-deal-send', () =>
+            writer.write(job()),
+        );
+
+        const context = {
+            callClass: 'interactive',
+            source: 'konstructor-deal-send',
+            operation: DEAL_WRITE_OPERATION,
+            requestRetries: 0,
+        };
+        expect(contexts).toEqual([context, context]);
+    });
+
+    describe('Битрикс отверг запись', () => {
+        it('все упавшие шаги отвергнуты — долго повторять нечего', async () => {
+            const { bitrix, writer } = makeBitrix();
+            bitrix.deal.update.mockRejectedValue(
+                bitrixError(400, 'ERROR_CORE'),
+            );
+
+            const error: unknown = await writer
+                .write(job())
+                .catch((cause: unknown) => cause);
+
+            expect(error).toBeInstanceOf(DealWriteRejectedException);
+            expect((error as Error).message).toContain('ERROR_CORE');
+        });
+
+        it('второй шаг упал без ответа — сбой временный, задание повторит', async () => {
+            const { bitrix, writer } = makeBitrix();
+            bitrix.deal.update.mockRejectedValue(
+                bitrixError(400, 'ERROR_CORE'),
+            );
+            bitrix.productRow.set.mockRejectedValue(lostAnswer());
+
+            const error: unknown = await writer
+                .write(job())
+                .catch((cause: unknown) => cause);
+
+            expect(error).toBeInstanceOf(Error);
+            expect(error).not.toBeInstanceOf(DealWriteRejectedException);
+        });
     });
 
     it('строки не переданы — их не трогаем', async () => {

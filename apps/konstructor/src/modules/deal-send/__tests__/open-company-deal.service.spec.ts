@@ -7,12 +7,19 @@ import { bitrixError, lostAnswer, REQUEST_KEY } from './deal-send.fixtures';
 
 const COMPANY_ID = '117699';
 const DEAL = { ID: '777', STAGE_ID: 'C97:NEW', STAGE_SEMANTIC_ID: 'P' };
+const COLLEAGUE_DEAL = { ...DEAL, ASSIGNED_BY_ID: '12' };
 
 const setup = (deals: unknown = []) => {
     const getList = jest.fn().mockResolvedValue({ result: deals });
+    const getUser = jest.fn().mockResolvedValue({
+        result: [{ NAME: 'Пётр', LAST_NAME: 'Иванов' }],
+    });
     const check = (companyId: string | undefined = COMPANY_ID) =>
         new OpenCompanyDealService().assertNone(
-            { deal: { getList } } as unknown as BitrixService,
+            {
+                deal: { getList },
+                user: { get: getUser },
+            } as unknown as BitrixService,
             {
                 companyId,
                 categoryId: '97',
@@ -20,7 +27,7 @@ const setup = (deals: unknown = []) => {
                 requestKey: REQUEST_KEY,
             },
         );
-    return { getList, check };
+    return { getList, getUser, check };
 };
 
 describe('OpenCompanyDealService: одна открытая сделка на компанию', () => {
@@ -30,7 +37,13 @@ describe('OpenCompanyDealService: одна открытая сделка на к
         await expect(check()).resolves.toBeUndefined();
         expect(getList).toHaveBeenCalledWith(
             { COMPANY_ID, CATEGORY_ID: '97', CLOSED: 'N' },
-            ['ID', 'STAGE_ID', 'STAGE_SEMANTIC_ID', 'ORIGIN_ID'],
+            [
+                'ID',
+                'STAGE_ID',
+                'STAGE_SEMANTIC_ID',
+                'ORIGIN_ID',
+                'ASSIGNED_BY_ID',
+            ],
             { ID: 'DESC' },
         );
     });
@@ -50,6 +63,28 @@ describe('OpenCompanyDealService: одна открытая сделка на к
         await expect(
             setup([{ ID: '777', STAGE_ID: 'C97:NEW' }]).check(),
         ).rejects.toThrow('№ 777');
+    });
+
+    // сделку коллеги менеджер может не видеть, и ⟳ её не откроет
+    it('отказ называет, кто ведёт сделку', async () => {
+        const { getUser, check } = setup([COLLEAGUE_DEAL]);
+
+        await expect(check()).rejects.toThrow(
+            '№ 777, её ведёт Иванов Пётр. Нажмите ⟳: сделка откроется, если у вас есть к ней доступ',
+        );
+        expect(getUser).toHaveBeenCalledWith({ ID: '12' }, [
+            'NAME',
+            'LAST_NAME',
+        ]);
+    });
+
+    it('имя не прочиталось — отказ тот же, без имени', async () => {
+        const { getUser, check } = setup([COLLEAGUE_DEAL]);
+        getUser.mockRejectedValue(lostAnswer());
+
+        await expect(check()).rejects.toThrow(
+            new OpenCompanyDealException(777),
+        );
     });
 
     it.each([

@@ -9,8 +9,10 @@ import { resolveQueueConcurrency } from '@lib/queue/concurrency/resolve-queue-co
 import { DealCreateJobDto } from '../dto/deal-create-job.dto';
 import { DealSendJobDto } from '../dto/deal-send-job.dto';
 import { DealCreateRejectedException } from '../lib/deal-create-rejected.exception';
+import { DealWriteRejectedException } from '../lib/deal-write-rejected.exception';
 import { OpenCompanyDealException } from '../lib/open-company-deal.exception';
 import {
+    DEAL_WRITE_REJECTED_ATTEMPTS,
     dealSendLatestKey,
     describeDealSendError,
 } from '../lib/deal-send-job.options';
@@ -89,9 +91,7 @@ export class DealSendProcessor {
                 },
             );
         } catch (error) {
-            this.logger.error(
-                `${describeJob(job)} не записана (${attemptOf(job)}) — ${describeDealSendError(error)}`,
-            );
+            await this.noteFailure(job, error);
             throw error;
         }
     }
@@ -111,15 +111,20 @@ export class DealSendProcessor {
                 () => this.createJob.run(job),
             );
         } catch (error) {
-            // следующая попытка получит тот же отказ
-            if (error instanceof DealCreateRejectedException) {
-                await job.discard();
-            }
-            this.logger.error(
-                `${describeJob(job)}: сбой (${attemptOf(job)}) — ${describeDealSendError(error)}`,
-            );
+            await this.noteFailure(job, error);
             throw error;
         }
+    }
+
+    /** Сбой попытки: строка в журнал, а повторять нечего — задание закончено. */
+    private async noteFailure(
+        job: Job<DealSendJobDto | DealCreateJobDto>,
+        error: unknown,
+    ): Promise<void> {
+        if (isFinalRefusal(error, job)) await job.discard();
+        this.logger.error(
+            `${describeJob(job)}: сбой (${attemptOf(job)}) — ${describeDealSendError(error)}`,
+        );
     }
 
     /**
@@ -140,6 +145,12 @@ export class DealSendProcessor {
         );
     }
 }
+
+/** Битрикс отказал, и следующая попытка получит тот же ответ. */
+const isFinalRefusal = (error: unknown, job: Job): boolean =>
+    error instanceof DealCreateRejectedException ||
+    (error instanceof DealWriteRejectedException &&
+        job.attemptsMade + 1 >= DEAL_WRITE_REJECTED_ATTEMPTS);
 
 /** «konstructor-deal-send: портал сделка 217301, operationId …» для логов. */
 const describeJob = (job: Job<DealSendJobDto | DealCreateJobDto>): string =>

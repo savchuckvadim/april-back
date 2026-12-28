@@ -15,6 +15,8 @@ export interface DealCreateJobDto {
     productRows?: IBXProductRowRow[];
     /** Сборка конструктора; сохранена под сделкой — из задания убирается. */
     snapshot?: DealCreateSnapshotDto | null;
+    /** Сборка новее той, что уже лежит под сделкой: её кладём поверх. */
+    isSnapshotNewer?: boolean;
     /** Сделка появилась: её номер статус отдаёт фронту. */
     dealId?: number;
 }

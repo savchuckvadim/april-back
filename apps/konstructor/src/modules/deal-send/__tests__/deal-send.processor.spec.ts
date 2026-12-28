@@ -4,11 +4,17 @@ import { PBXService } from '@lib/pbx';
 import { DealCreateJobDto } from '../dto/deal-create-job.dto';
 import { DealSendJobDto } from '../dto/deal-send-job.dto';
 import { DealCreateRejectedException } from '../lib/deal-create-rejected.exception';
+import { DealWriteRejectedException } from '../lib/deal-write-rejected.exception';
 import { OpenCompanyDealException } from '../lib/open-company-deal.exception';
 import { DealSendProcessor } from '../processor/deal-send.processor';
 import { DealCreateJobService } from '../services/deal-create-job.service';
 import { DealSendLatestService } from '../services/deal-send-latest.service';
-import { DOMAIN, makeRedis, REQUEST_KEY } from './deal-send.fixtures';
+import {
+    bitrixError,
+    DOMAIN,
+    makeRedis,
+    REQUEST_KEY,
+} from './deal-send.fixtures';
 
 const OPERATION_ID = '6f2c1d4e-8a7b-4c3d-9e1f-0a1b2c3d4e5f';
 const LATEST_KEY = `konstructor:deal-send:latest:${DOMAIN}:deal:217301`;
@@ -35,7 +41,7 @@ const job = (extra: Record<string, unknown> = {}): Job<DealSendJobDto> =>
         id: OPERATION_ID,
         name: 'konstructor-deal-send',
         attemptsMade: 0,
-        opts: { attempts: 3 },
+        opts: { attempts: 5 },
         data: {
             domain: DOMAIN,
             dealId: 217301,
@@ -142,6 +148,56 @@ describe('DealSendProcessor', () => {
             await processor.handle(job());
 
             expect(bitrix.deal.update).toHaveBeenCalled();
+        });
+    });
+
+    // причину отказа менеджер ждёт у экрана, а четвёртый повтор её не изменит
+    describe('Битрикс отверг поля или строки', () => {
+        it('обычное сохранение: третья попытка — последняя', async () => {
+            const { processor, bitrix } = makeProcessor();
+            bitrix.deal.update.mockRejectedValue(
+                bitrixError(400, 'ERROR_CORE'),
+            );
+            const discard = jest.fn().mockResolvedValue(undefined);
+
+            await expect(
+                processor.handle(job({ attemptsMade: 1, discard })),
+            ).rejects.toBeInstanceOf(DealWriteRejectedException);
+            expect(discard).not.toHaveBeenCalled();
+
+            await expect(
+                processor.handle(job({ attemptsMade: 2, discard })),
+            ).rejects.toBeInstanceOf(DealWriteRejectedException);
+            expect(discard).toHaveBeenCalledTimes(1);
+        });
+
+        it('новая сделка: правило то же', async () => {
+            const { processor, createJob } = makeProcessor();
+            const reason = new DealWriteRejectedException('поля — ERROR_CORE');
+            createJob.run.mockRejectedValue(reason);
+            const second = createJobOf({ attemptsMade: 1 });
+            const third = createJobOf({ attemptsMade: 2 });
+
+            await expect(processor.handleCreate(second.job)).rejects.toBe(
+                reason,
+            );
+            expect(second.discard).not.toHaveBeenCalled();
+
+            await expect(processor.handleCreate(third.job)).rejects.toBe(
+                reason,
+            );
+            expect(third.discard).toHaveBeenCalledTimes(1);
+        });
+
+        it('сбой временный — задание повторяет до последней попытки', async () => {
+            const { processor, bitrix } = makeProcessor();
+            bitrix.deal.update.mockRejectedValue(bitrixError(500, 'INTERNAL'));
+            const discard = jest.fn().mockResolvedValue(undefined);
+
+            await expect(
+                processor.handle(job({ attemptsMade: 3, discard })),
+            ).rejects.toThrow('INTERNAL');
+            expect(discard).not.toHaveBeenCalled();
         });
     });
 

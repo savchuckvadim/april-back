@@ -22,7 +22,8 @@ export interface OpenCompanyDealScope {
  *
  * Правило то же, что у входа конструктора из карточки компании: не закрыта,
  * семантика стадии «в работе», стадия не из финальных. Строже его делать
- * нельзя: вход сделку бы не открыл, а создать новую здесь бы не дали.
+ * нельзя: вход сделку бы не открыл, а создать новую здесь бы не дали. Разница
+ * одна: вход видит сделки правами менеджера, а здесь видны и сделки коллег.
  */
 @Injectable()
 export class OpenCompanyDealService {
@@ -38,8 +39,31 @@ export class OpenCompanyDealService {
         );
         // свою сделку (ответ Битрикса не дошёл) вернёт поиск по метке
         const isOurs = open.some(deal => deal.ORIGIN_ID === scope.requestKey);
-        if (open.length && !isOurs) {
-            throw new OpenCompanyDealException(Number(open[0].ID));
+        if (!open.length || isOurs) return;
+        const [deal] = open;
+        throw new OpenCompanyDealException(
+            Number(deal.ID),
+            await this.responsibleOf(bitrix, deal),
+        );
+    }
+
+    /** Кто ведёт сделку; имя не прочиталось — отказ обходится без него. */
+    private async responsibleOf(
+        bitrix: BitrixService,
+        { ASSIGNED_BY_ID }: IBXDeal,
+    ): Promise<string | null> {
+        if (!ASSIGNED_BY_ID) return null;
+        try {
+            const response = await bitrix.user.get({ ID: ASSIGNED_BY_ID }, [
+                'NAME',
+                'LAST_NAME',
+            ]);
+            const user = response?.result?.[0];
+            return (
+                [user?.LAST_NAME, user?.NAME].filter(Boolean).join(' ') || null
+            );
+        } catch {
+            return null;
         }
     }
 
@@ -54,7 +78,13 @@ export class OpenCompanyDealService {
                     CATEGORY_ID: categoryId,
                     CLOSED: 'N',
                 },
-                ['ID', 'STAGE_ID', 'STAGE_SEMANTIC_ID', 'ORIGIN_ID'],
+                [
+                    'ID',
+                    'STAGE_ID',
+                    'STAGE_SEMANTIC_ID',
+                    'ORIGIN_ID',
+                    'ASSIGNED_BY_ID',
+                ],
                 { ID: 'DESC' },
             );
             // ответ без списка «сделок нет» не означает

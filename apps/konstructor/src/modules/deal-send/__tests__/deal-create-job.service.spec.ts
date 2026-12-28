@@ -200,13 +200,15 @@ describe('DealCreateJobService: новая сделка фоном', () => {
     });
 
     describe('сборка под сделкой', () => {
-        it('база ответила со второго раза — сборка ложится следом за полями', async () => {
-            const { innerDeals, job, run } = setup();
+        // поля Битрикс может не принять вовсе, а вкладку уже закрыли
+        it('база ответила со второго раза — сборка ложится раньше полей', async () => {
+            const { innerDeals, bitrix, job, run } = setup();
             innerDeals.upsertSnapshot.mockRejectedValueOnce(
                 new Error('база недоступна'),
             );
+            bitrix.deal.update.mockRejectedValue(new Error('таймаут'));
 
-            await expect(run()).resolves.toEqual({ fields: 1, rows: 1 });
+            await expect(run()).rejects.toThrow('таймаут');
 
             expect(innerDeals.upsertSnapshot).toHaveBeenCalledTimes(2);
             expect(job.data.snapshot).toBeNull();
@@ -251,6 +253,20 @@ describe('DealCreateJobService: новая сделка фоном', () => {
             expect(innerDeals.upsertSnapshot).toHaveBeenCalledTimes(1);
             expect(redis.store.get(DEAL_KEY)).toBe(OPERATION_ID);
         });
+
+        it('сборку прошлого нажатия заменяем и тогда, когда база ответила не сразу', async () => {
+            const { innerDeals, job, saveByOther, run } = setup();
+            innerDeals.findSnapshot.mockResolvedValue({ rows: '{"old":1}' });
+            innerDeals.upsertSnapshot.mockRejectedValueOnce(
+                new Error('база недоступна'),
+            );
+            saveByOther(PRESSED_AT - 1);
+
+            await expect(run()).resolves.toEqual({ fields: 1, rows: 1 });
+
+            expect(innerDeals.upsertSnapshot).toHaveBeenCalledTimes(2);
+            expect(job.data.snapshot).toBeNull();
+        });
     });
 
     describe('пишет последнее сохранение', () => {
@@ -264,7 +280,9 @@ describe('DealCreateJobService: новая сделка фоном', () => {
             expect(job.data.dealId).toBe(DEAL_ID);
             expect(innerDeals.upsertSnapshot).not.toHaveBeenCalled();
             expect(bitrix.deal.update).not.toHaveBeenCalled();
-            expect(redis.store.has(DEAL_KEY)).toBe(false);
+            // отметка сделки — за этим заданием: позднее нажатие новее её и
+            // заменит сборку, которую успеет сохранить вкладка этого
+            expect(redis.store.get(DEAL_KEY)).toBe(OPERATION_ID);
         });
 
         // сделка появилась без ответа: её открыли из CRM и сохранили раньше задания

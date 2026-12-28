@@ -54,11 +54,17 @@ export class DealCreateJobService {
         const write: DealSendJobDto = { domain, dealId, fields, productRows };
         const isSuperseded = () => this.isSuperseded(job, write);
         if (await isSuperseded()) return SUPERSEDED;
+        const isBuildSaved = await this.saveLateBuild(job, dealId);
         const result = await new DealSendWriterService(bitrix).write(
             write,
             isSuperseded,
         );
-        await this.saveLateBuild(job, dealId);
+        // вкладку могли закрыть, и сохранить сборку больше некому: повторяем
+        if (!isBuildSaved) {
+            throw new Error(
+                `${domain} сделка ${dealId}: сборка конструктора не сохранена`,
+            );
+        }
         return result;
     }
 
@@ -74,14 +80,21 @@ export class DealCreateJobService {
             companyId: createFields.COMPANY_ID,
             requestKey,
         });
+        // отметку ставим и тогда, когда нажали ещё раз: позднее нажатие увидит её
+        // и заменит сборку, которую успела сохранить прежняя вкладка
+        const order = await this.latest.markUnlessLater(
+            dealSendLatestKey({ domain, dealId }),
+            job,
+        );
+        const isOutdated =
+            order === 'outdated' || (await this.isPressedAgain(job));
+        const data = { ...job.data, dealId, isSnapshotNewer: order === 'next' };
         // до номера в статусе: то, что сохранит открытая вкладка, должно быть позже
-        const isBuildSaved =
-            (await this.isPressedAgain(job)) ||
-            (await this.placeBuild(job, dealId));
+        const isBuildSettled =
+            isOutdated || (await this.saveBuild(data, dealId));
         await job.update({
-            ...job.data,
-            dealId,
-            snapshot: isBuildSaved ? null : job.data.snapshot,
+            ...data,
+            snapshot: isBuildSettled ? null : data.snapshot,
         });
         return dealId;
     }
@@ -137,32 +150,18 @@ export class DealCreateJobService {
         );
     }
 
-    /** Место сборки среди сохранений сделки; false — база не ответила. */
-    private async placeBuild(
-        job: Job<DealCreateJobDto>,
-        dealId: number,
-    ): Promise<boolean> {
-        const order = await this.latest.markUnlessLater(
-            dealSendLatestKey({ domain: job.data.domain, dealId }),
-            job,
-        );
-        if (order === 'outdated') return true;
-        // сделку создало прошлое нажатие: его сборку это нажатие заменяет
-        return this.saveBuild(job.data, dealId, order === 'next');
-    }
-
     /**
-     * Сборка под сделкой, у которой её ещё нет: сделку могли открыть из CRM и
-     * собрать в ней заново. false — база не ответила.
+     * Сборка под сделкой. Там уже есть другая — остаётся она: сделку могли
+     * открыть из CRM и собрать в ней заново. Исключение — сборка прошлого
+     * нажатия, её заменяем. false — база не ответила.
      */
     private async saveBuild(
-        { domain, snapshot }: DealCreateJobDto,
+        { domain, snapshot, isSnapshotNewer }: DealCreateJobDto,
         dealId: number,
-        isReplacing = false,
     ): Promise<boolean> {
         if (!snapshot) return true;
         try {
-            const saved = isReplacing
+            const saved = isSnapshotNewer
                 ? null
                 : await this.innerDeals.findSnapshot(domain, dealId, null);
             if (!saved?.rows) {
@@ -182,19 +181,16 @@ export class DealCreateJobService {
     }
 
     /**
-     * Сборка не легла вместе со сделкой. Вкладку могли закрыть, и сохранить её
-     * больше некому: задание не закончено, пока сборки нет.
+     * Сборка не легла вместе со сделкой. Сохраняем её раньше полей: Битрикс
+     * может их так и не принять. false — база всё ещё не отвечает.
      */
     private async saveLateBuild(
         job: Job<DealCreateJobDto>,
         dealId: number,
-    ): Promise<void> {
-        if (!job.data.snapshot) return;
-        if (!(await this.saveBuild(job.data, dealId))) {
-            throw new Error(
-                `${job.data.domain} сделка ${dealId}: сборка конструктора не сохранена`,
-            );
-        }
+    ): Promise<boolean> {
+        if (!job.data.snapshot) return true;
+        if (!(await this.saveBuild(job.data, dealId))) return false;
         await job.update({ ...job.data, snapshot: null });
+        return true;
     }
 }
