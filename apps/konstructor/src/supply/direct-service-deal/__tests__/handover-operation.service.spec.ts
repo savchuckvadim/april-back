@@ -1,14 +1,13 @@
 import { ConflictException, Logger } from '@nestjs/common';
-import type { RedisService } from '@lib/core/redis/redis.service';
-import { createInMemoryLockRedis } from '@lib/core/redis/testing/in-memory-lock-redis';
-import { createInMemoryRedis } from '@lib/core/redis/testing/in-memory-redis';
 import type { DirectServiceDealResponseDto } from '../dto/direct-service-deal.dto';
 import { HandoverOperationService } from '../services/handover-operation.service';
+import { makeHandoverRedis } from './handover-redis.fixture';
 
 const KEY = {
     domain: 'gsr.bitrix24.ru',
     sourceDealId: 100,
     operationId: 'операция-1',
+    fingerprint: 'данные-1',
 };
 
 const RESPONSE: DirectServiceDealResponseDto = {
@@ -16,29 +15,6 @@ const RESPONSE: DirectServiceDealResponseDto = {
     action: 'created',
     variantsCopied: 1,
     warnings: [],
-};
-
-/** Замки и ответы в одном Redis: у каждой заготовки только свои команды. */
-const makeRedis = () => {
-    const cache = createInMemoryRedis();
-    const lock = createInMemoryLockRedis();
-    const answers = cache.redis.getClient();
-    const client = {
-        status: 'ready',
-        get: (key: string) => answers.get(key),
-        set: (key: string, ...rest: never[]) =>
-            (key.includes(':lock:')
-                ? (lock.client.set as (...args: unknown[]) => unknown)
-                : (answers.set.bind(answers) as (
-                      ...args: unknown[]
-                  ) => unknown))(key, ...rest),
-        eval: (...args: never[]) =>
-            (lock.client.eval as (...params: unknown[]) => unknown)(...args),
-    };
-    return {
-        lock,
-        redis: { getClient: () => client } as unknown as RedisService,
-    };
 };
 
 describe('HandoverOperationService', () => {
@@ -50,7 +26,7 @@ describe('HandoverOperationService', () => {
     afterEach(() => jest.restoreAllMocks());
 
     it('повтор с тем же ключом получает готовый ответ, работа идёт один раз', async () => {
-        const service = new HandoverOperationService(makeRedis().redis);
+        const service = new HandoverOperationService(makeHandoverRedis().redis);
         const work = jest.fn().mockResolvedValue(RESPONSE);
 
         expect(await service.run(KEY, work)).toEqual(RESPONSE);
@@ -59,8 +35,18 @@ describe('HandoverOperationService', () => {
         expect(work).toHaveBeenCalledTimes(1);
     });
 
+    it('повтор с поправленными данными выполняется заново', async () => {
+        const service = new HandoverOperationService(makeHandoverRedis().redis);
+        const work = jest.fn().mockResolvedValue(RESPONSE);
+
+        await service.run(KEY, work);
+        await service.run({ ...KEY, fingerprint: 'данные-2' }, work);
+
+        expect(work).toHaveBeenCalledTimes(2);
+    });
+
     it('новое окно (другой ключ) выполняется заново', async () => {
-        const service = new HandoverOperationService(makeRedis().redis);
+        const service = new HandoverOperationService(makeHandoverRedis().redis);
         const work = jest.fn().mockResolvedValue(RESPONSE);
 
         await service.run(KEY, work);
@@ -70,7 +56,7 @@ describe('HandoverOperationService', () => {
     });
 
     it('передача этой сделки в работе: второй запрос получает отказ', async () => {
-        const service = new HandoverOperationService(makeRedis().redis);
+        const service = new HandoverOperationService(makeHandoverRedis().redis);
         let finish: (value: DirectServiceDealResponseDto) => void = () =>
             undefined;
         const first = service.run(
@@ -90,7 +76,7 @@ describe('HandoverOperationService', () => {
     });
 
     it('упавшая передача снимает замок: повторить можно сразу', async () => {
-        const service = new HandoverOperationService(makeRedis().redis);
+        const service = new HandoverOperationService(makeHandoverRedis().redis);
 
         await expect(
             service.run(KEY, () => Promise.reject(new Error('сбой'))),
@@ -102,7 +88,7 @@ describe('HandoverOperationService', () => {
     });
 
     it('Redis недоступен: передача идёт без замка', async () => {
-        const { lock, redis } = makeRedis();
+        const { lock, redis } = makeHandoverRedis();
         lock.fail(true);
 
         expect(

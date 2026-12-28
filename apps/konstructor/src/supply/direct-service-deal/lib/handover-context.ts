@@ -10,6 +10,7 @@ import type { HandoverSteps } from './handover-steps';
  * нельзя.
  */
 export interface HandoverContext {
+    /** Тело запроса; компания и автор в нём уже из сделки и сессии. */
     readonly dto: DirectServiceDealDto;
     readonly bitrix: BitrixService;
     readonly portalModel: PortalModel;
@@ -24,6 +25,8 @@ export interface HandoverContext {
     readonly registrationList: string;
     /** Id комплектов в АРМ из окна. */
     readonly armIds: readonly string[];
+    /** Поле связи с продажей принимает только сделки: значение без префикса. */
+    readonly isDealOnlyLink: boolean;
     readonly steps: HandoverSteps;
 }
 

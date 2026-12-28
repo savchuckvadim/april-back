@@ -274,9 +274,7 @@ describe('CopyComplectVariantsService', () => {
             );
 
             expect(
-                await service.copy('d.ru', 100, 200, 7, {
-                    participantIds: [5002],
-                }),
+                await service.copy('d.ru', 100, 200, 7, [5002]),
             ).toMatchObject({
                 copied: 1,
                 movedSourceIds: [5002],
@@ -285,57 +283,147 @@ describe('CopyComplectVariantsService', () => {
             expect(itemAdd).toHaveBeenCalledTimes(1);
         });
 
-        it('обновление: новый набор едет, прежние копии идут на закрытие', async () => {
-            const { bitrix, itemAdd } = makeBitrix();
-            const service = new CopyComplectVariantsService(
-                bitrix,
-                portalModelWith(smart),
-                makeInnerDeal(
-                    [{ smartId: 5001 }],
-                    [{ smartId: 8001 }],
-                ).innerDeal,
-            );
+        describe('обновление сервисной сделки: наборы вместо прежних копий', () => {
+            const TWO = [{ smartId: 5001 }, { smartId: 5002 }];
+            const PREVIOUS = [{ smartId: 8001 }];
 
-            expect(
-                await service.copy('d.ru', 100, 200, 7, {
-                    participantIds: [5001],
-                    replaceExisting: true,
-                }),
-            ).toMatchObject({
-                copied: 1,
-                movedSourceIds: [5001],
-                notMovedSourceIds: [8001],
+            const setup = (
+                stageById: Record<number, string> = {},
+                variants: Partial<BxDocumentDeal>[] = TWO,
+            ) => {
+                const mocks = makeBitrix(stageById);
+                const inner = makeInnerDeal(variants, PREVIOUS, {
+                    source: composition({ openVariantSmartId: 5001 }),
+                });
+                const service = new CopyComplectVariantsService(
+                    mocks.bitrix,
+                    portalModelWith(smart),
+                    inner.innerDeal,
+                );
+                const replace = (participantIds: number[]) =>
+                    service.replace('d.ru', 100, 200, 7, participantIds);
+                return { ...mocks, ...inner, replace };
+            };
+
+            /** Стадии созданных копий, по порядку. */
+            const copyStages = (itemAdd: jest.Mock) =>
+                itemAdd.mock.calls.map(
+                    call => (call as [string, { stageId?: string }])[1].stageId,
+                );
+
+            it('участник едет, прежние копии и неучастники идут на закрытие', async () => {
+                const { itemAdd, replace, updateSettings } = setup();
+
+                expect(await replace([5001])).toEqual({
+                    found: 2,
+                    selected: 1,
+                    copied: 1,
+                    movedSourceIds: [5001],
+                    notMovedSourceIds: [5002, 8001],
+                    failure: null,
+                });
+                expect(itemAdd).toHaveBeenCalledTimes(1);
+                expect(updateSettings).toHaveBeenCalledWith(
+                    'd.ru',
+                    200,
+                    expect.objectContaining({ openVariantSmartId: 9001 }),
+                );
             });
-            expect(itemAdd).toHaveBeenCalledTimes(1);
-        });
 
-        it('обновление без новых наборов: прежние копии остаются, чужой открытый вариант снимается', async () => {
-            const { bitrix, itemAdd } = makeBitrix({
-                5001: 'DT1046_1:SUCCESS',
+            it.each([
+                ['«Успехом» после первой передачи', 'SUCCESS'],
+                ['как «Не состоялся»: его не выбрали в прошлый раз', 'FAILED'],
+            ])(
+                'участник закрыт %s: едет, у копии стадия «Поставка»',
+                async (_label, stage) => {
+                    const { itemAdd, replace } = setup({
+                        5001: `DT1046_1:${stage}`,
+                    });
+
+                    expect(await replace([5001])).toMatchObject({
+                        movedSourceIds: [5001],
+                        failure: null,
+                    });
+                    expect(copyStages(itemAdd)).toEqual(['DT1046_1:SUPPLY']);
+                },
+            );
+
+            it('участников нет, всё закрыто: состав несёт слепок, прежние копии закрываются', async () => {
+                const { itemAdd, replace, updateSettings } = setup({
+                    5001: 'DT1046_1:SUCCESS',
+                    5002: 'DT1046_1:FAILED',
+                });
+
+                expect(await replace([])).toMatchObject({
+                    movedSourceIds: [],
+                    notMovedSourceIds: [8001],
+                    failure: null,
+                });
+                expect(itemAdd).not.toHaveBeenCalled();
+                expect(updateSettings).toHaveBeenCalledWith(
+                    'd.ru',
+                    200,
+                    expect.objectContaining({ openVariantSmartId: null }),
+                );
             });
-            const { innerDeal, updateSettings } = makeInnerDeal(
-                [{ smartId: 5001 }],
-                [{ smartId: 8001 }],
-                { source: composition({ openVariantSmartId: 5001 }) },
-            );
-            const service = new CopyComplectVariantsService(
-                bitrix,
-                portalModelWith(smart),
-                innerDeal,
-            );
 
-            expect(
-                await service.copy('d.ru', 100, 200, 7, {
-                    replaceExisting: true,
-                }),
-            ).toMatchObject({ movedSourceIds: [], notMovedSourceIds: [] });
-            expect(itemAdd).not.toHaveBeenCalled();
-            expect(updateSettings).toHaveBeenCalledWith(
-                'd.ru',
-                200,
-                expect.objectContaining({ openVariantSmartId: null }),
-            );
+            it('второй набор не скопировался: закрывается новая копия, прежние остаются', async () => {
+                const { itemAdd, replace, updateSettings } = setup();
+                itemAdd
+                    .mockResolvedValueOnce({ result: { item: { id: 9001 } } })
+                    .mockRejectedValueOnce(new Error('timeout'));
+
+                expect(await replace([5001, 5002])).toEqual({
+                    found: 2,
+                    selected: 0,
+                    copied: 0,
+                    movedSourceIds: [],
+                    notMovedSourceIds: [9001],
+                    failure: 'timeout',
+                });
+                expect(updateSettings).toHaveBeenCalledWith(
+                    'd.ru',
+                    200,
+                    expect.objectContaining({ openVariantSmartId: null }),
+                );
+            });
+
+            it('Битрикс не вернул id копии: это тоже сбой', async () => {
+                const { itemAdd, replace } = setup();
+                itemAdd.mockResolvedValueOnce({ result: { item: {} } });
+
+                expect(await replace([5001])).toMatchObject({
+                    movedSourceIds: [],
+                    notMovedSourceIds: [],
+                    failure: 'вариант 5001 не скопирован',
+                });
+            });
+
+            it('участник не прочитан: ничего не создаётся, прежние остаются', async () => {
+                const { itemAdd, itemGet, replace } = setup();
+                itemGet.mockResolvedValueOnce({ result: { item: null } });
+
+                expect(await replace([5001, 5002])).toMatchObject({
+                    notMovedSourceIds: [],
+                    failure: 'прочитаны не все варианты исходной сделки',
+                });
+                expect(itemAdd).not.toHaveBeenCalled();
+            });
         });
+    });
+
+    it('сбой посреди переноса роняет шаг робота: заявка повторит его', async () => {
+        const { bitrix, itemAdd } = makeBitrix();
+        itemAdd.mockRejectedValue(new Error('timeout'));
+        const service = new CopyComplectVariantsService(
+            bitrix,
+            portalModelWith({ entityTypeId: ENTITY_TYPE_ID, crm: 'T416_' }),
+            makeInnerDeal([{ smartId: 5001 }]).innerDeal,
+        );
+
+        await expect(service.copy('d.ru', 100, 200, 7)).rejects.toThrow(
+            'timeout',
+        );
     });
 
     it('слепок каждого варианта привязывается к НОВОМУ элементу смарта', async () => {

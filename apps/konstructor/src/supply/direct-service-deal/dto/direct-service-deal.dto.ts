@@ -71,7 +71,8 @@ export class DirectServiceDealDto extends InitSupplyDto {
         example: '2f9d5c1e-7c3b-4d0a-9d52-4a2d6f5a1b10',
         description:
             'Ключ операции: один на открытое окно передачи. Повтор с тем же ' +
-            'ключом отдаёт готовый ответ и второй сделки не создаёт.',
+            'ключом второй сделки не создаёт: с теми же данными отдаёт ' +
+            'готовый ответ, с поправленными обновляет уже созданную.',
     })
     @IsUUID()
     operationId: string;
@@ -101,6 +102,22 @@ export class DirectServiceDealDto extends InitSupplyDto {
     @Min(1)
     @Type(() => Number)
     targetDealId?: number;
+
+    @ApiPropertyOptional({
+        type: Number,
+        nullable: true,
+        example: 159800,
+        description:
+            'Сервисная сделка, которую окно показало менеджеру ' +
+            '(existingServiceDeal.id). При mode = create сервер ищет ещё раз: ' +
+            'нашлась другая сделка, ответ 409. Окно ничего не показало: null ' +
+            'или поля нет.',
+    })
+    @IsOptional()
+    @IsInt()
+    @Min(1)
+    @Type(() => Number)
+    knownServiceDealId?: number | null;
 }
 
 /** Уже созданная сервисная сделка по этой же базовой сделке. */
@@ -167,6 +184,15 @@ export class DirectServiceDealPrepareResponseDto {
             'targetDealId = id) или создать новую (mode = create).',
     })
     existingServiceDeal: ExistingServiceDealDto | null;
+
+    @ApiProperty({
+        type: Boolean,
+        description:
+            'Битрикс не ответил на поиск сервисной сделки: есть ли она, ' +
+            'неизвестно. Окно предупреждает менеджера, а перед созданием ' +
+            'сервер ищет ещё раз.',
+    })
+    isServiceDealCheckFailed: boolean;
 }
 
 /** Результат передачи. */

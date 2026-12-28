@@ -21,11 +21,13 @@ const RESULT_TTL_SEC = 60 * 60;
 export const HANDOVER_IN_PROGRESS =
     'Передача этой сделки уже идёт. Подождите минуту и откройте окно снова';
 
-/** Одна передача: портал, исходная сделка и ключ открытого окна. */
+/** Одна передача: портал, исходная сделка, ключ открытого окна и данные. */
 export interface HandoverOperationKey {
     readonly domain: string;
     readonly sourceDealId: number;
     readonly operationId: string;
+    /** Отпечаток тела запроса: с другими данными готовый ответ не подходит. */
+    readonly fingerprint: string;
 }
 
 const isResponse = (value: unknown): value is DirectServiceDealResponseDto =>
@@ -39,7 +41,8 @@ const isResponse = (value: unknown): value is DirectServiceDealResponseDto =>
  *
  * Замок один на исходную сделку: двойное нажатие и второй сотрудник получают
  * отказ (409), пока первая передача в работе. Готовый ответ хранится по ключу
- * окна: если браузер его не дождался, повтор вернёт ту же сделку.
+ * окна и отпечатку данных: если браузер его не дождался, точный повтор вернёт
+ * тот же ответ, а повтор с правками выполнится заново в той же сделке.
  *
  * Redis недоступен: передача идёт без защиты, в логе предупреждение.
  */
@@ -60,7 +63,7 @@ export class HandoverOperationService {
         key: HandoverOperationKey,
         work: () => Promise<DirectServiceDealResponseDto>,
     ): Promise<DirectServiceDealResponseDto> {
-        const resultKey = `${KEY_PREFIX}result:${key.domain}:${key.sourceDealId}:${key.operationId}`;
+        const resultKey = `${KEY_PREFIX}result:${key.domain}:${key.sourceDealId}:${key.operationId}:${key.fingerprint}`;
         const lock = await this.lock(key);
         try {
             const saved = await this.results.get(resultKey);

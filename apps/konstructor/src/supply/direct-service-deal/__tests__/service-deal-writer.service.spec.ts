@@ -3,7 +3,7 @@ jest.mock('@lib/shared', () => ({
     delay: jest.fn().mockResolvedValue(undefined),
 }));
 
-import { Logger } from '@nestjs/common';
+import { BadGatewayException, ConflictException, Logger } from '@nestjs/common';
 import { ServiceDealFinderService } from '../services/service-deal-finder.service';
 import {
     LOST_ANSWER_DELAYS_MS,
@@ -27,6 +27,18 @@ const bitrixError = (status: number, error: string) =>
 const ORIGIN = {
     ORIGINATOR_ID: 'april-konstructor-handover',
     ORIGIN_ID: OPERATION_ID,
+};
+
+const NOTHING = { result: [] };
+
+/** Поиск по метке операции и поиск открытых сделок клиента: метод один. */
+const stubSearch = (deal: ReturnType<typeof makeBitrix>['deal']) => {
+    const byOperation = jest.fn().mockResolvedValue(NOTHING);
+    const openDeals = jest.fn().mockResolvedValue(NOTHING);
+    deal.getList.mockImplementation((filter: object): unknown =>
+        'ORIGIN_ID' in filter ? byOperation() : openDeals(),
+    );
+    return { byOperation, openDeals };
 };
 
 describe('ServiceDealWriterService', () => {
@@ -61,13 +73,15 @@ describe('ServiceDealWriterService', () => {
             );
         });
 
-        it('повтор запроса находит сделку по метке и второй не создаёт', async () => {
+        it('повтор запроса находит сделку по метке: пишет в неё текущие поля, второй не создаёт', async () => {
             const { bitrix, deal } = makeBitrix();
             deal.getList.mockResolvedValue({
                 result: [{ ID: '321', ORIGIN_ID: OPERATION_ID }],
             });
 
-            const target = await writer.write(makeContext({ bitrix }));
+            const target = await writer.write(
+                makeContext({ bitrix, dto: makeDto({ managerOsId: 78 }) }),
+            );
 
             expect(target).toEqual({
                 dealId: 321,
@@ -80,11 +94,18 @@ describe('ServiceDealWriterService', () => {
                 { ID: 'DESC' },
             );
             expect(deal.set).not.toHaveBeenCalled();
+            const [dealId, values] = deal.update.mock.calls[0] as [
+                number,
+                Record<string, unknown>,
+            ];
+            expect(dealId).toBe(321);
+            expect(values.ASSIGNED_BY_ID).toBe('78');
+            expect(values).not.toHaveProperty('CONTACT_IDS');
         });
 
         it('метка в найденной сделке другая: она чужая, создаётся своя', async () => {
             const { bitrix, deal } = makeBitrix();
-            deal.getList.mockResolvedValue({
+            stubSearch(deal).byOperation.mockResolvedValue({
                 result: [{ ID: '999', ORIGIN_ID: null }],
             });
 
@@ -107,9 +128,9 @@ describe('ServiceDealWriterService', () => {
         it('ответ на создание потерялся: сделка находится по метке', async () => {
             const { bitrix, deal } = makeBitrix();
             deal.set.mockRejectedValue(new Error('timeout of 30000ms'));
-            deal.getList
-                .mockResolvedValueOnce({ result: [] })
-                .mockResolvedValueOnce({ result: [] })
+            stubSearch(deal)
+                .byOperation.mockResolvedValueOnce(NOTHING)
+                .mockResolvedValueOnce(NOTHING)
                 .mockResolvedValueOnce({
                     result: [{ ID: '322', ORIGIN_ID: OPERATION_ID }],
                 });
@@ -122,6 +143,7 @@ describe('ServiceDealWriterService', () => {
 
         it('сделка так и не нашлась: понятная ошибка, создание одно', async () => {
             const { bitrix, deal } = makeBitrix();
+            const { byOperation } = stubSearch(deal);
             deal.set.mockRejectedValue(bitrixError(502, 'BAD_GATEWAY'));
 
             await expect(writer.write(makeContext({ bitrix }))).rejects.toThrow(
@@ -129,7 +151,7 @@ describe('ServiceDealWriterService', () => {
             );
             expect(deal.set).toHaveBeenCalledTimes(1);
             // проверка до создания и по одной после каждой паузы
-            expect(deal.getList).toHaveBeenCalledTimes(
+            expect(byOperation).toHaveBeenCalledTimes(
                 1 + LOST_ANSWER_DELAYS_MS.length,
             );
         });
@@ -142,6 +164,7 @@ describe('ServiceDealWriterService', () => {
             async (...args) => {
                 const [, status, code] = args;
                 const { bitrix, deal } = makeBitrix();
+                const { byOperation } = stubSearch(deal);
                 deal.set.mockRejectedValue(bitrixError(status, code));
 
                 await expect(
@@ -149,9 +172,64 @@ describe('ServiceDealWriterService', () => {
                 ).rejects.toThrow(
                     `Битрикс не создал сервисную сделку: ${code}: причина`,
                 );
-                expect(deal.getList).toHaveBeenCalledTimes(1);
+                expect(byOperation).toHaveBeenCalledTimes(1);
             },
         );
+
+        describe('сервисная сделка появилась, пока окно было открыто', () => {
+            const createWith = (knownServiceDealId: number | null) => {
+                const { bitrix, deal } = makeBitrix();
+                const { openDeals } = stubSearch(deal);
+                openDeals.mockResolvedValue({ result: [{ ID: '300' }] });
+                const result = writer.write(
+                    makeContext({
+                        bitrix,
+                        dto: makeDto({ knownServiceDealId }),
+                    }),
+                );
+                return { deal, result };
+            };
+
+            it.each([
+                ['в окне сделки не было', null],
+                ['в окне была другая', 250],
+            ])(
+                '%s: отказ с её номером, вторая не создаётся',
+                async (...args) => {
+                    const { deal, result } = createWith(args[1]);
+
+                    await expect(result).rejects.toBeInstanceOf(
+                        ConflictException,
+                    );
+                    await expect(result).rejects.toThrow(/уже есть .* № 300/);
+                    expect(deal.set).not.toHaveBeenCalled();
+                },
+            );
+
+            it('менеджер её видел и выбрал новую: сделка создаётся', async () => {
+                const { deal, result } = createWith(300);
+
+                expect(await result).toMatchObject({ isNew: true });
+                expect(deal.set).toHaveBeenCalledTimes(1);
+            });
+
+            it('Битрикс на поиск не ответил: сделка не создаётся', async () => {
+                const { bitrix, deal } = makeBitrix();
+                stubSearch(deal).openDeals.mockRejectedValue(
+                    new Error('timeout'),
+                );
+
+                const result = writer.write(makeContext({ bitrix }));
+
+                await expect(result).rejects.toBeInstanceOf(
+                    BadGatewayException,
+                );
+                await expect(result).rejects.toThrow(
+                    /timeout.*Нажмите «Передать» ещё раз/,
+                );
+                expect(deal.set).not.toHaveBeenCalled();
+            });
+        });
 
         it('сервисной воронки на портале нет: отказ до записи', async () => {
             const { bitrix, deal } = makeBitrix();
@@ -218,6 +296,41 @@ describe('ServiceDealWriterService', () => {
             const { deal, result } = update(over);
 
             await expect(result).rejects.toThrow(message);
+            expect(deal.update).not.toHaveBeenCalled();
+        });
+
+        it('Битрикс отказал в записи: причина в ответе', async () => {
+            const { deal, result } = update({});
+            deal.update.mockRejectedValue(bitrixError(400, 'ERROR_CORE'));
+
+            await expect(result).rejects.toThrow(
+                'Битрикс не записал сервисную сделку № 300: ERROR_CORE: причина',
+            );
+        });
+
+        it.each([
+            [
+                'сделку уже удалили',
+                new Error('Not found'),
+                /Сделки 300 нет в сервисной воронке/,
+            ],
+            [
+                'Битрикс не ответил',
+                new Error('timeout'),
+                /№ 300 не прочитана: timeout.*ещё раз/,
+            ],
+        ])('%s: причина понятна, записи нет', async (_label, error, text) => {
+            const { bitrix, deal } = makeBitrix();
+            deal.get.mockRejectedValue(error);
+
+            await expect(
+                writer.write(
+                    makeContext({
+                        bitrix,
+                        dto: makeDto({ mode: 'update', targetDealId: 300 }),
+                    }),
+                ),
+            ).rejects.toThrow(text);
             expect(deal.update).not.toHaveBeenCalled();
         });
 

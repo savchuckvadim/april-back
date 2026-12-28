@@ -22,15 +22,16 @@ import {
     DirectServiceDealPrepareResponseDto,
     DirectServiceDealResponseDto,
 } from '../dto/direct-service-deal.dto';
-import {
-    ARM_COMPLECT_FIELD_CODE,
-    normalizeArmIds,
-    readArmIds,
-} from '../lib/arm-deal-values';
+import { dealArmIds, normalizeArmIds } from '../lib/arm-deal-values';
 import type { HandoverContext } from '../lib/handover-context';
+import { handoverFingerprint } from '../lib/handover-fingerprint';
 import { HandoverSteps } from '../lib/handover-steps';
 import { HandoverOperationService } from '../services/handover-operation.service';
-import { ServiceDealFinderService } from '../services/service-deal-finder.service';
+import { readDealOnlyLink } from '../services/read-deal-only-link';
+import {
+    ServiceDealFinderService,
+    ServiceDealSearch,
+} from '../services/service-deal-finder.service';
 import { ServiceDealTransferService } from '../services/service-deal-transfer.service';
 import { ServiceDealWriterService } from '../services/service-deal-writer.service';
 
@@ -77,9 +78,9 @@ export class DirectServiceDealUseCase {
         );
         const deal = await this.readDeal(bitrix, dto.sourceDealId);
         const companyId = toPositiveId(deal.COMPANY_ID);
-        const [company, existingServiceDeal] = await Promise.all([
+        const [company, serviceDeal] = await Promise.all([
             this.readCompany(bitrix, companyId),
-            this.finder.find({
+            this.lookForServiceDeal({
                 bitrix,
                 portalModel,
                 sourceDealId: dto.sourceDealId,
@@ -90,14 +91,8 @@ export class DirectServiceDealUseCase {
             companyId,
             companyTitle: company?.TITLE || null,
             currentRegistrationList: company?.UF_CRM_USER_CARDNUM || null,
-            complectArmIds: readArmIds(
-                deal[
-                    portalModel.getDealFieldBitrixIdByCode(
-                        ARM_COMPLECT_FIELD_CODE,
-                    )
-                ],
-            ),
-            existingServiceDeal,
+            complectArmIds: dealArmIds(deal, portalModel),
+            ...serviceDeal,
         };
     }
 
@@ -118,17 +113,15 @@ export class DirectServiceDealUseCase {
                 'Конструктор открыт без сделки: передавать нечего',
             );
         }
+        const request = { ...dto, userId: actorUserId ?? dto.userId };
         return await this.operations.run(
             {
                 domain: dto.domain,
                 sourceDealId,
                 operationId: dto.operationId,
+                fingerprint: handoverFingerprint(request),
             },
-            () =>
-                this.handOver(
-                    { ...dto, userId: actorUserId ?? dto.userId },
-                    sourceDealId,
-                ),
+            () => this.handOver(request, sourceDealId),
         );
     }
 
@@ -153,20 +146,30 @@ export class DirectServiceDealUseCase {
     }
 
     private async readContext(
-        dto: DirectServiceDealDto,
+        request: DirectServiceDealDto,
         sourceDealId: number,
     ): Promise<HandoverContext> {
         const { bitrix, PortalModel: portalModel } = await this.pbx.init(
-            dto.domain,
+            request.domain,
         );
         const steps = new HandoverSteps(
             this.logger,
-            `${dto.domain}, сделка ${sourceDealId}`,
+            `${request.domain}, сделка ${sourceDealId}`,
         );
-        const [sourceDeal, contacts] = await Promise.all([
-            this.readDeal(bitrix, sourceDealId),
+        const sourceDeal = await this.readDeal(bitrix, sourceDealId);
+        const companyId = toPositiveId(sourceDeal.COMPANY_ID);
+        // отчёт составлен на компанию из конструктора: передать его вместе с
+        // клиентом, на которого сделку сменили позже, нельзя
+        if (request.companyId && request.companyId !== companyId) {
+            throw new UserInputException(
+                'В сделке сменилась компания. Обновите страницу и сформируйте отчёт заново',
+            );
+        }
+        const dto = { ...request, companyId };
+        const [contacts, isDealOnlyLink] = await Promise.all([
             // недостающие контакты компании привязываются к исходной сделке
             this.contacts.sync(dto, bitrix),
+            readDealOnlyLink(bitrix, portalModel),
         ]);
         contacts.warnings.forEach(text => steps.note(`Контакты: ${text}`));
         return {
@@ -176,12 +179,41 @@ export class DirectServiceDealUseCase {
             supplyFlow: new SupplyDealFlowService(bitrix, portalModel),
             sourceDealId,
             sourceDeal,
-            companyId: toPositiveId(sourceDeal.COMPANY_ID),
+            companyId,
             contactIds: contacts.contactIds,
             registrationList: dto.clientArmId.trim(),
             armIds: normalizeArmIds(dto.complectArmIds),
+            isDealOnlyLink,
             steps,
         };
+    }
+
+    /**
+     * Сбой поиска окно не закрывает: менеджер видит, что проверить не удалось,
+     * а перед созданием сделки сервер ищет ещё раз.
+     */
+    private async lookForServiceDeal(
+        search: ServiceDealSearch,
+    ): Promise<
+        Pick<
+            DirectServiceDealPrepareResponseDto,
+            'existingServiceDeal' | 'isServiceDealCheckFailed'
+        >
+    > {
+        try {
+            return {
+                existingServiceDeal: await this.finder.find(search),
+                isServiceDealCheckFailed: false,
+            };
+        } catch (error) {
+            this.logger.warn(
+                `Поиск сервисной сделки по ${search.sourceDealId} не удался: ${bitrixErrorText(error)}`,
+            );
+            return {
+                existingServiceDeal: null,
+                isServiceDealCheckFailed: true,
+            };
+        }
     }
 
     private async assertEnabled(domain: string): Promise<void> {

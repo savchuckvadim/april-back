@@ -18,13 +18,19 @@ import {
     makeBitrix,
     makeDto,
     makePortalModel,
+    OPERATION_ID,
     SERVICE_DEAL_ID,
     SOURCE_DEAL_ID,
     sourceDeal,
 } from './handover.fixtures';
+import { makeHandoverRedis } from './handover-redis.fixture';
 
 const setup = (
-    options: { enabled?: boolean; portalFields?: string[] } = {},
+    options: {
+        enabled?: boolean;
+        portalFields?: string[];
+        withRedis?: boolean;
+    } = {},
 ) => {
     const fake = makeBitrix();
     const pbx = {
@@ -58,7 +64,9 @@ const setup = (
         settings as unknown as PortalAppSettingsService,
         contacts as unknown as InitSupplyContactsService,
         finder,
-        new HandoverOperationService(),
+        new HandoverOperationService(
+            options.withRedis ? makeHandoverRedis().redis : undefined,
+        ),
         new ServiceDealWriterService(finder),
         transfer as unknown as ServiceDealTransferService,
     );
@@ -92,6 +100,18 @@ describe('DirectServiceDealUseCase', () => {
                 currentRegistrationList: '61-000-001',
                 complectArmIds: ['7001', '7002'],
                 existingServiceDeal: null,
+                isServiceDealCheckFailed: false,
+            });
+        });
+
+        it('Битрикс не ответил на поиск сделки: окно узнаёт, что проверка не удалась', async () => {
+            const { deal, useCase } = setup();
+            deal.getList.mockRejectedValue(new Error('timeout'));
+
+            expect(await prepare(useCase)).toMatchObject({
+                companyId: COMPANY_ID,
+                existingServiceDeal: null,
+                isServiceDealCheckFailed: true,
             });
         });
 
@@ -175,6 +195,95 @@ describe('DirectServiceDealUseCase', () => {
             await useCase.execute(makeDto(), actor);
 
             expect(transfer.run.mock.calls[0]?.[0].dto.userId).toBe(expected);
+        });
+
+        it('повтор с теми же данными отдаёт готовый ответ', async () => {
+            const { deal, transfer, useCase } = setup({ withRedis: true });
+
+            const first = await useCase.execute(makeDto(), 9);
+
+            expect(await useCase.execute(makeDto(), 9)).toEqual(first);
+            expect(deal.set).toHaveBeenCalledTimes(1);
+            expect(transfer.run).toHaveBeenCalledTimes(1);
+        });
+
+        it('повтор с поправленным менеджером пишет в ту же сделку', async () => {
+            const { deal, transfer, useCase } = setup({ withRedis: true });
+            await useCase.execute(makeDto(), 9);
+            deal.getList.mockResolvedValue({
+                result: [{ ID: SERVICE_DEAL_ID, ORIGIN_ID: OPERATION_ID }],
+            });
+
+            await useCase.execute(makeDto({ managerOsId: 78 }), 9);
+
+            expect(deal.set).toHaveBeenCalledTimes(1);
+            expect(deal.update).toHaveBeenCalledWith(
+                SERVICE_DEAL_ID,
+                expect.objectContaining({ ASSIGNED_BY_ID: '78' }),
+            );
+            expect(transfer.run.mock.calls[1]?.[1]).toMatchObject({
+                dealId: SERVICE_DEAL_ID,
+                isNew: false,
+            });
+        });
+
+        it('в сделке сменилась компания: отказ до записи, чужой отчёт не уезжает', async () => {
+            const { contacts, deal, useCase } = setup();
+            deal.get.mockResolvedValue({
+                result: sourceDeal({ COMPANY_ID: '556' }),
+            });
+
+            await expect(useCase.execute(makeDto(), 9)).rejects.toThrow(
+                /сменилась компания/,
+            );
+            expect(contacts.sync).not.toHaveBeenCalled();
+            expect(deal.set).not.toHaveBeenCalled();
+        });
+
+        it('конструктор компании не знал: контакты берутся по компании сделки', async () => {
+            const { contacts, useCase } = setup();
+
+            await useCase.execute(makeDto({ companyId: null }), 9);
+
+            expect(contacts.sync).toHaveBeenCalledWith(
+                expect.objectContaining({ companyId: COMPANY_ID }),
+                expect.anything(),
+            );
+        });
+
+        it.each([
+            ['только сделки: голый id', { DEAL: 'Y', LEAD: 'N' }, '100'],
+            ['разные карточки: с префиксом', { DEAL: 'Y', LEAD: 'Y' }, 'D_100'],
+        ])('поле связи принимает %s', async (_label, settings, expected) => {
+            const { deal, useCase } = setup();
+            deal.getFieldsList.mockResolvedValue({
+                result: [
+                    {
+                        FIELD_NAME: 'UF_CRM_TO_SALE_DEAL',
+                        SETTINGS: settings,
+                    },
+                ],
+            });
+
+            await useCase.execute(makeDto(), 9);
+
+            const [values] = deal.set.mock.calls[0] as [
+                Record<string, unknown>,
+            ];
+            expect(values.UF_CRM_TO_SALE_DEAL).toBe(expected);
+        });
+
+        it('настройка поля связи не прочитана: передача идёт с префиксом', async () => {
+            const { deal, useCase } = setup();
+            deal.getFieldsList.mockRejectedValue(new Error('timeout'));
+
+            expect(await useCase.execute(makeDto(), 9)).toMatchObject({
+                warnings: [],
+            });
+            const [values] = deal.set.mock.calls[0] as [
+                Record<string, unknown>,
+            ];
+            expect(values.UF_CRM_TO_SALE_DEAL).toBe('D_100');
         });
 
         it('рег. лист и id комплектов очищаются от пробелов и повторов', async () => {

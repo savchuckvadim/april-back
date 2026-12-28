@@ -9,6 +9,7 @@ import { InitSupplyModule } from '../init-supply/init-supply.module';
 import { DirectServiceDealController } from './controllers/direct-service-deal.controller';
 import { HandoverCommentsService } from './services/handover-comments.service';
 import { HandoverOperationService } from './services/handover-operation.service';
+import { ServiceDealCompositionService } from './services/service-deal-composition.service';
 import { ServiceDealFilesService } from './services/service-deal-files.service';
 import { ServiceDealFinderService } from './services/service-deal-finder.service';
 import { ServiceDealTransferService } from './services/service-deal-transfer.service';
@@ -42,6 +43,7 @@ import { DirectServiceDealUseCase } from './use-cases/direct-service-deal.use-ca
         ServiceDealFinderService,
         ServiceDealWriterService,
         ServiceDealTransferService,
+        ServiceDealCompositionService,
         ServiceDealFilesService,
         HandoverCommentsService,
     ],

@@ -1,7 +1,11 @@
+import 'reflect-metadata';
+import type { DirectServiceDealDto } from '../dto/direct-service-deal.dto';
 import { normalizeArmIds, readArmIds } from '../lib/arm-deal-values';
+import { acceptsOnlyDeals } from '../lib/service-deal-link';
 import { buildServiceDealValues } from '../lib/service-deal-values';
 import { buildSupplyFormDealValues } from '../lib/supply-form-deal-values';
 import {
+    dealItem,
     fieldsWithout,
     formItem,
     makeContext,
@@ -109,6 +113,24 @@ describe('id комплектов в АРМ', () => {
     });
 });
 
+describe('поле связи с продажей: какие карточки разрешены', () => {
+    it.each([
+        ['только сделки', { DEAL: 'Y', LEAD: 'N', COMPANY: 'N' }, true],
+        ['сделки и компании', { DEAL: 'Y', COMPANY: 'Y' }, false],
+        ['сделки и смарт-процесс', { DEAL: 'Y', DYNAMIC_130: 'Y' }, false],
+        ['только компании', { COMPANY: 'Y' }, false],
+        ['настройка пустая', {}, false],
+    ])('%s', (_label, settings, expected) => {
+        expect(acceptsOnlyDeals({ SETTINGS: settings as never })).toBe(
+            expected,
+        );
+    });
+
+    it('поле не прочитано: значение останется с префиксом', () => {
+        expect(acceptsOnlyDeals(undefined)).toBe(false);
+    });
+});
+
 describe('buildServiceDealValues', () => {
     it('сервисная воронка, компания, ответственный и ссылка на продажу', () => {
         const values = buildServiceDealValues(makeContext(), '5');
@@ -166,18 +188,123 @@ describe('buildServiceDealValues', () => {
         ).toBe('7001, 7002');
     });
 
-    it('менеджер убрал id комплектов: старые из исходной сделки не возвращаются', () => {
-        const values = buildServiceDealValues(
-            makeContext({
-                armIds: [],
-                sourceDeal: sourceDeal({
-                    UF_CRM_RPA_ARM_COMPLECT_ID: ['6999'],
-                }),
-            }),
-            '5',
-        );
+    describe('в окне нет id комплектов', () => {
+        const cleared = { armIds: [] };
+        const withOldIds = sourceDeal({ UF_CRM_RPA_ARM_COMPLECT_ID: ['6999'] });
 
-        expect(values).not.toHaveProperty('UF_CRM_RPA_ARM_COMPLECT_ID');
+        it('менеджер их убрал: поле очищается, старые не возвращаются', () => {
+            const values = buildServiceDealValues(
+                makeContext({ ...cleared, sourceDeal: withOldIds }),
+                '5',
+            );
+
+            expect(values.UF_CRM_RPA_ARM_COMPLECT_ID).toEqual([]);
+        });
+
+        it('поле обычное: очищается пустой строкой', () => {
+            const portalModel = makePortalModel({
+                fields: [
+                    ...fieldsWithout('rpa_arm_complect_id'),
+                    portalField('rpa_arm_complect_id', 'string'),
+                ],
+            });
+            const values = buildServiceDealValues(
+                makeContext({
+                    ...cleared,
+                    portalModel,
+                    sourceDeal: withOldIds,
+                }),
+                '5',
+            );
+
+            expect(values.UF_CRM_RPA_ARM_COMPLECT_ID).toBe('');
+        });
+
+        it('их и не было: поле не трогаем, сервис мог записать свои', () => {
+            const values = buildServiceDealValues(makeContext(cleared), '5');
+
+            expect(values).not.toHaveProperty('UF_CRM_RPA_ARM_COMPLECT_ID');
+        });
+    });
+
+    describe('менеджеры', () => {
+        it('ОС из окна, ОП — ответственный сделки продажи', () => {
+            expect(buildServiceDealValues(makeContext(), '5')).toMatchObject({
+                UF_CRM_MANAGER_OS: '77',
+                UF_CRM_MANAGER_OP: '15',
+            });
+        });
+
+        it('у продажи нет ответственного: ОП тот, кто передаёт', () => {
+            const values = buildServiceDealValues(
+                makeContext({ sourceDeal: sourceDeal({ ASSIGNED_BY_ID: '' }) }),
+                '5',
+            );
+
+            expect(values.UF_CRM_MANAGER_OP).toBe('447');
+        });
+
+        it('полей на портале нет: остальное собирается как обычно', () => {
+            const values = buildServiceDealValues(
+                makeContext({
+                    portalModel: makePortalModel({
+                        fields: fieldsWithout('manager_os', 'manager_op'),
+                    }),
+                }),
+                '5',
+            );
+
+            expect(values.ASSIGNED_BY_ID).toBe('77');
+            expect(values).not.toHaveProperty('UF_CRM_MANAGER_OS');
+        });
+    });
+
+    describe('поля с экрана отчёта', () => {
+        const valuesWith = (
+            items: object,
+            over: Record<string, unknown> = {},
+        ) =>
+            buildServiceDealValues(
+                makeContext({
+                    dto: makeDto({
+                        bxDealItems:
+                            items as DirectServiceDealDto['bxDealItems'],
+                    }),
+                    sourceDeal: sourceDeal(over),
+                }),
+                '5',
+            );
+
+        it('дата с экрана важнее старой даты сделки', () => {
+            const values = valuesWith(dealItem('supply_date', '2027-01-15'), {
+                UF_CRM_SUPPLY_DATE: '2026-11-01T03:00:00+03:00',
+            });
+
+            expect(values.UF_CRM_SUPPLY_DATE).toBe('2027-01-15');
+        });
+
+        it('на экране пусто: остаётся значение исходной сделки', () => {
+            const values = valuesWith(dealItem('supply_date', null), {
+                UF_CRM_SUPPLY_DATE: '2026-11-01T03:00:00+03:00',
+            });
+
+            expect(values.UF_CRM_SUPPLY_DATE).toBe('2026-11-01T03:00:00+03:00');
+        });
+
+        it('почта интернет-версии идёт и в поле комплекта', () => {
+            expect(
+                valuesWith(dealItem('garant_client_email', 'client@test.ru')),
+            ).toMatchObject({
+                UF_CRM_GARANT_CLIENT_EMAIL: 'client@test.ru',
+                UF_CRM_SERVICE_EMAIL_COMPLECT: 'client@test.ru',
+            });
+        });
+
+        it('поле не из состава заявки в сделку не идёт', () => {
+            expect(
+                valuesWith(dealItem('situation_comments', 'черновик')),
+            ).not.toHaveProperty('UF_CRM_SITUATION_COMMENTS');
+        });
     });
 
     it('договор, счёт и отчёт исходной сделки очищаются', () => {
@@ -222,6 +349,15 @@ describe('buildServiceDealValues', () => {
 
             expect(values.STAGE_ID).toBe(stageId);
         });
+    });
+
+    it('поле связи принимает только сделки: значение без префикса', () => {
+        const values = buildServiceDealValues(
+            makeContext({ isDealOnlyLink: true }),
+            '5',
+        );
+
+        expect(values.UF_CRM_TO_SALE_DEAL).toBe('100');
     });
 
     it('поля связи на портале нет: остальное собирается как обычно', () => {

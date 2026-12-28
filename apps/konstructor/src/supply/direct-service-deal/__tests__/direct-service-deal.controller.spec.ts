@@ -155,6 +155,7 @@ describe('supply/direct-service-deal', () => {
                         'operationId',
                         'mode',
                         'targetDealId',
+                        'knownServiceDealId',
                     ].includes(property),
                 );
 
@@ -164,6 +165,13 @@ describe('supply/direct-service-deal', () => {
                 'обновление выбранной сделки',
                 { mode: 'update', targetDealId: 300 },
                 [],
+            ],
+            ['окно сделки не показало', { knownServiceDealId: null }, []],
+            ['окно показало сделку', { knownServiceDealId: 300 }, []],
+            [
+                'id показанной сделки не число',
+                { knownServiceDealId: 'нет' },
+                ['knownServiceDealId'],
             ],
             [
                 'менеджер ОС не выбран',

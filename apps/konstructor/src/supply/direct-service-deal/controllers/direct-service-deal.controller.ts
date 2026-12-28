@@ -1,5 +1,6 @@
 import { Body, Controller, HttpCode, Post } from '@nestjs/common';
 import {
+    ApiBadGatewayResponse,
     ApiBadRequestResponse,
     ApiBody,
     ApiConflictResponse,
@@ -78,8 +79,9 @@ export class DirectServiceDealController {
             'документы ложатся на Диск, в ленты обеих сделок идут записи со ' +
             'ссылками. Сбой любого шага после записи сделки её не отменяет: ' +
             'причина в `warnings`. Повтор с тем же `operationId` второй ' +
-            'сделки не создаёт. Задачи ОРК не ставятся: они привязаны к ' +
-            'заявке RPA. Нужен Bearer сессии портала.',
+            'сделки не создаёт, поправленные в окне данные записываются в ' +
+            'уже созданную. Задачи ОРК не ставятся: они привязаны к заявке ' +
+            'RPA. Нужен Bearer сессии портала.',
     })
     @ApiBody({
         type: DirectServiceDealDto,
@@ -94,10 +96,18 @@ export class DirectServiceDealController {
     @ApiBadRequestResponse({
         description:
             'Передача выключена на портале, нет сделки или сервисной ' +
-            'воронки, выбранная сервисная сделка чужая или закрыта.',
+            'воронки, выбранная сервисная сделка чужая или закрыта, в сделке ' +
+            'сменилась компания.',
     })
     @ApiConflictResponse({
-        description: 'Передача этой сделки уже идёт.',
+        description:
+            'Передача этой сделки уже идёт, или есть сервисная сделка, ' +
+            'которой окно менеджеру не показало (knownServiceDealId).',
+    })
+    @ApiBadGatewayResponse({
+        description:
+            'Битрикс не ответил на проверку или отказал в записи: причина в ' +
+            'тексте ошибки, повторить можно сразу.',
     })
     @ApiForbiddenResponse({ description: FORBIDDEN_DESCRIPTION })
     async create(

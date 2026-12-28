@@ -1,5 +1,6 @@
 import {
     BadGatewayException,
+    ConflictException,
     GatewayTimeoutException,
     Injectable,
     Logger,
@@ -8,6 +9,7 @@ import {
     bitrixErrorText,
     BitrixService,
     IBXDeal,
+    isBitrixNotFound,
     readBitrixErrorBody,
 } from '@lib/bitrix';
 import { UserInputException } from '@lib/core/filters/user-input.exception';
@@ -40,6 +42,9 @@ const isRefusal = (error: unknown): boolean => {
  * Создание идёт без автоповтора, и у сделки есть метка операции. Битрикс не
  * ответил вовремя: ищем сделку по метке, повтор запроса начинает с того же
  * поиска. Поэтому вторая сделка от одного нажатия не появляется.
+ *
+ * Перед созданием сервисные сделки ищутся ещё раз: пока окно было открыто,
+ * передать продажу мог другой сотрудник.
  */
 @Injectable()
 export class ServiceDealWriterService {
@@ -67,13 +72,15 @@ export class ServiceDealWriterService {
         values: Partial<IBXDeal>,
     ): Promise<HandoverTarget> {
         const { bitrix, contactIds, dto } = context;
-        const started = await this.finder.findByOperation(
-            bitrix,
-            dto.operationId,
+        const started = await this.check(() =>
+            this.finder.findByOperation(bitrix, dto.operationId),
         );
         if (started) {
+            // до повтора менеджер мог поправить поля окна
+            await this.save(bitrix, started, values);
             return { dealId: started, action: 'created', isNew: false };
         }
+        await this.assertNoUnseenDeal(context);
         const dealId = await this.add(bitrix, dto.operationId, {
             ...values,
             ...buildHandoverOrigin(dto.operationId),
@@ -82,6 +89,34 @@ export class ServiceDealWriterService {
                 : {}),
         });
         return { dealId, action: 'created', isNew: true };
+    }
+
+    /**
+     * Сервисная сделка, которой менеджер в окне не видел: её создали позже или
+     * проверка в окне не удалась. «Создать новую» он выбирал без неё, поэтому
+     * выбирает заново.
+     */
+    private async assertNoUnseenDeal(context: HandoverContext): Promise<void> {
+        const found = await this.check(() => this.finder.find(context));
+        if (!found || found.id === context.dto.knownServiceDealId) return;
+        const where =
+            found.matchedBy === 'link'
+                ? 'По этой сделке уже есть'
+                : 'У компании уже есть открытая';
+        throw new ConflictException(
+            `${where} сервисная сделка № ${found.id}. Закройте окно передачи и откройте его снова: там её можно обновить или создать новую`,
+        );
+    }
+
+    /** Без ответа на поиск создавать сделку нельзя: она может уже быть. */
+    private async check<T>(search: () => Promise<T>): Promise<T> {
+        try {
+            return await search();
+        } catch (error) {
+            throw new BadGatewayException(
+                `Битрикс не ответил, есть ли уже сервисная сделка: ${bitrixErrorText(error)}. Нажмите «Передать» ещё раз`,
+            );
+        }
     }
 
     private async add(
@@ -144,7 +179,7 @@ export class ServiceDealWriterService {
                 'Не выбрана сервисная сделка, которую нужно обновить',
             );
         }
-        const target = (await bitrix.deal.get(dealId))?.result;
+        const target = await this.readTarget(bitrix, dealId);
         if (!target || String(target.CATEGORY_ID) !== String(categoryId)) {
             throw new UserInputException(
                 `Сделки ${dealId} нет в сервисной воронке: откройте окно передачи заново`,
@@ -160,7 +195,36 @@ export class ServiceDealWriterService {
                 `Сервисная сделка ${dealId} уже закрыта: создайте новую`,
             );
         }
-        await bitrix.deal.update(dealId, values);
+        await this.save(bitrix, dealId, values);
         return { dealId, action: 'updated', isNew: false };
+    }
+
+    /** Обновляемая сделка; её уже удалили — null. */
+    private async readTarget(
+        bitrix: BitrixService,
+        dealId: number,
+    ): Promise<IBXDeal | null> {
+        try {
+            return (await bitrix.deal.get(dealId))?.result ?? null;
+        } catch (error) {
+            if (isBitrixNotFound(error)) return null;
+            throw new BadGatewayException(
+                `Сервисная сделка № ${dealId} не прочитана: ${bitrixErrorText(error)}. Нажмите «Передать» ещё раз`,
+            );
+        }
+    }
+
+    private async save(
+        bitrix: BitrixService,
+        dealId: number,
+        values: Partial<IBXDeal>,
+    ): Promise<void> {
+        try {
+            await bitrix.deal.update(dealId, values);
+        } catch (error) {
+            throw new BadGatewayException(
+                `Битрикс не записал сервисную сделку № ${dealId}: ${bitrixErrorText(error)}`,
+            );
+        }
     }
 }

@@ -1,4 +1,3 @@
-import { Logger } from '@nestjs/common';
 import { ServiceDealFinderService } from '../services/service-deal-finder.service';
 import {
     COMPANY_ID,
@@ -93,15 +92,10 @@ describe('ServiceDealFinderService: сервисная сделка по это�
         expect(deal.getList).toHaveBeenCalledTimes(1);
     });
 
-    it('Битрикс не ответил: окно откроется без подсказки', async () => {
-        const warn = jest
-            .spyOn(Logger.prototype, 'warn')
-            .mockImplementation(() => undefined);
+    it('Битрикс не ответил: сбой виден вызывающему', async () => {
         const { bitrix, deal } = makeBitrix();
         deal.getList.mockRejectedValue(new Error('timeout'));
 
-        expect(await find(bitrix)).toBeNull();
-        expect(warn).toHaveBeenCalled();
-        warn.mockRestore();
+        await expect(find(bitrix)).rejects.toThrow('timeout');
     });
 });

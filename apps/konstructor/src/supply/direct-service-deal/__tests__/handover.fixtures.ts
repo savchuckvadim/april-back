@@ -30,6 +30,11 @@ export const portalField = (
 
 export const PORTAL_FIELDS: IField[] = [
     portalField('contract_end', 'date'),
+    portalField('supply_date', 'date'),
+    portalField('garant_client_email', 'string'),
+    portalField('service_email_complect', 'string'),
+    portalField('manager_os', 'employee'),
+    portalField('manager_op', 'employee'),
     portalField('to_sale_deal', 'crm'),
     portalField('rpa_arm_complect_id', 'multiple'),
     portalField('rpa_arm_client_id', 'string'),
@@ -91,6 +96,7 @@ export const sourceDeal = (over: Record<string, unknown> = {}): IBXDeal =>
         TITLE: 'ООО Ромашка',
         COMPANY_ID: String(COMPANY_ID),
         CATEGORY_ID: '0',
+        ASSIGNED_BY_ID: '15',
         UF_CRM_NOTE: 'из сделки продажи',
         ...over,
     }) as unknown as IBXDeal;
@@ -101,6 +107,7 @@ export const makeBitrix = () => {
         set: jest.fn().mockResolvedValue({ result: SERVICE_DEAL_ID }),
         update: jest.fn().mockResolvedValue({ result: true }),
         getList: jest.fn().mockResolvedValue({ result: [] }),
+        getFieldsList: jest.fn().mockResolvedValue({ result: [] }),
     };
     const company = {
         get: jest.fn().mockResolvedValue({
@@ -131,6 +138,11 @@ export const makeBitrix = () => {
 
 export const formItem = (over: Record<string, unknown>): SupplyReportDto =>
     ({ name: String(over.code), ...over }) as unknown as SupplyReportDto;
+
+/** Поле сделки с экрана отчёта, как его шлёт конструктор. */
+export const dealItem = (code: string, current: unknown) => ({
+    [code]: { field: { code }, current },
+});
 
 export const makeDto = (
     over: Partial<DirectServiceDealDto> = {},
@@ -171,6 +183,7 @@ export const makeContext = (
         contactIds: [11, 12],
         registrationList: '61-000-002',
         armIds: ['7001', '7002'],
+        isDealOnlyLink: false,
         steps: makeSteps(),
         supplyFlow: new SupplyDealFlowService(bitrix, portalModel),
         ...over,

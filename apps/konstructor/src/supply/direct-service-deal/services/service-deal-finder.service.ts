@@ -1,13 +1,13 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { bitrixErrorText, BitrixService, IBXDeal } from '@lib/bitrix';
+import { Injectable } from '@nestjs/common';
+import { BitrixService, IBXDeal } from '@lib/bitrix';
 import { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
 import { PbxDealCategoryCodeEnum } from '@lib/portal-lib/portal/services/types/deals/portal.deal.type';
 import { toPositiveId } from '../../init-supply/lib/init-supply-contacts';
 import { ExistingServiceDealDto } from '../dto/direct-service-deal.dto';
 import { buildHandoverOrigin } from '../lib/handover-origin';
 import {
+    baseDealLinkFieldId,
     buildBaseDealLinkFilterValues,
-    SERVICE_DEAL_BASE_DEAL_FIELD_CODE,
 } from '../lib/service-deal-link';
 
 const DEAL_SELECT = ['ID', 'TITLE', 'STAGE_ID', 'DATE_CREATE', 'ORIGIN_ID'];
@@ -27,29 +27,15 @@ export interface ServiceDealSearch {
  * нет или по нему ничего не нашлось: по компании в сервисной воронке. Такая
  * связь только вероятная, поэтому у находки пометка `matchedBy: 'company'`.
  * Закрытые сделки не предлагаются: обновлять в них уже нечего.
+ *
+ * Сбой чтения поднимается наружу: без ответа Битрикса неизвестно, есть ли
+ * сделка, и создавать вторую нельзя.
  */
 @Injectable()
 export class ServiceDealFinderService {
-    private readonly logger = new Logger(ServiceDealFinderService.name);
-
-    /** Подсказка для менеджера: сбой поиска окно передачи не ломает. */
-    async find(
-        search: ServiceDealSearch,
-    ): Promise<ExistingServiceDealDto | null> {
-        try {
-            return await this.search(search);
-        } catch (error) {
-            this.logger.warn(
-                `Поиск сервисной сделки по ${search.sourceDealId} не удался: ${bitrixErrorText(error)}`,
-            );
-            return null;
-        }
-    }
-
     /**
      * Сделка, которую уже создала эта же операция: прошлый запрос оборвался
-     * после записи. Сбой чтения поднимается наружу: без ответа Битрикса
-     * неизвестно, есть ли сделка, и создавать вторую нельзя.
+     * после записи.
      *
      * Метка сверяется и в ответе: фильтр по незнакомому полю Битрикс молча
      * пропускает, и последней оказалась бы чужая сделка.
@@ -65,19 +51,20 @@ export class ServiceDealFinderService {
         return deal?.ORIGIN_ID === operationId ? toPositiveId(deal.ID) : null;
     }
 
-    private async search(
-        search: ServiceDealSearch,
-    ): Promise<ExistingServiceDealDto | null> {
-        const { bitrix, portalModel, sourceDealId, companyId } = search;
+    /** Открытая сервисная сделка по этой продаже; нет такой — null. */
+    async find({
+        bitrix,
+        portalModel,
+        sourceDealId,
+        companyId,
+    }: ServiceDealSearch): Promise<ExistingServiceDealDto | null> {
         const category = portalModel.getDealCategoryByCode(
             PbxDealCategoryCodeEnum.service_base,
         );
         if (!category) return null;
         const open = { CATEGORY_ID: category.bitrixId, CLOSED: 'N' };
 
-        const linkFieldId = portalModel.getDealFieldBitrixIdByCode(
-            SERVICE_DEAL_BASE_DEAL_FIELD_CODE,
-        );
+        const linkFieldId = baseDealLinkFieldId(portalModel);
         if (linkFieldId) {
             const byLink = await this.lastDeal(bitrix, {
                 ...open,
