@@ -25,6 +25,8 @@ const total = (
 const service4 = total(8187, 4, 1, 'мес.');
 /** Лицензия на 6 месяцев, одна штука */
 const lic6 = total(49122, 1, 6, 'лиц. 6 мес.');
+/** Четыре лицензии на два года */
+const lic24x4 = total(4019146.32, 4, 24, 'лиц. 24 мес.');
 
 describe('DocumentTotalRowService', () => {
     const service = new DocumentTotalRowService();
@@ -59,6 +61,42 @@ describe('DocumentTotalRowService', () => {
             );
             expect(data.total_prepayment_sum).toBe('32748.00');
             expect(data.total_prepayment_quantity_string).toBe('4 месяца');
+        });
+    });
+
+    describe('3 КП', () => {
+        const zofferOf = (row: ProductRowDto) =>
+            service.getZofferData({
+                ...row,
+                currentSupply: { name: 'Интернет 1 ОД' },
+            } as unknown as ProductRowDto);
+
+        it('договор услуг: сумма за срок и цена месяца', () => {
+            expect(zofferOf(service4)).toMatchObject({
+                totalSum: 32748,
+                totalSumMonth: 8187,
+                totalQuantity: 4,
+            });
+        });
+
+        it('лицензия на полгода: сумма целиком, месяц — шестая часть', () => {
+            expect(zofferOf(lic6)).toMatchObject({
+                totalSum: 49122,
+                totalSumMonth: 8187,
+                totalQuantity: 6,
+            });
+        });
+
+        it('четыре лицензии на два года: срок и месяц — на все лицензии', () => {
+            expect(zofferOf(lic24x4)).toMatchObject({
+                totalSum: 16076585.28,
+                totalSumMonth: 167464.43,
+                totalQuantity: 96,
+            });
+        });
+
+        it('нулевое количество: месяц ноль, не «не число»', () => {
+            expect(zofferOf(total(100, 0, 12, 'шт.')).totalSumMonth).toBe(0);
         });
     });
 

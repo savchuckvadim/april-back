@@ -9,23 +9,21 @@ import {
 export class TotalSumCommentService {
     getTotalSumComment(dto: InitSupplyDto): string {
         let comment = '';
-        // Сумма:
-        // Всего за 5 мес.: 122910.00 руб.
-        // В месяц: 24582.00 руб.
         const totals = dto.total;
         const total = totals[0];
         if (total && total.price) {
-            const contractCoefficient = dto.contract.prepayment;
-            const totalQuantity = total.price.quantity;
-            const quantity = totalQuantity * contractCoefficient;
             const totalSum = Number(total.price.sum.toFixed(2));
-            const totalMonthSum = Number((totalSum / totalQuantity).toFixed(2));
+            const { period, month, monthLabel } = this.getTerm(
+                total.price.quantity,
+                dto.contract.prepayment,
+                totalSum,
+            );
 
             const totalSumString = RpaCommentHelper.getBoldString(
-                `Всего за ${quantity} мес.: ${totalSum} руб.`,
+                `Всего за ${period}: ${totalSum} руб.`,
             );
             const totalMonthSumString = RpaCommentHelper.getBoldString(
-                `В месяц: ${totalMonthSum} руб.`,
+                `${monthLabel}: ${month} руб.`,
             );
 
             const paragrafName = RpaCommentHelper.getHeaderWithIcon(
@@ -36,5 +34,29 @@ export class TotalSumCommentService {
             comment += `${paragrafName} ${RpaCommentHelper.getList(list)}`;
         }
         return comment;
+    }
+
+    /**
+     * Срок и цена месяца. Цена месяца — сумма на все месяцы: у лицензии на
+     * год сумма / 12, у договора услуг на 5 месяцев сумма / 5. Несколько
+     * лицензий идут параллельно, поэтому штуки и срок пишутся отдельно, а
+     * месяц считается за одну:
+     *   Всего за 5 мес.: 122910 руб.          В месяц: 24582 руб.
+     *   Всего за 4 шт. на 24 мес.: 960000 руб. В месяц за 1 шт.: 10000 руб.
+     */
+    private getTerm(
+        quantity: number,
+        unitMonths: number,
+        totalSum: number,
+    ): { period: string; month: number; monthLabel: string } {
+        const months = quantity * unitMonths;
+        const isSeveralTerms = unitMonths > 1 && quantity > 1;
+        return {
+            period: isSeveralTerms
+                ? `${quantity} шт. на ${unitMonths} мес.`
+                : `${months} мес.`,
+            month: months > 0 ? Number((totalSum / months).toFixed(2)) : 0,
+            monthLabel: isSeveralTerms ? 'В месяц за 1 шт.' : 'В месяц',
+        };
     }
 }

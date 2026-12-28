@@ -125,13 +125,22 @@ describe('getContractIBlocks', () => {
 });
 
 describe('buildContractGeneralForm', () => {
+    const service = {
+        contractType: CONTRACT_LTYPE.SERVICE,
+        contractCoefficient: 1,
+    };
+    const fieldOf = (
+        form: ReturnType<typeof buildContractGeneralForm>,
+        code: string,
+    ) => form.find(item => item['code' as keyof typeof item] === code);
+
     it('суммы по строкам: месяц, предоплата, год = месяц × 12; предоплата не для бюджетников', () => {
         const form = buildContractGeneralForm(
             [
                 { month: 1000, sum: 12000, quantity: 12 },
                 { month: 500, sum: 500, quantity: 1 },
             ],
-            12,
+            service,
         );
         const byCode = Object.fromEntries(
             form.map(item => [
@@ -155,15 +164,48 @@ describe('buildContractGeneralForm', () => {
                 { month: 72016, sum: 21604.8, quantity: 1 },
                 { month: 72016, sum: 21604.8, quantity: 1 },
             ],
-            12,
+            service,
         );
-        const valueOf = (code: string) =>
-            form.find(item => item['code' as keyof typeof item] === code)
-                ?.value;
-        expect(valueOf('prepayment_sum')).toBe('64814.4');
-        expect(valueOf('month_sum')).toBe('216048');
-        expect(valueOf('period_sum')).toBe('2592576');
+        expect(fieldOf(form, 'prepayment_sum')?.value).toBe('64814.4');
+        expect(fieldOf(form, 'month_sum')?.value).toBe('216048');
+        expect(fieldOf(form, 'period_sum')?.value).toBe('2592576');
     });
+
+    it('услуги: в подписи суммы написано, за сколько месяцев она посчитана', () => {
+        const form = buildContractGeneralForm(
+            [{ month: 1000, sum: 5000, quantity: 5 }],
+            service,
+        );
+        expect(fieldOf(form, 'period_sum')).toMatchObject({
+            name: 'Сумма по договору за 12 мес.',
+            value: '12000',
+        });
+    });
+
+    it.each([
+        // сделка 38432: четыре лицензии на два года
+        ['4 лицензии на 24 мес.', CONTRACT_LTYPE.LIC, 24, 4, 16076585.28],
+        ['абонемент на полгода', CONTRACT_LTYPE.ABON, 6, 1, 60000],
+        ['лицензия без своего срока', CONTRACT_LTYPE.LIC, 1, 3, 9000],
+    ])(
+        '%s: сумма по договору — цена всего количества',
+        (_title, contractType, contractCoefficient, quantity, sum) => {
+            const form = buildContractGeneralForm(
+                [
+                    {
+                        month: sum / quantity / contractCoefficient,
+                        sum,
+                        quantity,
+                    },
+                ],
+                { contractType, contractCoefficient },
+            );
+            expect(fieldOf(form, 'period_sum')).toMatchObject({
+                name: 'Сумма по договору',
+                value: String(sum),
+            });
+        },
+    );
 });
 
 describe('supplyTextsForContract', () => {
@@ -254,6 +296,24 @@ describe('buildSpecificationItems + filter', () => {
             'Количество лицензий: 1\nСрок действия лицензии: 12 (месяц) ',
         );
     });
+
+    it.each([
+        ['20 лицензий на год', 20, 12, 20, 12],
+        ['4 лицензии на два года', 4, 24, 4, 24],
+        ['лицензия без своего срока на 9 месяцев', 9, 1, 1, 9],
+    ])(
+        '%s: число лицензий и срок не меняются местами',
+        (_title, quantity, contractCoefficient, count, months) => {
+            const items = buildSpecificationItems({
+                ...input,
+                contractCoefficient,
+                rows: [{ month: 1000, sum: 12000, quantity }],
+            });
+            expect(items.find(item => item.code === 'lic_long')?.value).toBe(
+                `Количество лицензий: ${count}\nСрок действия лицензии: ${months} (месяц) `,
+            );
+        },
+    );
 
     it('несколько платных пакетов LT: у каждого своя пара строк, первый — с легаси-кодами', () => {
         const items = buildSpecificationItems({

@@ -71,7 +71,9 @@ export interface SpecificationLt {
  * Платные пакеты LT: новый фронт шлёт списком, легаси-клиенты (init-form,
  * старый фронт) — одной парой полей, где все пакеты склеены в одну строку.
  */
-export const paidLtPacketsOf = (lt: SpecificationLt): SpecificationLtPacket[] => {
+export const paidLtPacketsOf = (
+    lt: SpecificationLt,
+): SpecificationLtPacket[] => {
     if (lt.paidPackets?.length) {
         return lt.paidPackets.filter(
             packet => packet.name || packet.services.length,
@@ -133,7 +135,6 @@ const ALL_CONTRACTS: CONTRACT_LTYPE[] = [
 export interface ContractMoney {
     monthSum: number;
     prepaymentSum: number;
-    contractSum: number;
     /** Количество главного товара (легаси generalProductQuantity, по умолчанию 1) */
     generalQuantity: number;
 }
@@ -155,10 +156,59 @@ export const sumContractMoney = (rows: RowMoney[]): ContractMoney => {
     return {
         monthSum: roundMoney(monthSum),
         prepaymentSum: roundMoney(prepaymentSum),
-        contractSum: roundMoney(monthSum * 12),
         generalQuantity,
     };
 };
+
+/**
+ * Срок, за который считается «Сумма по договору» услуг. Дат договора в
+ * запросе формы нет, поэтому год, как в легаси; срок написан в подписи поля.
+ */
+const SERVICE_SUM_MONTHS = 12;
+
+/** Чем договор задаёт срок: видом и числом месяцев в единице товара. */
+export interface ContractTermScope {
+    contractType?: CONTRACT_LTYPE;
+    /** Месяцев в единице товара: 1 / 6 / 12 / 24 */
+    contractCoefficient: number;
+}
+
+/** Лицензия и абонемент: единица товара продаётся сразу на весь свой срок. */
+const isSoldForTerm = ({
+    contractType,
+    contractCoefficient,
+}: ContractTermScope): boolean =>
+    contractType === CONTRACT_LTYPE.LIC ||
+    contractType === CONTRACT_LTYPE.ABON ||
+    contractCoefficient > 1;
+
+/**
+ * «Сумма по договору». У лицензии и абонемента это цена всего количества:
+ * срок уже внутри цены, и число лицензий тоже учтено. У услуг — месяц × 12.
+ */
+export const contractPeriodSum = (
+    money: ContractMoney,
+    scope: ContractTermScope,
+): { name: string; value: number } =>
+    isSoldForTerm(scope)
+        ? { name: 'Сумма по договору', value: money.prepaymentSum }
+        : {
+              name: `Сумма по договору за ${SERVICE_SUM_MONTHS} мес.`,
+              value: roundMoney(money.monthSum * SERVICE_SUM_MONTHS),
+          };
+
+/**
+ * Число лицензий и срок одной. У лицензии на срок это количество товара и
+ * месяцы в единице: 20 лицензий на 12 месяцев. Лицензия без своего срока
+ * (множитель 1) одна, а количество товара и есть её срок, как в легаси.
+ */
+export const licenceTermOf = (
+    quantity: number,
+    contractCoefficient: number,
+): { count: number; months: number } =>
+    contractCoefficient > 1
+        ? { count: quantity, months: contractCoefficient }
+        : { count: 1, months: quantity };
 
 type FieldSeed = Pick<
     FormFieldDto,
@@ -199,10 +249,10 @@ const field = (
 /** Общая форма договора: даты и суммы (группа `contract`). */
 export const buildContractGeneralForm = (
     rows: RowMoney[],
-    contractCoefficient: number,
+    scope: ContractTermScope,
 ): FormFieldDto[] => {
-    void contractCoefficient; // легаси считал prepaymentQuantity, но не отдавал его
     const money = sumContractMoney(rows);
+    const periodSum = contractPeriodSum(money, scope);
     const date = (
         name: string,
         code: string,
@@ -279,7 +329,7 @@ export const buildContractGeneralForm = (
             isRequired: false,
             isActive: false,
         }),
-        sum('Сумма по договору', 'period_sum', 10, money.contractSum),
+        sum(periodSum.name, 'period_sum', 10, periodSum.value),
         sum(
             'Сумма предоплаты',
             'prepayment_sum',
@@ -346,6 +396,10 @@ export const buildSpecificationItems = (
     const money = sumContractMoney(input.rows);
     const { supply, lt, consalting, iblocks } = input;
     const quantityMonths = money.generalQuantity * input.contractCoefficient;
+    const licence = licenceTermOf(
+        money.generalQuantity,
+        input.contractCoefficient,
+    );
     // нет платных — пара пустых неактивных строк, как в легаси (их ждут потребители)
     const paidPackets = paidLtPacketsOf(lt);
     const ltPaidRows = paidPackets.length
@@ -680,8 +734,8 @@ export const buildSpecificationItems = (
             type: T.TEXT,
             name: 'Срок действия лицензии, количество лицензий',
             value:
-                `Количество лицензий: ${Math.min(money.generalQuantity, input.contractCoefficient)}\n` +
-                `Срок действия лицензии: ${Math.max(money.generalQuantity, input.contractCoefficient)} (месяц) `,
+                `Количество лицензий: ${licence.count}\n` +
+                `Срок действия лицензии: ${licence.months} (месяц) `,
             isRequired: false,
             isActive: true,
             isDisable: true,
