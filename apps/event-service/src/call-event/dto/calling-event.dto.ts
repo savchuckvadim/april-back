@@ -164,15 +164,16 @@ class CallingPlanDto {
     @IsBoolean()
     isActive: boolean;
 
-    @ApiProperty({
+    @ApiPropertyOptional({
         description:
-            'План дальше четырёх месяцев от сегодня: так флаг ставит форма. ' +
-            'При true новая задача не создаётся, срок плана получает текущая.',
+            'Признак «план дальше четырёх месяцев» остался от формы отдела ' +
+            'продаж. Сервер его не читает: дальний план ставится как обычный.',
         example: false,
         type: Boolean,
     })
+    @IsOptional()
     @IsBoolean()
-    isExpired: boolean;
+    isExpired?: boolean;
 
     @ApiPropertyOptional({
         description:

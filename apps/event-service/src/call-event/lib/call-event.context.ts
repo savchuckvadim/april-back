@@ -78,7 +78,7 @@ export const createCallEventContext = (
             : null,
         task,
         isNoResult,
-        isNewTask: plan.isActive && !isNoResult && !plan.isExpired,
+        isNewTask: plan.isActive && !isNoResult,
         spontaneous: collectCallingResultWorklist(
             report.results,
             report.spontaneous,

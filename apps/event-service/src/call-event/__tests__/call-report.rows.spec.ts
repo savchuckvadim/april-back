@@ -88,11 +88,16 @@ describe('строки «ОРК История» по отчёту', () => {
         expect(rows[0].params.resultStatusCode).toBeUndefined();
     });
 
-    it('план просрочен — новой задачи нет, значит, нет и «Запланирован»', () => {
-        const rows = rowsOf({ plan: { isExpired: true } });
-        expect(rows.map(({ subject }) => subject)).toEqual([
+    it('план дальше четырёх месяцев: «Запланирован» есть и с задачей, и без неё', () => {
+        const plan = { deadline: '15.06.2027 11:00:00', isExpired: true };
+        const subjectsOf = (currentTask?: null) =>
+            rowsOf({ plan, currentTask }).map(({ subject }) => subject);
+
+        expect(subjectsOf()).toEqual([
             'Обучение Состоялся',
+            'Презентация Запланирован',
         ]);
+        expect(subjectsOf(null)).toEqual(['Презентация Запланирован']);
     });
 
     it('спонтанное событие: пара строк, автор — сотрудник, а не постановщик плана', () => {

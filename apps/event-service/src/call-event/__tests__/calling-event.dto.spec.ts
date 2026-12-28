@@ -85,6 +85,15 @@ describe('тело отчёта старого фронта', () => {
         expect(dto.currentTask ?? null).toBeNull();
     });
 
+    it('признак «дальше четырёх месяцев» можно не присылать', async () => {
+        const body = oldFrontBody();
+        const dto = await accept({
+            ...body,
+            plan: { ...body.plan, isExpired: undefined },
+        });
+        expect(dto.plan.isActive).toBe(true);
+    });
+
     it('лишние поля карточек дальше не идут', async () => {
         const dto = await accept(oldFrontBody());
         expect(dto.departament.currentUser).toEqual({ ID: 5 });

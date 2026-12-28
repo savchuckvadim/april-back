@@ -123,6 +123,43 @@ describe('обработка отчёта менеджера', () => {
         );
     });
 
+    describe('план дальше четырёх месяцев — как любой другой', () => {
+        const plan = { deadline: '15.06.2027 11:00:00', isExpired: true };
+        const nextTask = {
+            TITLE: 'Презентация: Обзор комплекта',
+            DEADLINE: '2027-06-15 11:00:00',
+        };
+
+        it('отчёт по задаче: она закрывается, следующая ставится', async () => {
+            const { portal, useCase } = setup();
+            await useCase.execute(callEvent(callingEventDto({ plan })));
+
+            expect(portal.sentMethods[0]).toContain('task.complete');
+            expect(portal.newTasks).toEqual([
+                expect.objectContaining(nextTask),
+            ]);
+            expect(portal.rows).toHaveLength(2);
+        });
+
+        it('новое событие без задачи: план не теряется', async () => {
+            const { portal, useCase } = setup();
+            await useCase.execute(
+                callEvent(
+                    callingEventDto({
+                        plan,
+                        currentTask: null,
+                        report: { resultStatus: CallingResultStatus.new },
+                    }),
+                ),
+            );
+
+            expect(portal.newTasks).toEqual([
+                expect.objectContaining(nextTask),
+            ]);
+            expect(portal.rows).toHaveLength(1);
+        });
+    });
+
     it('сводка в Telegram — одна, со всеми записями', async () => {
         const { useCase } = setup();
         await useCase.execute(callEvent());
