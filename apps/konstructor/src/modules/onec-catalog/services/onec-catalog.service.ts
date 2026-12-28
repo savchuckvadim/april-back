@@ -95,18 +95,22 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const textOf = (value: unknown): string | null =>
     typeof value === 'string' && value.trim() ? value.trim() : null;
 
-/** Строки набора из снимка: по типам товаров, у каждой комплект с легаси-номером. */
-const firstComplectNumber = (set: unknown): number | null => {
-    if (!isRecord(set) || !isRecord(set.rows)) return null;
-    for (const group of Object.values(set.rows)) {
-        if (!Array.isArray(group)) continue;
-        for (const row of group) {
-            const number =
-                isRecord(row) && isRecord(row.complect)
-                    ? Number(row.complect.number)
-                    : NaN;
-            if (Number.isInteger(number) && number > 0) return number;
-        }
+/**
+ * Легаси-номер комплекта из набора снимка: первая строка Гаранта, она главная.
+ * У «Бухгалтера» номер 0, и тот же 0 стоит у строк без комплекта (Legal Tech,
+ * консалтинг, СТАР), поэтому другие группы набора не читаются.
+ */
+const mainComplectNumber = (set: unknown): number | null => {
+    const rows = isRecord(set) && isRecord(set.rows) ? set.rows.garant : null;
+    if (!Array.isArray(rows)) return null;
+    for (const row of rows as unknown[]) {
+        const raw =
+            isRecord(row) && isRecord(row.complect)
+                ? row.complect.number
+                : null;
+        // null и пустая строка через Number стали бы нулём, «Бухгалтером»
+        const number = raw === null || raw === '' ? NaN : Number(raw);
+        if (Number.isInteger(number) && number >= 0) return number;
     }
     return null;
 };
@@ -421,10 +425,11 @@ export class OnecCatalogService {
         const supplyType = textOf(supply.type) ?? 'internet';
         const budget = invoice.clientType === 'org_state';
         const managerId = invoiceManagerId(invoice);
-        const complectNumber = firstComplectNumber(snapshot?.set);
-        const complectCode = complectNumber
-            ? await this.repository.complectCodeByNumber(complectNumber)
-            : null;
+        const complectNumber = mainComplectNumber(snapshot?.set);
+        const complectCode =
+            complectNumber === null
+                ? null
+                : await this.repository.complectCodeByNumber(complectNumber);
 
         const organization = need(
             mapped(
