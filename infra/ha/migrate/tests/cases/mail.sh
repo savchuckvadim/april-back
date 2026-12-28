@@ -70,7 +70,7 @@ new_sim
 m check ready;                          expect 'готовность: почта проверена на каждом узле' 0 'j.ok && j.items.filter((i) => i.name === "Почта настроена").length === 3 && j.items.every((i) => !i.name.includes("из приложений"))'
 touch "$SIM/node2/sim/mail-closed"
 m check ready;                          expect 'порт закрыт на одном узле — готовности нет, узел назван' 1 'bad().length === 1 && bad()[0].node === "Второй" && bad()[0].name === "Почтовый сервер отвечает с узла"'
-m plan;                                 expect 'проверка включена: у проверки до клиентов есть отметка о письме' 0 'step("smoke").confirmations.includes("Тестовое письмо из админки пришло с каждого узла")'
+m plan;                                 expect 'проверка включена: у проверки до клиентов есть отметка о письме' 0 'step("smoke").confirmations.includes("Письмо с каждого узла дошло до ящика")'
 setting 'MIGRATE_MAIL_CHECK=no'
 m check ready;                          expect 'проверка выключена в настройках — это видно в списке' 0 'j.ok && item("Почта не проверяется").detail === "выключено в настройках переезда" && !item("Почтовый сервер")'
 m plan;                                 expect 'проверка выключена: отметки о письме нет' 0 'step("smoke").confirmations.length === 2'
