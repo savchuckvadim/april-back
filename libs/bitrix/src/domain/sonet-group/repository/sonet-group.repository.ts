@@ -5,11 +5,15 @@ import {
 } from 'src/modules/bitrix/core/domain/consts/bitrix-api.enum';
 import { EBXEntity } from 'src/modules/bitrix/core/domain/consts/bitrix-entities.enum';
 import {
+    IBXSonetGroup,
     IBXSonetGroupCreateFields,
     IBXSonetGroupUpdateFields,
     ISonetGroupFilter,
     ISonetGroupOrder,
 } from '../interface/sonet-group.interface';
+
+/** Сколько групп Битрикс отдаёт за один запрос. */
+const PAGE_SIZE = 50;
 
 /**
  * Low-level вызовы рабочих групп `sonet_group.*`.
@@ -82,6 +86,28 @@ export class BxSonetGroupRepository {
             EBxMethod.GET,
             { FILTER: filter, ORDER: order },
         );
+    }
+
+    /**
+     * Все группы, а не первая страница. По умолчанию Битрикс начинает с новых
+     * групп, поэтому на большом портале старых в одном ответе нет.
+     */
+    async getAll(filter: ISonetGroupFilter = {}): Promise<IBXSonetGroup[]> {
+        const groups: IBXSonetGroup[] = [];
+        let hasMore = true;
+        while (hasMore) {
+            const lastId = Number(groups.at(-1)?.ID ?? 0);
+            const { result } = await this.get(
+                { ...filter, '>ID': lastId },
+                { ID: 'ASC' },
+            );
+            const page = result ?? [];
+            groups.push(...page);
+            // Второе условие — от вечного круга, если отбор по ID не сработал.
+            hasMore =
+                page.length >= PAGE_SIZE && Number(page.at(-1)?.ID) > lastId;
+        }
+        return groups;
     }
 
     /**

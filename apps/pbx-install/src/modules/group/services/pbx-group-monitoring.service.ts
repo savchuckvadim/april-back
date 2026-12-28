@@ -43,8 +43,7 @@ export class PbxGroupMonitoringService {
 
         const portalGroups =
             await this.portalCallingService.findByPortalId(portalId);
-        const bitrixGroupsResponse = await bitrix.sonetGroup.get();
-        const bitrixGroups = bitrixGroupsResponse.result ?? [];
+        const bitrixGroups = await bitrix.sonetGroup.all();
 
         const merged: PbxGroupMergedItem[] = [];
         for (const p of portalGroups) {
