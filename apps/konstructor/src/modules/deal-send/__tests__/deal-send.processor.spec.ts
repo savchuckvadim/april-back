@@ -1,83 +1,189 @@
+import { Logger } from '@nestjs/common';
 import { Job } from 'bull';
 import { PBXService } from '@lib/pbx';
-import { RedisService } from '@lib/core/redis/redis.service';
-import { DealSendProcessor } from '../processor/deal-send.processor';
+import { getCallContext } from '@lib/core/call-context';
+import { DealCreateJobDto } from '../dto/deal-create-job.dto';
 import { DealSendJobDto } from '../dto/deal-send-job.dto';
+import { DealCreateRejectedException } from '../lib/deal-create-rejected.exception';
+import { DealSendProcessor } from '../processor/deal-send.processor';
+import { DealCreateJobService } from '../services/deal-create-job.service';
+import { DealSendLatestService } from '../services/deal-send-latest.service';
+import { DOMAIN, makeRedis, REQUEST_KEY } from './deal-send.fixtures';
 
 const OPERATION_ID = '6f2c1d4e-8a7b-4c3d-9e1f-0a1b2c3d4e5f';
-const LATEST_KEY = 'konstructor:deal-send:latest:gsr.bitrix24.ru:deal:217301';
+const LATEST_KEY = `konstructor:deal-send:latest:${DOMAIN}:deal:217301`;
 
-const makeProcessor = (latest: Promise<string | null>) => {
+const makeProcessor = () => {
     const bitrix = {
         deal: { update: jest.fn().mockResolvedValue({ result: true }) },
         productRow: { set: jest.fn().mockResolvedValue({ result: true }) },
     };
-    const pbx = { init: jest.fn().mockResolvedValue({ bitrix }) };
-    const redis = { get: jest.fn().mockReturnValue(latest) };
+    const redis = makeRedis();
+    const createJob = { run: jest.fn() };
     const processor = new DealSendProcessor(
-        pbx as unknown as PBXService,
-        { getClient: () => redis } as unknown as RedisService,
+        {
+            init: jest.fn().mockResolvedValue({ bitrix }),
+        } as unknown as PBXService,
+        new DealSendLatestService(redis.service),
+        createJob as unknown as DealCreateJobService,
     );
-    return { processor, bitrix, redis };
+    return { processor, bitrix, redis, createJob };
 };
 
-const job = (): Job<DealSendJobDto> =>
+const job = (extra: Record<string, unknown> = {}): Job<DealSendJobDto> =>
     ({
         id: OPERATION_ID,
+        name: 'konstructor-deal-send',
         attemptsMade: 0,
         opts: { attempts: 3 },
         data: {
-            domain: 'gsr.bitrix24.ru',
+            domain: DOMAIN,
             dealId: 217301,
             fields: { UF_CRM_1: 'Гарант-Офис' },
             productRows: [{ productName: 'Гарант-Офис', price: 7000 }],
         },
+        ...extra,
     }) as unknown as Job<DealSendJobDto>;
 
-describe('DealSendProcessor: последнее сохранение сделки', () => {
-    it('задание — последнее сохранение: пишем', async () => {
-        const { processor, bitrix, redis } = makeProcessor(
-            Promise.resolve(OPERATION_ID),
-        );
+const createJobOf = (extra: Record<string, unknown> = {}) => {
+    const discard = jest.fn().mockResolvedValue(undefined);
+    return {
+        discard,
+        job: {
+            id: OPERATION_ID,
+            name: 'konstructor-deal-create',
+            attemptsMade: 0,
+            opts: { attempts: 6 },
+            data: { domain: DOMAIN, requestKey: REQUEST_KEY },
+            discard,
+            ...extra,
+        } as unknown as Job<DealCreateJobDto>,
+    };
+};
 
-        await expect(processor.handle(job())).resolves.toEqual({
-            fields: 1,
-            rows: 1,
+/** Тревоги в Telegram среди записей журнала. */
+const alerts = (error: jest.SpyInstance): string[] =>
+    (error.mock.calls as unknown[][])
+        .filter(([, options]) =>
+            Boolean((options as { telegram?: boolean })?.telegram),
+        )
+        .map(([text]) => String(text));
+
+describe('DealSendProcessor', () => {
+    let error: jest.SpyInstance;
+    beforeEach(() => {
+        error = jest
+            .spyOn(Logger.prototype, 'error')
+            .mockImplementation(() => undefined);
+        jest.spyOn(Logger.prototype, 'warn').mockImplementation(
+            () => undefined,
+        );
+    });
+    afterEach(() => jest.restoreAllMocks());
+
+    describe('последнее сохранение сделки', () => {
+        it('задание — последнее сохранение: пишем', async () => {
+            const { processor, bitrix, redis } = makeProcessor();
+            redis.store.set(LATEST_KEY, OPERATION_ID);
+
+            await expect(processor.handle(job())).resolves.toEqual({
+                fields: 1,
+                rows: 1,
+            });
+            expect(bitrix.deal.update).toHaveBeenCalled();
         });
-        expect(redis.get).toHaveBeenCalledWith(LATEST_KEY);
-        expect(bitrix.deal.update).toHaveBeenCalled();
-    });
 
-    // повтор старого сохранения после паузы не должен перетереть новое
-    it('есть более позднее сохранение — ничего не пишем', async () => {
-        const { processor, bitrix } = makeProcessor(
-            Promise.resolve('другое-более-позднее-сохранение'),
-        );
+        // повтор старого сохранения после паузы не должен перетереть новое
+        it('есть более позднее сохранение — ничего не пишем', async () => {
+            const { processor, bitrix, redis } = makeProcessor();
+            redis.store.set(LATEST_KEY, 'другое-более-позднее-сохранение');
 
-        await expect(processor.handle(job())).resolves.toEqual({
-            fields: 0,
-            rows: null,
-            superseded: true,
+            await expect(processor.handle(job())).resolves.toEqual({
+                fields: 0,
+                rows: null,
+                superseded: true,
+            });
+            expect(bitrix.deal.update).not.toHaveBeenCalled();
+            expect(bitrix.productRow.set).not.toHaveBeenCalled();
         });
-        expect(bitrix.deal.update).not.toHaveBeenCalled();
-        expect(bitrix.productRow.set).not.toHaveBeenCalled();
+
+        it('отметки нет (задание из старой очереди) — пишем', async () => {
+            const { processor, bitrix } = makeProcessor();
+
+            await processor.handle(job());
+
+            expect(bitrix.productRow.set).toHaveBeenCalled();
+        });
+
+        it('Redis недоступен — пишем: запись важнее порядка', async () => {
+            const { processor, bitrix, redis } = makeProcessor();
+            redis.client.get.mockRejectedValueOnce(new Error('Redis down'));
+
+            await processor.handle(job());
+
+            expect(bitrix.deal.update).toHaveBeenCalled();
+        });
     });
 
-    it('отметки нет (задание из старой очереди) — пишем', async () => {
-        const { processor, bitrix } = makeProcessor(Promise.resolve(null));
+    describe('фоновое создание', () => {
+        it('Битриксу даётся больше времени, чем запросу менеджера', async () => {
+            const { processor, createJob } = makeProcessor();
+            let timeoutMs: number | undefined;
+            createJob.run.mockImplementation(() => {
+                timeoutMs = getCallContext().requestTimeoutMs;
+                return Promise.resolve({ fields: 1, rows: 1 });
+            });
 
-        await processor.handle(job());
+            await expect(
+                processor.handleCreate(createJobOf().job),
+            ).resolves.toEqual({ fields: 1, rows: 1 });
+            expect(timeoutMs).toBeGreaterThan(30_000);
+        });
 
-        expect(bitrix.productRow.set).toHaveBeenCalled();
-    });
+        it('Битрикс отверг поля — повторов нет, тревога сразу', async () => {
+            const { processor, createJob } = makeProcessor();
+            const reason = new DealCreateRejectedException('нет прав');
+            createJob.run.mockRejectedValue(reason);
+            const { job: creation, discard } = createJobOf();
 
-    it('Redis недоступен — пишем: запись важнее порядка', async () => {
-        const { processor, bitrix } = makeProcessor(
-            Promise.reject(new Error('Redis down')),
-        );
+            await expect(processor.handleCreate(creation)).rejects.toBe(reason);
+            expect(discard).toHaveBeenCalled();
 
-        await processor.handle(job());
+            processor.onFailed(createJobOf({ attemptsMade: 1 }).job, reason);
+            expect(alerts(error)).toEqual([
+                expect.stringContaining('НЕ СОЗДАНА (попыток 1) — нет прав'),
+            ]);
+        });
 
-        expect(bitrix.deal.update).toHaveBeenCalled();
+        it('сбой временный — повторы остаются, тревога после последнего', async () => {
+            const { processor, createJob } = makeProcessor();
+            const reason = new Error('Битрикс не ответил вовремя');
+            createJob.run.mockRejectedValue(reason);
+            const { job: creation, discard } = createJobOf();
+
+            await expect(processor.handleCreate(creation)).rejects.toBe(reason);
+            expect(discard).not.toHaveBeenCalled();
+
+            processor.onFailed(createJobOf({ attemptsMade: 5 }).job, reason);
+            expect(alerts(error)).toEqual([]);
+            processor.onFailed(createJobOf({ attemptsMade: 6 }).job, reason);
+            expect(alerts(error)).toHaveLength(1);
+        });
+
+        it('сделка создана, поля не легли — тревога называет её номер', () => {
+            const { processor } = makeProcessor();
+
+            processor.onFailed(
+                createJobOf({
+                    attemptsMade: 6,
+                    data: { domain: DOMAIN, dealId: 555 },
+                }).job,
+                new Error('строки — ACCESS_DENIED'),
+            );
+
+            expect(alerts(error)).toEqual([
+                expect.stringMatching(/сделка 555.*НЕ ЗАПИСАНА/),
+            ]);
+        });
     });
 });

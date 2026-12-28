@@ -16,12 +16,17 @@ import {
     ApiTags,
 } from '@nestjs/swagger';
 import {
+    DealCreateAcceptedDto,
+    DealCreateBackgroundDto,
+} from '../dto/deal-create-background.dto';
+import {
     DealSendDto,
     DealSendPreflightQueryDto,
     DealSendPreflightResponseDto,
     DealSendResponseDto,
     DealSendStatusResponseDto,
 } from '../dto/deal-send.dto';
+import { DealCreateBackgroundUseCase } from '../use-cases/deal-create-background.use-case';
 import { DealSendUseCase } from '../use-cases/deal-send.use-case';
 import { DealSendStatusUseCase } from '../use-cases/deal-send-status.use-case';
 import { DealSendPreflightUseCase } from '../use-cases/deal-send-preflight.use-case';
@@ -31,6 +36,7 @@ import { DealSendPreflightUseCase } from '../use-cases/deal-send-preflight.use-c
 export class DealSendController {
     constructor(
         private readonly useCase: DealSendUseCase,
+        private readonly backgroundUseCase: DealCreateBackgroundUseCase,
         private readonly statusUseCase: DealSendStatusUseCase,
         private readonly preflightUseCase: DealSendPreflightUseCase,
     ) {}
@@ -55,11 +61,33 @@ export class DealSendController {
         return await this.useCase.execute(body);
     }
 
+    @Post('background')
+    @HttpCode(200)
+    @ApiOperation({
+        summary: 'Создать сделку фоном',
+        description:
+            'Новая сделка без ожидания Битрикса: ответ сразу, создаёт очередь. Номер сделки и итог записи — GET status/{operationId}: dealId появляется вместе со сделкой, done && ok — записаны и поля со строками. Сделка помечена ключом нажатия (ORIGIN_ID = requestKey): повтор после обрыва находит её, вторую не создаёт. Сборка конструктора из snapshot ложится под сделку сама. Нет воронки или схемы сделок — 422 сразу.',
+    })
+    @ApiBody({
+        type: DealCreateBackgroundDto,
+        description: 'Состояние новой сделки и сборка конструктора.',
+    })
+    @ApiOkResponse({
+        type: DealCreateAcceptedDto,
+        description:
+            'Задание создания, поля, которые записаны не будут, и предупреждения.',
+    })
+    async createInBackground(
+        @Body() body: DealCreateBackgroundDto,
+    ): Promise<DealCreateAcceptedDto> {
+        return await this.backgroundUseCase.execute(body);
+    }
+
     @Get('status/:operationId')
     @ApiOperation({
         summary: 'Статус записи сделки',
         description:
-            'Опрос задания записи полей и строк по operationId из ответа POST. done && ok — записано; done && !ok — не записано (фронт отправляет запись в легаси). Задание хранится сутки после успеха и неделю после отказа.',
+            'Опрос задания записи полей и строк по operationId из ответа POST. dealId — сделка задания (у фонового создания null, пока её нет). done && ok — записано; done && !ok — не записано. Задание хранится сутки после успеха и неделю после отказа.',
     })
     @ApiParam({ name: 'operationId', format: 'uuid' })
     @ApiOkResponse({ type: DealSendStatusResponseDto })

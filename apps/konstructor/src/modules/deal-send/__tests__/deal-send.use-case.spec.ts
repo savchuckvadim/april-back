@@ -1,6 +1,11 @@
+jest.mock('@lib/shared', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@lib/shared'),
+    delay: jest.fn().mockResolvedValue(undefined),
+}));
+
 import {
-    BadGatewayException,
     ConflictException,
+    GatewayTimeoutException,
     UnprocessableEntityException,
 } from '@nestjs/common';
 import { PBXService } from '@lib/pbx';
@@ -10,11 +15,15 @@ import { QueueNames } from '@lib/queue/constants/queue-names.enum';
 import { JobNames } from '@lib/queue/constants/job-names.enum';
 import { DealSendDto } from '../dto/deal-send.dto';
 import { DealSendJobDto } from '../dto/deal-send-job.dto';
-import { DealSendSupplyTextsService } from '../services/deal-send-supply-texts.service';
 import {
-    DealSendUseCase,
-    dealSendCreateKey,
-} from '../use-cases/deal-send.use-case';
+    DealCreateTraceService,
+    dealCreateTraceKey,
+} from '../services/deal-create-trace.service';
+import { DealCreateService } from '../services/deal-create.service';
+import { DealSendLatestService } from '../services/deal-send-latest.service';
+import { DealSendPlanService } from '../services/deal-send-plan.service';
+import { DealSendSupplyTextsService } from '../services/deal-send-supply-texts.service';
+import { DealSendUseCase } from '../use-cases/deal-send.use-case';
 import { DEAL_SEND_JOB_OPTIONS } from '../lib/deal-send-job.options';
 
 const DOMAIN = 'gsr.bitrix24.ru';
@@ -63,7 +72,10 @@ const makePortalModel = ({
 
 const makeUseCase = (options: Options = {}) => {
     const bitrix = {
-        deal: { set: jest.fn().mockResolvedValue({ result: 555 }) },
+        deal: {
+            set: jest.fn().mockResolvedValue({ result: 555 }),
+            getList: jest.fn().mockResolvedValue({ result: [] }),
+        },
     };
     const pbx = {
         init: jest.fn().mockResolvedValue({
@@ -80,11 +92,15 @@ const makeUseCase = (options: Options = {}) => {
         get: jest.fn().mockResolvedValue(null),
         del: jest.fn().mockResolvedValue(1),
     };
+    const redisService = { getClient: () => redis } as unknown as RedisService;
     const useCase = new DealSendUseCase(
-        pbx as unknown as PBXService,
+        new DealSendPlanService(
+            pbx as unknown as PBXService,
+            supplyTexts as unknown as DealSendSupplyTextsService,
+        ),
+        new DealCreateService(new DealCreateTraceService(redisService)),
+        new DealSendLatestService(redisService),
         dispatcher as unknown as QueueDispatcherService,
-        supplyTexts as unknown as DealSendSupplyTextsService,
-        { getClient: () => redis } as unknown as RedisService,
     );
     return { useCase, bitrix, dispatcher, redis };
 };
@@ -133,7 +149,9 @@ describe('DealSendUseCase: создание сделки', () => {
     it('новая сделка — sales_base, «Документы», компания, ответственный, поставщик, параметры как у легаси', async () => {
         const { useCase, bitrix } = makeUseCase();
 
-        const response = await useCase.execute(dto());
+        const response = await useCase.execute(
+            dto({ requestKey: 'нажатие-1' }),
+        );
 
         expect(bitrix.deal.set).toHaveBeenCalledWith(
             {
@@ -146,6 +164,9 @@ describe('DealSendUseCase: создание сделки', () => {
                 ASSIGNED_BY_ID: '187',
                 COMPANY_ID: '117699',
                 UF_CRM_DOCUMENT_PROVIDER: 'Гарант-Сервис',
+                // метка нажатия: по ней повтор находит уже созданную сделку
+                ORIGINATOR_ID: 'april-konstructor',
+                ORIGIN_ID: 'нажатие-1',
             },
             { REGISTER_SONET_EVENT: 'Y' },
             // без автоповтора: повтор после таймаута создал бы вторую сделку
@@ -212,12 +233,12 @@ describe('DealSendUseCase: создание сделки', () => {
         ).rejects.toBeInstanceOf(UnprocessableEntityException);
     });
 
-    it('Bitrix не вернул id — 502', async () => {
+    it('Bitrix не вернул id, и сделки по метке нет — 504', async () => {
         const { useCase, bitrix } = makeUseCase();
         bitrix.deal.set.mockResolvedValueOnce({ result: 0 });
 
         await expect(useCase.execute(dto())).rejects.toBeInstanceOf(
-            BadGatewayException,
+            GatewayTimeoutException,
         );
     });
 });
@@ -359,7 +380,7 @@ describe('DealSendUseCase: запись полей и строк', () => {
 
 describe('DealSendUseCase: повтор того же сохранения (requestKey)', () => {
     const REQUEST_KEY = 'a1b2c3d4-0000-4000-8000-000000000001';
-    const KEY = dealSendCreateKey(DOMAIN, REQUEST_KEY);
+    const KEY = dealCreateTraceKey(DOMAIN, REQUEST_KEY);
 
     it('первый запрос занимает ключ и запоминает созданную сделку', async () => {
         const { useCase, redis } = makeUseCase();
@@ -369,7 +390,7 @@ describe('DealSendUseCase: повтор того же сохранения (requ
         expect(redis.set).toHaveBeenNthCalledWith(
             1,
             KEY,
-            'pending',
+            expect.stringContaining('"state":"pending"'),
             'EX',
             expect.any(Number),
             'NX',
@@ -403,7 +424,13 @@ describe('DealSendUseCase: повтор того же сохранения (requ
     it('создание ещё идёт — 409, вторую не создаём', async () => {
         const { useCase, bitrix, redis } = makeUseCase();
         redis.set.mockResolvedValueOnce(null);
-        redis.get.mockResolvedValueOnce('pending');
+        redis.get.mockResolvedValueOnce(
+            JSON.stringify({
+                state: 'pending',
+                owner: 'другой запрос',
+                at: Date.now(),
+            }),
+        );
 
         await expect(
             useCase.execute(dto({ requestKey: REQUEST_KEY })),
@@ -411,14 +438,22 @@ describe('DealSendUseCase: повтор того же сохранения (requ
         expect(bitrix.deal.set).not.toHaveBeenCalled();
     });
 
-    it('создание упало — ключ освобождаем, ошибку отдаём', async () => {
-        const { useCase, bitrix, redis } = makeUseCase();
+    // Битрикс мог сделку создать: ключ хранит это для повтора
+    it('ответ не пришёл — ключ не освобождаем, запись в очередь не ставим', async () => {
+        const { useCase, bitrix, dispatcher, redis } = makeUseCase();
         bitrix.deal.set.mockRejectedValueOnce(new Error('timeout'));
 
         await expect(
             useCase.execute(dto({ requestKey: REQUEST_KEY })),
-        ).rejects.toThrow('timeout');
-        expect(redis.del).toHaveBeenCalledWith(KEY);
+        ).rejects.toBeInstanceOf(GatewayTimeoutException);
+        expect(redis.del).not.toHaveBeenCalled();
+        expect(redis.set).toHaveBeenLastCalledWith(
+            KEY,
+            expect.stringContaining('"state":"unknown"'),
+            'EX',
+            expect.any(Number),
+        );
+        expect(dispatcher.dispatch).not.toHaveBeenCalled();
     });
 
     // Сделка уже создана: ошибка ответа лишила бы фронт её id, и он создал

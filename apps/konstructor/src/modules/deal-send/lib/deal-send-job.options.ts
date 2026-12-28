@@ -16,6 +16,18 @@ export const DEAL_SEND_JOB_OPTIONS: Omit<JobOptions, 'jobId'> = {
     removeOnFail: { age: 7 * 24 * 60 * 60 },
 };
 
+/**
+ * Создание сделки фоном: паузы 3, 9, 21, 45 и 93 с. Битрикс не ответил на
+ * создание — минуту он ещё может дописывать сделку (DEAL_CREATE_SETTLE_MS),
+ * поэтому первые повторы только ищут её по метке, а новую создаёт пятая
+ * попытка. Хранятся задания столько же, сколько и запись.
+ */
+export const DEAL_CREATE_JOB_OPTIONS: Omit<JobOptions, 'jobId'> = {
+    ...DEAL_SEND_JOB_OPTIONS,
+    attempts: 6,
+    backoff: { type: 'exponential', delay: 3_000 },
+};
+
 /** Ключ «последнего сохранения» живёт дольше упавших заданий (неделя). */
 export const DEAL_SEND_LATEST_TTL_SEC = 7 * 24 * 60 * 60;
 
@@ -30,6 +42,15 @@ export const dealSendLatestKey = (
     job.target?.kind === 'smart'
         ? `konstructor:deal-send:latest:${job.domain}:smart:${job.target.entityTypeId}:${job.target.smartId}`
         : `konstructor:deal-send:latest:${job.domain}:deal:${job.dealId}`;
+
+/**
+ * Последнее нажатие «Создать сделку» одним ключом, пока номера сделки ещё нет:
+ * повторное нажатие несёт более новую сборку, и пишет её оно.
+ */
+export const dealCreateLatestKey = (
+    domain: string,
+    requestKey: string,
+): string => `konstructor:deal-send:latest:${domain}:create:${requestKey}`;
 
 /** Текст ошибки Bitrix (axios: response.data) или обычной ошибки. */
 export const describeDealSendError = (error: unknown): string => {
