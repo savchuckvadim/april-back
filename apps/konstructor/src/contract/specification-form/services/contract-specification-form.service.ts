@@ -45,6 +45,10 @@ export interface LegacySpecificationArgs {
 
 const HOTLINE_CODE = 'hotline';
 const HOTLINE_NAME = 'Горячая Линия';
+/** Старшинство консалтинга: «Премиум» полностью включает «Советы экспертов» */
+const CONSALTING_RANK: Record<string, number> = { sovex: 1, pkpremium: 2 };
+const consaltingRank = (code: string | undefined): number =>
+    CONSALTING_RANK[code ?? ''] ?? 0;
 
 const toSupplyType = (value: unknown): SupplyTypeEnum =>
     value === SupplyTypeEnum.PROXIMA
@@ -212,9 +216,11 @@ export class ContractSpecificationFormService {
     }
 
     /**
-     * ПК/ГЛ из группы «Правовая поддержка»: платный консалтинг — его
-     * название, иначе горячая линия, если она в комплекте. Текстов договора
-     * у консалтинга в новой модели нет (легаси брал их из таблицы products).
+     * ПК/ГЛ из группы «Правовая поддержка»: название консалтинга (входящего
+     * в комплект или платного), иначе горячая линия, если она в комплекте.
+     * Консалтинг в наборе один; пришли оба — в договор идёт старший, порядок
+     * в запросе роли не играет. Текстов договора у консалтинга в новой модели
+     * нет (легаси брал их из таблицы products).
      */
     private consaltingFromComplect(
         complect: ComplectDto[],
@@ -223,14 +229,17 @@ export class ContractSpecificationFormService {
         const group = complect.find(
             item => item.type === INFOBLOCK_GROUP_TYPE.CONSULTING,
         );
-        const paid = group?.value.find(
-            block => block.code !== HOTLINE_CODE && block.checked !== false,
-        );
+        const senior = (group?.value ?? [])
+            .filter(
+                block => block.code !== HOTLINE_CODE && block.checked !== false,
+            )
+            .sort((a, b) => consaltingRank(b.code) - consaltingRank(a.code))[0];
         const hotline =
             group?.value.some(block => block.code === HOTLINE_CODE) ||
             rows.some(row => row.product?.withConsalting);
         return {
-            name: paid?.title || paid?.name || (hotline ? HOTLINE_NAME : ''),
+            name:
+                senior?.title || senior?.name || (hotline ? HOTLINE_NAME : ''),
             prop: '',
             comment: '',
         };
