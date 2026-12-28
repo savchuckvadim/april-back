@@ -535,13 +535,7 @@ export class WordTemplateService {
     }
 
     async archive(id: bigint): Promise<boolean> {
-        const existingTemplate =
-            await this.offerTemplateRepository.findById(id);
-        if (!existingTemplate) {
-            throw new NotFoundException(
-                `Word template with ID ${id} not found`,
-            );
-        }
+        await this.findById(id); // заодно проверяет, что шаблон Word
         await this.offerTemplateRepository.update(id, {
             is_archived: true,
             is_active: true,
@@ -551,13 +545,7 @@ export class WordTemplateService {
     }
 
     async unarchive(id: bigint): Promise<boolean> {
-        const existingTemplate =
-            await this.offerTemplateRepository.findById(id);
-        if (!existingTemplate) {
-            throw new NotFoundException(
-                `Word template with ID ${id} not found`,
-            );
-        }
+        await this.findById(id); // заодно проверяет, что шаблон Word
         await this.offerTemplateRepository.update(id, {
             is_archived: false,
             is_active: false,
