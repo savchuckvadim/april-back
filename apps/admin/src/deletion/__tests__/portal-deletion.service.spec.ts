@@ -5,6 +5,10 @@ import { PortalKeysService } from '@lib/portal-lib/store/keys/portal-keys.servic
 import { PortalOnlineCacheService } from '@lib/portal-lib/store/portal-online-cache.service';
 import { DeletionItem } from '../deletion.types';
 import {
+    PLACEHOLDER_PORTAL_TABLE_RULES,
+    PORTAL_TABLE_RULES,
+} from '../lib/linked-tables.registry';
+import {
     DeletionTargetRepository,
     PortalToDelete,
 } from '../repositories/deletion-target.repository';
@@ -50,6 +54,7 @@ function setup({
     const targets = {
         findPortal: jest.fn().mockResolvedValue(portal),
         deletePortal: jest.fn().mockResolvedValue(undefined),
+        deletePlaceholderPortal: jest.fn().mockResolvedValue(undefined),
     };
     const linked = {
         ofPortal: jest.fn().mockResolvedValue({ blockers, removable }),
@@ -127,6 +132,66 @@ describe('PortalDeletionService.check', () => {
         const { service } = setup({ portal: null });
         await expect(service.check(404)).rejects.toBeInstanceOf(
             NotFoundException,
+        );
+    });
+});
+
+describe('PortalDeletionService: строка-заготовка', () => {
+    const OLD_KEYS = {
+        C_REST_CLIENT_ID: 'id',
+        C_REST_CLIENT_SECRET: 'secret',
+        C_REST_WEB_HOOK_URL: 'hook',
+    };
+    const etalon = portalRow({ id: 6n, domain: 'etalon', ...OLD_KEYS });
+
+    it('поставщик и ключи старого сайта исчезнут вместе с ней', async () => {
+        const { service, targets, linked } = setup({
+            portal: etalon,
+            removable: [item('Поставщики')],
+        });
+
+        const check = await service.check(6);
+
+        expect(check.canDelete).toBe(true);
+        expect(check.removable).toMatchObject([
+            { title: 'Поставщики', count: 1 },
+            { title: 'Ключи старого сайта', count: 3 },
+        ]);
+        expect(linked.ofPortal).toHaveBeenCalledWith(
+            6,
+            'etalon',
+            PLACEHOLDER_PORTAL_TABLE_RULES,
+        );
+
+        await service.delete(6, 'etalon', 'admin');
+
+        expect(targets.deletePlaceholderPortal).toHaveBeenCalledWith(6n);
+        expect(targets.deletePortal).not.toHaveBeenCalled();
+    });
+
+    it.each<[string, Setup]>([
+        ['вебхук в новых ключах', { keys: { nestKey: 'ключ' } }],
+        ['ключи приложения', { appKeys: true }],
+        ['документы', { blockers: [item('Счета')] }],
+    ])('%s — удалять нельзя и её', async (_name, options) => {
+        const { service, targets } = setup({ portal: etalon, ...options });
+
+        await expect(
+            service.delete(6, 'etalon', 'admin'),
+        ).rejects.toBeInstanceOf(ConflictException);
+        expect(targets.deletePlaceholderPortal).not.toHaveBeenCalled();
+    });
+
+    it('настоящий портал со старыми ключами — прежние строгие правила', async () => {
+        const { service, linked } = setup({ portal: portalRow(OLD_KEYS) });
+
+        const check = await service.check(7);
+
+        expect(check.canDelete).toBe(false);
+        expect(linked.ofPortal).toHaveBeenCalledWith(
+            7,
+            DOMAIN,
+            PORTAL_TABLE_RULES,
         );
     });
 });

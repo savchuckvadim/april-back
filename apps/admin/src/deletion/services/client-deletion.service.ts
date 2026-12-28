@@ -15,8 +15,9 @@ import { LinkedRowsService } from './linked-rows.service';
 
 /**
  * Удаление организации-клиента. В базе вместе с ней исчезли бы её порталы и
- * учётки людей, поэтому удалить можно только организацию без них. Проверка
- * повторяется в момент удаления, название вводят целиком.
+ * учётки людей, поэтому порталы и учётки с доступом к порталам удаление
+ * запрещают. Учётки без доступа исчезают вместе с ней. Проверка повторяется
+ * в момент удаления, название вводят целиком.
  */
 @Injectable()
 export class ClientDeletionService {
@@ -35,7 +36,7 @@ export class ClientDeletionService {
     /**
      * @throws NotFoundException — клиента нет
      * @throws UserInputException — название введено не целиком
-     * @throws ConflictException — у клиента есть порталы или учётки
+     * @throws ConflictException — у клиента есть порталы или учётки с доступом
      */
     async delete(
         id: number,

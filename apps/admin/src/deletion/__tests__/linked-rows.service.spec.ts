@@ -1,9 +1,15 @@
 import { PrismaService } from '@/core/prisma';
+import { ClientAccount } from '../deletion.types';
+import { PLACEHOLDER_PORTAL_TABLE_RULES } from '../lib/linked-tables.registry';
+import { ClientAccountsRepository } from '../repositories/client-accounts.repository';
 import { LinkedRowsRepository } from '../repositories/linked-rows.repository';
 import { LinkedRowsService } from '../services/linked-rows.service';
 
 /** База отвечает по очереди: сначала состав таблиц, потом числа. */
-function setup(answers: { columns: unknown[][]; counts: unknown[][] }) {
+function setup(
+    answers: { columns: unknown[][]; counts: unknown[][] },
+    accounts: ClientAccount[] = [],
+) {
     const prisma = {
         $queryRaw: jest.fn(),
         $queryRawUnsafe: jest.fn(),
@@ -16,6 +22,9 @@ function setup(answers: { columns: unknown[][]; counts: unknown[][] }) {
     );
     const service = new LinkedRowsService(
         new LinkedRowsRepository(prisma as unknown as PrismaService),
+        {
+            listByClient: jest.fn().mockResolvedValue(accounts),
+        } as unknown as ClientAccountsRepository,
     );
     return { service, prisma };
 }
@@ -81,19 +90,41 @@ describe('LinkedRowsService', () => {
         expect(blockers[0].title).toBe('Таблица «t59»');
     });
 
-    it('клиент: порталы и учётки мешают, коды исчезнут', async () => {
+    it('заготовка: поставщик исчезнет вместе с ней, счета мешают', async () => {
+        const { service } = setup({
+            columns: [
+                [column('invoice_templates', 'portal_id')],
+                [column('agents', 'portalId')],
+            ],
+            counts: [
+                [
+                    { tableName: 'agents', counted: 1n },
+                    { tableName: 'invoice_templates', counted: 2n },
+                ],
+            ],
+        });
+
+        const { blockers, removable } = await service.ofPortal(
+            6,
+            'etalon',
+            PLACEHOLDER_PORTAL_TABLE_RULES,
+        );
+
+        expect(removable.map(item => item.title)).toEqual(['Поставщики']);
+        expect(blockers.map(item => item.title)).toEqual(['Шаблоны счетов']);
+    });
+
+    it('клиент: порталы мешают, коды исчезнут', async () => {
         const { service, prisma } = setup({
             columns: [
                 [
                     column('portals', 'client_id'),
-                    column('users', 'client_id'),
                     column('portal_invites', 'client_id'),
                 ],
             ],
             counts: [
                 [
                     { tableName: 'portals', counted: 1n },
-                    { tableName: 'users', counted: 0n },
                     { tableName: 'portal_invites', counted: 4n },
                 ],
             ],
@@ -105,5 +136,34 @@ describe('LinkedRowsService', () => {
         expect(removable.map(item => item.title)).toEqual(['Коды подключения']);
         // Названия колонок «домен» и «портал» к клиенту не относятся.
         expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+    });
+
+    it('клиент: учётки — поимённо, а не числом строк таблицы', async () => {
+        const account = (id: bigint, inUse: boolean): ClientAccount => ({
+            id,
+            name: 'Пётр',
+            surname: 'Иванов',
+            email: `u${id}@company.ru`,
+            inUse,
+        });
+        const { service, prisma } = setup(
+            { columns: [[column('users', 'client_id')]], counts: [] },
+            [account(1n, true), account(2n, false)],
+        );
+
+        const { blockers, removable } = await service.ofClient(5);
+
+        expect(prisma.$queryRawUnsafe).not.toHaveBeenCalled();
+        expect(blockers).toHaveLength(1);
+        expect(blockers[0]).toMatchObject({ title: 'Учётки людей', count: 1 });
+        expect(blockers[0].hint).toContain('u1@company.ru');
+        expect(removable).toEqual([
+            {
+                title: 'Учётки без доступа к порталам',
+                count: 1,
+                more: false,
+                hint: 'Иванов Пётр, u2@company.ru',
+            },
+        ]);
     });
 });

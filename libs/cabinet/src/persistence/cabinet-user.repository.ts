@@ -41,6 +41,14 @@ export class CabinetUserRepository {
         });
     }
 
+    /** Учётки организации, в том числе без доступа к порталам. */
+    listByClient(clientId: bigint): Promise<User[]> {
+        return this.prisma.user.findMany({
+            where: { client_id: clientId },
+            orderBy: { id: 'asc' },
+        });
+    }
+
     /**
      * Новая учётка без пароля: вход появится после установки пароля по
      * ссылке из письма (или из админки). Заглушка — заведомо не bcrypt-хэш.

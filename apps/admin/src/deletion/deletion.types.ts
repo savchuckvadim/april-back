@@ -34,6 +34,16 @@ export interface DeletionResult {
     removed: DeletionItem[];
 }
 
+/** Учётка организации-клиента. */
+export interface ClientAccount {
+    id: bigint;
+    name: string;
+    surname: string;
+    email: string | null;
+    /** Есть доступ к порталу, заявка на него или привязанный Telegram. */
+    inUse: boolean;
+}
+
 /** Колонка таблицы, которая указывает на портал или клиента. */
 export interface LinkedColumn {
     tableName: string;
