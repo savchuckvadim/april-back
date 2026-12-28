@@ -5,7 +5,7 @@ import { IPSmart } from '@lib/portal-lib/portal/interfaces/portal.interface';
 import { PbxServiceMonthFieldCode } from '@lib/portal-lib/pbx';
 import { BitrixOwnerTypeId } from '@/modules/bitrix/domain/enums/bitrix-constants.enum';
 import { CallEventContext } from '../context/call-event.context';
-import { OrkFieldResolver } from '../ork/ork-field.resolver';
+import { OrkFieldResolver } from '../../../ork-history';
 import {
     ISmartClient,
     SmartReportClientAggregator,

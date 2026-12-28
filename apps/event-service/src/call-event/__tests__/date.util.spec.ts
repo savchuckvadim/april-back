@@ -1,4 +1,7 @@
-import { compareDates, getFirstLastDayOfMonth } from './date.util';
+import {
+    compareDates,
+    getFirstLastDayOfMonth,
+} from '../services/smart/utils/date.util';
 
 describe('date.util', () => {
     describe('getFirstLastDayOfMonth', () => {

@@ -1,5 +1,5 @@
 import { IBXTask } from '@/modules/bitrix/domain/tasks/task/interface/task.interface';
-import { calcDateCallNext } from './next-call.util';
+import { calcDateCallNext } from '../services/smart/utils/next-call.util';
 
 const task = (title: string, deadline: string): IBXTask =>
     ({ title, deadline }) as unknown as IBXTask;

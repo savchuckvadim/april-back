@@ -17,6 +17,17 @@ export class OrkFieldResolver {
         return this.field(code)?.bitrixCamelId;
     }
 
+    /** Ключ точного отбора по полю: без «=» Битрикс перебирает весь список. */
+    exactKey(code: EnumOrkFieldCode): string {
+        const camelId = this.camelId(code);
+        if (!camelId) {
+            throw new Error(
+                `В списке «ОРК История» нет поля ${code} — нужна доустановка полей`,
+            );
+        }
+        return `=${camelId}`;
+    }
+
     /** `bitrixId` элемента перечисления по коду поля и коду элемента. */
     itemBitrixId(
         fieldCode: EnumOrkFieldCode,

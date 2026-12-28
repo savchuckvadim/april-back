@@ -265,3 +265,13 @@ export enum EnumOrkResultStatus {
     ork_call_result_yes = 'ork_call_result_yes',
     ork_call_result_no = 'ork_call_result_no',
 }
+
+/** Цель коммуникации (поле ork_event_goal). */
+export enum EnumOrkEventGoal {
+    eg_ork_signal = 'eg_ork_signal',
+    eg_ork_edu = 'eg_ork_edu',
+    eg_ork_pres = 'eg_ork_pres',
+    eg_ork_soon = 'eg_ork_soon',
+    eg_ork_save = 'eg_ork_save',
+    eg_ork_claim = 'eg_ork_claim',
+}

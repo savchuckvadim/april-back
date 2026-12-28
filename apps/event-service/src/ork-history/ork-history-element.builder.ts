@@ -1,11 +1,13 @@
 import {
     EnumOrkEventAction,
     EnumOrkEventCommunication,
+    EnumOrkEventGoal,
     EnumOrkEventInitiative,
     EnumOrkFieldCode,
     EnumOrkResultStatus,
+    EnumOrkWorkStatus,
 } from '@lib/portal-lib/pbx/pbx-ork-history-bx-list';
-import { OrkFieldResolver } from '../ork/ork-field.resolver';
+import { OrkFieldResolver } from './ork-field.resolver';
 
 /** Параметры построения одного элемента списка ОРК-история. */
 export interface IOrkHistoryElementParams {
@@ -21,7 +23,16 @@ export interface IOrkHistoryElementParams {
     initiativeCode?: EnumOrkEventInitiative;
     /** Код результативности (ork_result_status) */
     resultStatusCode?: EnumOrkResultStatus;
+    /** Цель коммуникации (eg_ork_*) */
+    goalCode?: EnumOrkEventGoal;
+    /** Статус работы в компании (ork_work_status_*) */
+    workStatusCode?: EnumOrkWorkStatus;
     responsibleId?: number;
+    /**
+     * Автор и соисполнитель. Не задан — те же, что ответственный;
+     * `null` — поля остаются пустыми.
+     */
+    authorId?: number | null;
     date: string;
     planDate?: string;
     comment?: string;
@@ -89,6 +100,20 @@ export class OrkHistoryElementBuilder {
                 params.resultStatusCode,
             );
         }
+        if (params.goalCode) {
+            this.setItem(
+                fields,
+                EnumOrkFieldCode.ork_event_goal,
+                params.goalCode,
+            );
+        }
+        if (params.workStatusCode) {
+            this.setItem(
+                fields,
+                EnumOrkFieldCode.ork_work_status,
+                params.workStatusCode,
+            );
+        }
 
         if (params.responsibleId) {
             this.setScalar(
@@ -96,12 +121,14 @@ export class OrkHistoryElementBuilder {
                 EnumOrkFieldCode.responsible,
                 params.responsibleId,
             );
-            this.setScalar(
-                fields,
-                EnumOrkFieldCode.author,
-                params.responsibleId,
-            );
-            this.setScalar(fields, EnumOrkFieldCode.su, params.responsibleId);
+        }
+        const authorId =
+            params.authorId === undefined
+                ? params.responsibleId
+                : params.authorId;
+        if (authorId) {
+            this.setScalar(fields, EnumOrkFieldCode.author, authorId);
+            this.setScalar(fields, EnumOrkFieldCode.su, authorId);
         }
         if (params.planDate !== undefined) {
             this.setScalar(

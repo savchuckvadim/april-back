@@ -1,10 +1,10 @@
 import { IPBXList } from '@lib/portal-lib/portal/interfaces/portal.interface';
 import { EnumOrkFieldCode } from '@lib/portal-lib/pbx/pbx-ork-history-bx-list';
-import { OrkFieldResolver } from '../ork/ork-field.resolver';
+import { OrkFieldResolver } from '../../ork-history';
 import {
     SmartReportClientAggregator,
     createEmptyClientFields,
-} from './smart-report-client-aggregator';
+} from '../services/smart/smart-report-client-aggregator';
 
 const list = {
     group: 'service',

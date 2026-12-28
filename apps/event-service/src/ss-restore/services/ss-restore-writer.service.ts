@@ -1,6 +1,5 @@
 import { Logger } from '@nestjs/common';
 import { BitrixService } from '@/modules/bitrix';
-import { IBXListItemFields } from '@/modules/bitrix/domain/list-item/interface/bx-list-item.interface';
 import { IPBXList } from '@lib/portal-lib/portal/interfaces/portal.interface';
 import {
     EnumOrkEventAction,
@@ -9,25 +8,21 @@ import {
     EnumOrkEventType,
     EnumOrkResultStatus,
 } from '@lib/portal-lib/pbx/pbx-ork-history-bx-list';
-import { OrkFieldResolver } from '../../call-event/services/ork/ork-field.resolver';
-import { OrkHistoryElementBuilder } from '../../call-event/services/history/ork-history-element.builder';
+import {
+    companyOnlyLinks,
+    IOrkHistoryElementParams,
+    isRowAlreadyWritten,
+    OrkHistoryRowWriter,
+} from '../../ork-history';
+import { sendIndependentBatch } from '../../shared/batch/strict-batch';
 import { SsRestoreSessionCandidate } from '../types/ss-restore.types';
-import { SS_RESTORE_TAG, companyOnlyLinks } from '../lib/ss-restore.util';
+import { SS_RESTORE_TAG } from '../lib/ss-restore.util';
 
 export interface SsWriteOutcome {
     applied: { taskId: number; elementId: number | string }[];
     failed: { taskId: number; error: string }[];
     skippedAlreadyExists: number[];
 }
-
-interface BatchChunkResult {
-    result?: Record<string, unknown>;
-    result_error?:
-        | Record<string, { error?: string; error_description?: string }>
-        | [];
-}
-
-const ALREADY_EXISTS = 'ERROR_ELEMENT_ALREADY_EXISTS';
 
 /**
  * Запись восстановленных элементов «Сервисный сигнал Состоялся». Идемпотентно:
@@ -36,17 +31,13 @@ const ALREADY_EXISTS = 'ERROR_ELEMENT_ALREADY_EXISTS';
  */
 export class SsRestoreWriter {
     private readonly logger = new Logger(SsRestoreWriter.name);
-    private readonly builder: OrkHistoryElementBuilder;
+    private readonly rows: OrkHistoryRowWriter;
 
     constructor(
         private readonly bitrix: BitrixService,
         private readonly list: IPBXList,
     ) {
-        this.builder = new OrkHistoryElementBuilder(new OrkFieldResolver(list));
-    }
-
-    elementCode(taskId: number): string {
-        return `${this.list.group}_${this.list.type}_ss_restore_${taskId}`;
+        this.rows = new OrkHistoryRowWriter(bitrix, list);
     }
 
     async write(
@@ -60,44 +51,36 @@ export class SsRestoreWriter {
         if (!candidates.length || !this.list.bitrixId) return outcome;
 
         const cmdToTask = new Map<string, number>();
-        for (const candidate of candidates) {
+        const commands = candidates.map(candidate => {
             const cmd = `restore_${candidate.taskId}`;
             cmdToTask.set(cmd, candidate.taskId);
-            this.bitrix.batch.listItem.add(cmd, {
-                IBLOCK_ID: this.list.bitrixId.toString(),
-                ELEMENT_CODE: this.elementCode(candidate.taskId),
-                FIELDS: this.buildFields(candidate),
+            return this.rows.add(
+                cmd,
+                `ss_restore_${candidate.taskId}`,
+                this.rowParams(candidate),
+            );
+        });
+
+        // Недошедшая пачка — исключение: иначе оператор счёл бы строки записанными
+        const { results, failures } = await sendIndependentBatch(
+            this.bitrix,
+            commands,
+        );
+        for (const [cmd, value] of results) {
+            const taskId = cmdToTask.get(cmd);
+            if (taskId === undefined) continue;
+            outcome.applied.push({
+                taskId,
+                elementId: value as number | string,
             });
         }
-
-        // strict: молча выпавший чанк = оператор считает строки записанными
-        const chunks = (await this.bitrix.api.callBatchWithConcurrency(1, {
-            strict: true,
-        })) as BatchChunkResult[];
-
-        for (const chunk of chunks) {
-            for (const [cmd, value] of Object.entries(chunk.result ?? {})) {
-                const taskId = cmdToTask.get(cmd);
-                if (taskId === undefined) continue;
-                outcome.applied.push({
-                    taskId,
-                    elementId: value as number | string,
-                });
-            }
-            const errors = chunk.result_error;
-            if (errors && !Array.isArray(errors)) {
-                for (const [cmd, err] of Object.entries(errors)) {
-                    const taskId = cmdToTask.get(cmd);
-                    if (taskId === undefined) continue;
-                    if (err?.error === ALREADY_EXISTS) {
-                        outcome.skippedAlreadyExists.push(taskId);
-                    } else {
-                        outcome.failed.push({
-                            taskId,
-                            error: `${err?.error ?? 'ERROR'}: ${err?.error_description ?? ''}`,
-                        });
-                    }
-                }
+        for (const failure of failures) {
+            const taskId = cmdToTask.get(failure.cmd);
+            if (taskId === undefined) continue;
+            if (isRowAlreadyWritten(failure)) {
+                outcome.skippedAlreadyExists.push(taskId);
+            } else {
+                outcome.failed.push({ taskId, error: failure.text });
             }
         }
 
@@ -109,10 +92,10 @@ export class SsRestoreWriter {
         return outcome;
     }
 
-    private buildFields(
+    private rowParams(
         candidate: SsRestoreSessionCandidate,
-    ): IBXListItemFields {
-        const fields = this.builder.build({
+    ): IOrkHistoryElementParams {
+        return {
             name: 'Сервисный сигнал Состоялся',
             eventTypeCode: EnumOrkEventType.et_ork_signal,
             eventActionCode: EnumOrkEventAction.ea_ork_done,
@@ -129,7 +112,6 @@ export class SsRestoreWriter {
             ),
             contactId: candidate.contactId ?? undefined,
             tagValue: SS_RESTORE_TAG,
-        });
-        return fields as unknown as IBXListItemFields;
+        };
     }
 }

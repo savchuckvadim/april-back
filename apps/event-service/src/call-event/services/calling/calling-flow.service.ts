@@ -11,11 +11,11 @@ import {
     EnumOrkResultStatus,
 } from '@lib/portal-lib/pbx/pbx-ork-history-bx-list';
 import { CallEventContext } from '../context/call-event.context';
-import { OrkFieldResolver } from '../ork/ork-field.resolver';
 import {
-    OrkHistoryElementBuilder,
     IOrkHistoryElementParams,
-} from '../history/ork-history-element.builder';
+    OrkFieldResolver,
+    OrkHistoryElementBuilder,
+} from '../../../ork-history';
 import { formatCrmDateTime } from '../smart/utils/date.util';
 import {
     collectCallingResultWorklist,

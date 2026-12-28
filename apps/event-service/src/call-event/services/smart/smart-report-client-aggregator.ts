@@ -5,7 +5,7 @@ import {
     EnumOrkEventType,
     EnumOrkFieldCode,
 } from '@lib/portal-lib/pbx/pbx-ork-history-bx-list';
-import { OrkFieldResolver } from '../ork/ork-field.resolver';
+import { OrkFieldResolver } from '../../../ork-history';
 import { compareDates } from './utils/date.util';
 
 /** Числовые/строковые/множественные поля одного клиента (контакт или компания). */
