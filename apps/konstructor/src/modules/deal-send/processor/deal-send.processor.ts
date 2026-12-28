@@ -9,6 +9,7 @@ import { resolveQueueConcurrency } from '@lib/queue/concurrency/resolve-queue-co
 import { DealCreateJobDto } from '../dto/deal-create-job.dto';
 import { DealSendJobDto } from '../dto/deal-send-job.dto';
 import { DealCreateRejectedException } from '../lib/deal-create-rejected.exception';
+import { OpenCompanyDealException } from '../lib/open-company-deal.exception';
 import {
     dealSendLatestKey,
     describeDealSendError,
@@ -32,20 +33,14 @@ const DEAL_SEND_CONCURRENCY = resolveQueueConcurrency(
 );
 
 /**
- * Свои места у создания: оно ждёт Битрикс дольше записи и не должно занимать
- * её воркеры. Bull складывает места обоих видов заданий одной очереди.
+ * Места под создание. Bull складывает места обоих видов заданий и отдаёт любое
+ * любому, поэтому это запас всей очереди: задание почти всё время ждёт
+ * Битрикс, и зависший портал не должен занять места остальных.
  */
 const DEAL_CREATE_CONCURRENCY = resolveQueueConcurrency(
     'KONSTRUCTOR_DEAL_CREATE_CONCURRENCY',
-    5,
+    20,
 );
-
-/**
- * Сколько очередь ждёт ответа Битрикса на создание. Запрос менеджера больше не
- * держит соединение, поэтому медленный портал успевает ответить сам, и искать
- * сделку по метке приходится реже.
- */
-const DEAL_CREATE_BITRIX_TIMEOUT_MS = 90_000;
 
 @Processor(QueueNames.KONSTRUCTOR_DEAL_SEND)
 export class DealSendProcessor {
@@ -71,11 +66,12 @@ export class DealSendProcessor {
     })
     async handle(job: Job<DealSendJobDto>): Promise<DealSendWriteResult> {
         this.logger.log(`${describeJob(job)} (${attemptOf(job)})`);
-        const isSuperseded = await this.latest.isSuperseded(
-            dealSendLatestKey(job.data),
-            String(job.id),
-        );
-        if (isSuperseded) {
+        const isSuperseded = () =>
+            this.latest.isSuperseded(
+                dealSendLatestKey(job.data),
+                String(job.id),
+            );
+        if (await isSuperseded()) {
             this.logger.log(
                 `${describeJob(job)} — пропущено, есть более позднее сохранение`,
             );
@@ -88,6 +84,7 @@ export class DealSendProcessor {
                     const { bitrix } = await this.pbx.init(job.data.domain);
                     return await new DealSendWriterService(bitrix).write(
                         job.data,
+                        isSuperseded,
                     );
                 },
             );
@@ -112,10 +109,9 @@ export class DealSendProcessor {
             return await runAsInteractive(
                 JobNames.KONSTRUCTOR_DEAL_CREATE,
                 () => this.createJob.run(job),
-                { requestTimeoutMs: DEAL_CREATE_BITRIX_TIMEOUT_MS },
             );
         } catch (error) {
-            // Битрикс отверг поля: следующая попытка получит тот же отказ
+            // следующая попытка получит тот же отказ
             if (error instanceof DealCreateRejectedException) {
                 await job.discard();
             }
@@ -127,17 +123,14 @@ export class DealSendProcessor {
     }
 
     /**
-     * Bull шлёт failed на каждую упавшую попытку (attemptsMade уже увеличен).
-     * Тревога — один раз, когда повторов больше не будет: фронт к этому
-     * моменту уже показал ошибку менеджеру.
+     * Bull шлёт failed на каждую упавшую попытку. Тревога — один раз, когда
+     * повторов больше не будет: `finishedOn` стоит и после последней попытки, и
+     * когда Bull сам снял задание, дважды оборванное перезапуском. Открытая
+     * сделка у компании — обычный отказ, его видит менеджер.
      */
     @OnQueueFailed()
     onFailed(job: Job<DealSendJobDto | DealCreateJobDto>, error: Error): void {
-        const attempts = job.opts.attempts ?? 1;
-        const isFinal =
-            job.attemptsMade >= attempts ||
-            error instanceof DealCreateRejectedException;
-        if (!isFinal) {
+        if (!job.finishedOn || error instanceof OpenCompanyDealException) {
             return;
         }
         const outcome = job.data.dealId ? 'НЕ ЗАПИСАНА' : 'НЕ СОЗДАНА';

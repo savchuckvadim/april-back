@@ -3,7 +3,10 @@ import { IBXDeal } from '@lib/bitrix';
 import { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
 import { PbxDealCategoryCodeEnum } from '@lib/portal-lib/portal/services/types/deals/portal.deal.type';
 import type { DealSendDto, DealSendWarning } from '../dto/deal-send.dto';
-import { resolveCreateStageId } from './deal-create-stage.util';
+import {
+    finalStageIdsOf,
+    resolveCreateStageId,
+} from './deal-create-stage.util';
 
 /** Что нужно от запроса для создания сделки. */
 export type DealCreateSource = Pick<
@@ -15,6 +18,8 @@ export type DealCreateSource = Pick<
 export interface DealCreateFields {
     values: Partial<IBXDeal>;
     warnings: DealSendWarning[];
+    /** Стадии этой воронки, на которых сделка закончена. */
+    finalStageIds: string[];
 }
 
 /**
@@ -62,5 +67,5 @@ export const buildDealCreateFields = (
     if (providerFieldId && fields[providerFieldId] !== undefined) {
         values[providerFieldId] = fields[providerFieldId];
     }
-    return { values, warnings };
+    return { values, warnings, finalStageIds: finalStageIdsOf(category) };
 };

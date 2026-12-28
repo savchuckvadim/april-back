@@ -28,7 +28,14 @@ export class DealSendWriterService {
 
     constructor(private readonly bitrix: BitrixService) {}
 
-    async write(job: DealSendJobDto): Promise<DealSendWriteResult> {
+    /**
+     * `isSuperseded` спрашиваем ещё раз перед строками: пока Битрикс писал поля,
+     * сделку могли сохранить заново, и старые строки легли бы поверх новых.
+     */
+    async write(
+        job: DealSendJobDto,
+        isSuperseded: () => Promise<boolean> = () => Promise.resolve(false),
+    ): Promise<DealSendWriteResult> {
         const target = job.target;
         const label =
             target?.kind === 'smart'
@@ -46,6 +53,10 @@ export class DealSendWriterService {
         }
 
         let rows: number | null = null;
+        if (job.productRows && fieldCount && (await isSuperseded())) {
+            this.logger.log(`${label}: строки пишет более позднее сохранение`);
+            return { fields: fieldCount, rows, superseded: true };
+        }
         if (job.productRows) {
             const written = await this.step('строки', errors, () =>
                 this.bitrix.productRow.set({

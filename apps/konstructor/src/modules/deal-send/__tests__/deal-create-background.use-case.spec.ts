@@ -12,6 +12,7 @@ import {
     DEAL_CREATE_JOB_OPTIONS,
     dealCreateLatestKey,
 } from '../lib/deal-send-job.options';
+import { DealCreateCompanyService } from '../services/deal-create-company.service';
 import { DealSendLatestService } from '../services/deal-send-latest.service';
 import { DealSendPlanService } from '../services/deal-send-plan.service';
 import { DealSendSupplyTextsService } from '../services/deal-send-supply-texts.service';
@@ -25,7 +26,10 @@ const DEAL_FIELDS: Record<string, string> = {
 const SALES_BASE = {
     code: 'sales_base',
     bitrixId: '97',
-    stages: [{ code: 'sales_offer_create', bitrixId: 'PREPARATION' }],
+    stages: [
+        { code: 'sales_offer_create', bitrixId: 'PREPARATION' },
+        { code: 'sales_success', bitrixId: 'WON' },
+    ],
 };
 
 const setup = ({ categories = [SALES_BASE] as unknown[] } = {}) => {
@@ -56,12 +60,14 @@ const setup = ({ categories = [SALES_BASE] as unknown[] } = {}) => {
                 enrich: (fields: unknown) => Promise.resolve(fields),
             } as unknown as DealSendSupplyTextsService,
         ),
+        new DealCreateCompanyService(redis.service),
         new DealSendLatestService(redis.service),
         dispatcher as unknown as QueueDispatcherService,
     );
     return { useCase, bitrix, redis, dispatcher };
 };
 
+const OTHER_KEY = 'b2c3d4e5-0000-4000-8000-000000000002';
 const SNAPSHOT = { userId: 187, templateId: 7, rows: '{"schemaVersion":2}' };
 
 const dto = (): DealCreateBackgroundDto =>
@@ -120,6 +126,7 @@ describe('DealCreateBackgroundUseCase', () => {
                     COMPANY_ID: '117699',
                     UF_CRM_DOCUMENT_PROVIDER: 'Гарант-Сервис',
                 },
+                finalStageIds: ['C97:WON'],
                 fields: {
                     UF_CRM_COMPLECT: 'Гарант-Офис',
                     UF_CRM_DOCUMENT_PROVIDER: 'Гарант-Сервис',
@@ -140,6 +147,29 @@ describe('DealCreateBackgroundUseCase', () => {
         });
         expect(redis.store.get(dealCreateLatestKey(DOMAIN, REQUEST_KEY))).toBe(
             accepted.operationId,
+        );
+    });
+
+    // Битрикс висел, менеджер обновил страницу и нажал снова: ключ уже другой
+    it('сделку компании уже создают — новое нажатие идёт к той же сделке', async () => {
+        const { useCase, redis, dispatcher } = setup();
+        await useCase.execute(dto());
+
+        const second = await useCase.execute({
+            ...dto(),
+            requestKey: OTHER_KEY,
+        });
+
+        expect(dispatcher.dispatch).toHaveBeenLastCalledWith(
+            QueueNames.KONSTRUCTOR_DEAL_SEND,
+            JobNames.KONSTRUCTOR_DEAL_CREATE,
+            expect.objectContaining({ requestKey: REQUEST_KEY }),
+            second.operationId,
+            DEAL_CREATE_JOB_OPTIONS,
+        );
+        // сборку и поля запишет оно: первое нажатие уже не последнее
+        expect(redis.store.get(dealCreateLatestKey(DOMAIN, REQUEST_KEY))).toBe(
+            second.operationId,
         );
     });
 

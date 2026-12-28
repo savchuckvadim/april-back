@@ -1,10 +1,10 @@
 import { Logger } from '@nestjs/common';
 import { Job } from 'bull';
 import { PBXService } from '@lib/pbx';
-import { getCallContext } from '@lib/core/call-context';
 import { DealCreateJobDto } from '../dto/deal-create-job.dto';
 import { DealSendJobDto } from '../dto/deal-send-job.dto';
 import { DealCreateRejectedException } from '../lib/deal-create-rejected.exception';
+import { OpenCompanyDealException } from '../lib/open-company-deal.exception';
 import { DealSendProcessor } from '../processor/deal-send.processor';
 import { DealCreateJobService } from '../services/deal-create-job.service';
 import { DealSendLatestService } from '../services/deal-send-latest.service';
@@ -53,13 +53,17 @@ const createJobOf = (extra: Record<string, unknown> = {}) => {
             id: OPERATION_ID,
             name: 'konstructor-deal-create',
             attemptsMade: 0,
-            opts: { attempts: 6 },
+            opts: { attempts: 8 },
             data: { domain: DOMAIN, requestKey: REQUEST_KEY },
             discard,
             ...extra,
         } as unknown as Job<DealCreateJobDto>,
     };
 };
+
+/** Упавшее задание, повторов у которого больше не будет. */
+const finalJobOf = (extra: Record<string, unknown>): Job<DealCreateJobDto> =>
+    createJobOf({ finishedOn: 1_000_000, ...extra }).job;
 
 /** Тревоги в Telegram среди записей журнала. */
 const alerts = (error: jest.SpyInstance): string[] =>
@@ -107,6 +111,22 @@ describe('DealSendProcessor', () => {
             expect(bitrix.productRow.set).not.toHaveBeenCalled();
         });
 
+        it('сохранили ещё раз, пока писались поля — строки не трогаем', async () => {
+            const { processor, bitrix, redis } = makeProcessor();
+            redis.store.set(LATEST_KEY, OPERATION_ID);
+            bitrix.deal.update.mockImplementation(() => {
+                redis.store.set(LATEST_KEY, 'другое-более-позднее-сохранение');
+                return Promise.resolve({ result: true });
+            });
+
+            await expect(processor.handle(job())).resolves.toEqual({
+                fields: 1,
+                rows: null,
+                superseded: true,
+            });
+            expect(bitrix.productRow.set).not.toHaveBeenCalled();
+        });
+
         it('отметки нет (задание из старой очереди) — пишем', async () => {
             const { processor, bitrix } = makeProcessor();
 
@@ -126,20 +146,6 @@ describe('DealSendProcessor', () => {
     });
 
     describe('фоновое создание', () => {
-        it('Битриксу даётся больше времени, чем запросу менеджера', async () => {
-            const { processor, createJob } = makeProcessor();
-            let timeoutMs: number | undefined;
-            createJob.run.mockImplementation(() => {
-                timeoutMs = getCallContext().requestTimeoutMs;
-                return Promise.resolve({ fields: 1, rows: 1 });
-            });
-
-            await expect(
-                processor.handleCreate(createJobOf().job),
-            ).resolves.toEqual({ fields: 1, rows: 1 });
-            expect(timeoutMs).toBeGreaterThan(30_000);
-        });
-
         it('Битрикс отверг поля — повторов нет, тревога сразу', async () => {
             const { processor, createJob } = makeProcessor();
             const reason = new DealCreateRejectedException('нет прав');
@@ -149,10 +155,23 @@ describe('DealSendProcessor', () => {
             await expect(processor.handleCreate(creation)).rejects.toBe(reason);
             expect(discard).toHaveBeenCalled();
 
-            processor.onFailed(createJobOf({ attemptsMade: 1 }).job, reason);
+            processor.onFailed(finalJobOf({ attemptsMade: 1 }), reason);
             expect(alerts(error)).toEqual([
                 expect.stringContaining('НЕ СОЗДАНА (попыток 1) — нет прав'),
             ]);
+        });
+
+        it('у компании есть открытая сделка — повторов нет, тревоги тоже', async () => {
+            const { processor, createJob } = makeProcessor();
+            const reason = new OpenCompanyDealException(777);
+            createJob.run.mockRejectedValue(reason);
+            const { job: creation, discard } = createJobOf();
+
+            await expect(processor.handleCreate(creation)).rejects.toBe(reason);
+            expect(discard).toHaveBeenCalled();
+
+            processor.onFailed(finalJobOf({ attemptsMade: 1 }), reason);
+            expect(alerts(error)).toEqual([]);
         });
 
         it('сбой временный — повторы остаются, тревога после последнего', async () => {
@@ -164,20 +183,34 @@ describe('DealSendProcessor', () => {
             await expect(processor.handleCreate(creation)).rejects.toBe(reason);
             expect(discard).not.toHaveBeenCalled();
 
-            processor.onFailed(createJobOf({ attemptsMade: 5 }).job, reason);
+            processor.onFailed(createJobOf({ attemptsMade: 7 }).job, reason);
             expect(alerts(error)).toEqual([]);
-            processor.onFailed(createJobOf({ attemptsMade: 6 }).job, reason);
+            processor.onFailed(finalJobOf({ attemptsMade: 8 }), reason);
             expect(alerts(error)).toHaveLength(1);
+        });
+
+        // Bull снимает его сам: попытки ещё оставались, но повторов не будет
+        it('задание дважды оборвал перезапуск — тревога есть', () => {
+            const { processor } = makeProcessor();
+
+            processor.onFailed(
+                finalJobOf({ attemptsMade: 1 }),
+                new Error('job stalled more than allowable limit'),
+            );
+
+            expect(alerts(error)).toEqual([
+                expect.stringContaining('НЕ СОЗДАНА'),
+            ]);
         });
 
         it('сделка создана, поля не легли — тревога называет её номер', () => {
             const { processor } = makeProcessor();
 
             processor.onFailed(
-                createJobOf({
-                    attemptsMade: 6,
+                finalJobOf({
+                    attemptsMade: 8,
                     data: { domain: DOMAIN, dealId: 555 },
-                }).job,
+                }),
                 new Error('строки — ACCESS_DENIED'),
             );
 

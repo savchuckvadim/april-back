@@ -11,6 +11,7 @@ import {
 } from '@nestjs/common';
 import type { BitrixService } from '@lib/bitrix';
 import { DealCreateRejectedException } from '../lib/deal-create-rejected.exception';
+import { DEAL_CREATE_BITRIX_TIMEOUT_MS } from '../lib/deal-send-job.options';
 import {
     DealCreateTraceService,
     dealCreateTraceKey,
@@ -233,6 +234,26 @@ describe('DealCreateService: одно нажатие — одна сделка',
             expect(deal.set).toHaveBeenCalledTimes(2);
         });
 
+        it('пока один искал, другой уже создал — вторую не создаём', async () => {
+            const { redis, deal, create } = setup();
+            deal.set.mockRejectedValueOnce(lostAnswer());
+            await create().catch(() => undefined);
+            settle();
+            // поиск ответил пустым списком уже после чужой удачной попытки
+            deal.getList.mockImplementationOnce(() => {
+                redis.store.set(
+                    dealCreateTraceKey(DOMAIN, REQUEST_KEY),
+                    String(DEAL_ID),
+                );
+                return Promise.resolve(NOTHING);
+            });
+
+            await expect(create('operation-2')).rejects.toBeInstanceOf(
+                ConflictException,
+            );
+            expect(deal.set).toHaveBeenCalledTimes(1);
+        });
+
         // фильтр по незнакомому полю Битрикс молча пропускает
         it('в ответе на поиск чужая сделка — её не берём', async () => {
             const { deal, create } = setup();
@@ -277,6 +298,29 @@ describe('DealCreateService: одно нажатие — одна сделка',
                 replayed: true,
             });
             expect(deal.set).not.toHaveBeenCalled();
+        });
+
+        // запрос мог уйти: Битрикс отвечает до конца срока и ещё минуту дописывает
+        it('то же задание не создаёт вторую, пока Битрикс может дописывать первую', async () => {
+            const { redis, deal, create } = setup();
+            redis.store.set(
+                dealCreateTraceKey(DOMAIN, REQUEST_KEY),
+                interrupted('operation-1'),
+            );
+            const canStillAppearMs =
+                DEAL_CREATE_BITRIX_TIMEOUT_MS + DEAL_CREATE_SETTLE_MS;
+
+            jest.advanceTimersByTime(canStillAppearMs - 1);
+            await expect(create('operation-1')).rejects.toBeInstanceOf(
+                ConflictException,
+            );
+            expect(deal.set).not.toHaveBeenCalled();
+
+            jest.advanceTimersByTime(1);
+            await expect(create('operation-1')).resolves.toMatchObject({
+                dealId: DEAL_ID,
+            });
+            expect(deal.set).toHaveBeenCalledTimes(1);
         });
 
         it('другой запрос ждёт, пока попытка не признана брошенной', async () => {

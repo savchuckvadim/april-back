@@ -1,9 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { RedisService } from '@lib/core/redis/redis.service';
-import { describeDealSendError } from '../lib/deal-send-job.options';
+import {
+    DEAL_CREATE_BITRIX_TIMEOUT_MS,
+    describeDealSendError,
+} from '../lib/deal-send-job.options';
 
-/** След попытки живёт сутки: столько повтор тем же ключом помнит сделку. */
-const TRACE_TTL_SEC = 24 * 60 * 60;
+/** Неделя: вкладку с несозданной сделкой оставляют открытой и на выходные. */
+const TRACE_TTL_SEC = 7 * 24 * 60 * 60;
 /** Попытка без итога дольше этого оборвалась вместе с процессом. */
 const ABANDONED_AFTER_MS = 3 * 60_000;
 /** Забрать попытку без ответа может один: второму хватит увидеть замок. */
@@ -56,12 +59,13 @@ const toTrace = (value: string | null, owner: string): DealCreateTrace => {
     if (stored?.state === 'unknown') {
         return { kind: 'unknown', since: stored.at };
     }
-    // своя же попытка без итога: процесс упал, задание начато заново
+    // своя же попытка без итога: процесс упал, задание начато заново. Запрос
+    // мог уйти, и ответа на него ждали бы до конца срока
     const isAbandoned =
         stored?.state === 'pending' &&
         (stored.owner === owner || Date.now() - stored.at > ABANDONED_AFTER_MS);
     return isAbandoned
-        ? { kind: 'unknown', since: stored.at }
+        ? { kind: 'unknown', since: stored.at + DEAL_CREATE_BITRIX_TIMEOUT_MS }
         : { kind: 'busy' };
 };
 
@@ -102,6 +106,12 @@ export class DealCreateTraceService {
             'NX',
         );
         if (claimed !== 'OK') return false;
+        // пока шёл поиск, попытку мог закончить другой
+        const trace = toTrace(
+            await this.redis().get(this.keyOf(attempt)),
+            attempt.owner,
+        );
+        if (trace.kind !== 'unknown' || trace.since !== since) return false;
         await this.redis().set(
             this.keyOf(attempt),
             this.pendingBy(attempt.owner),

@@ -8,6 +8,8 @@ export interface DealCreateJobDto {
     requestKey: string;
     /** Поля crm.deal.add: воронка, стадия, компания, ответственный, поставщик. */
     createFields: Partial<IBXDeal>;
+    /** Стадии воронки, на которых сделка закончена: новой они не мешают. */
+    finalStageIds: string[];
     /** Поля и строки, которые ложатся в уже созданную сделку. */
     fields: Partial<IBXDeal>;
     productRows?: IBXProductRowRow[];

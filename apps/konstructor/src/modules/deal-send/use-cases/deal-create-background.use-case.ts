@@ -17,6 +17,7 @@ import {
     dealCreateLatestKey,
     describeDealSendError,
 } from '../lib/deal-send-job.options';
+import { DealCreateCompanyService } from '../services/deal-create-company.service';
 import { DealSendLatestService } from '../services/deal-send-latest.service';
 import { DealSendPlanService } from '../services/deal-send-plan.service';
 
@@ -24,7 +25,8 @@ import { DealSendPlanService } from '../services/deal-send-plan.service';
  * Новая сделка фоном: конструктор отвечает сразу, Битрикса ждёт очередь.
  *
  * В самом запросе только проверки портала: нет воронки или схемы сделок —
- * отказ сразу. Номер сделки фронт узнаёт из статуса задания.
+ * отказ сразу. Номер сделки фронт узнаёт из статуса задания. Сделку этой
+ * компании уже создают — нажатие присоединяется к тому созданию.
  */
 @Injectable()
 export class DealCreateBackgroundUseCase {
@@ -32,6 +34,7 @@ export class DealCreateBackgroundUseCase {
 
     constructor(
         private readonly plan: DealSendPlanService,
+        private readonly companies: DealCreateCompanyService,
         private readonly latest: DealSendLatestService,
         private readonly dispatcher: QueueDispatcherService,
     ) {}
@@ -45,11 +48,13 @@ export class DealCreateBackgroundUseCase {
             portal,
         );
         const creation = this.plan.planCreation(dto, portal, fields);
+        const requestKey = await this.companies.join(dto);
 
         const operationId = await this.enqueue({
             domain: dto.domain,
-            requestKey: dto.requestKey,
+            requestKey,
             createFields: creation.values,
+            finalStageIds: creation.finalStageIds,
             fields,
             productRows,
             snapshot: dto.snapshot,
