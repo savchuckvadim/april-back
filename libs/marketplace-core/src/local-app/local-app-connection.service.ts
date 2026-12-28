@@ -24,6 +24,7 @@ import {
     LOCAL_APP_DEFAULT_API_URL,
     LOCAL_APP_PATHS,
     LOCAL_APP_SCOPES,
+    localAppScopeLabel,
     LocalAppCheckResult,
     localAppDevSectionUrl,
 } from './local-app.constants';
@@ -42,6 +43,8 @@ export interface LocalAppConnection {
         handlerUrl: string;
         installUrl: string;
         scopes: string[];
+        /** Те же права, подписанные как в Битрикс24: «Задачи (task)». */
+        scopeLabels: string[];
     };
     keys: { set: boolean; clientId: string | null; updatedAt: Date | null };
     install: {
@@ -129,6 +132,7 @@ export class LocalAppConnectionService {
                 handlerUrl: `${apiUrl}${LOCAL_APP_PATHS.handler}`,
                 installUrl: `${apiUrl}${LOCAL_APP_PATHS.install}`,
                 scopes: [...LOCAL_APP_SCOPES],
+                scopeLabels: LOCAL_APP_SCOPES.map(localAppScopeLabel),
             },
             keys: {
                 set: keys !== null,
