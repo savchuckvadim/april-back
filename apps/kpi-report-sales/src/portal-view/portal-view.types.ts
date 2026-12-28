@@ -27,6 +27,7 @@ export const PORTAL_VIEW_SETTING_KEYS = [
     'reportViewPlansEvents',
     'reportViewPlansMerged',
     'reportViewPlansCallings',
+    'reportViewAirtimeMerged',
     'reportViewPlanColumnsHidden',
     'reportViewDueEnabled',
     'reportViewDecisionCalls',
@@ -42,6 +43,9 @@ export const PORTAL_VIEW_SETTING_KEYS = [
     'reportViewTableGroups',
     'reportViewTableHeader',
     'reportViewQuickPeriods',
+    // Колонки таблицы событий по умолчанию (28.12.2026).
+    'reportViewColumns',
+    'reportViewColumnsForAllAt',
     'reportViewUpdatedBy',
     'reportViewUpdatedAt',
     // Вид разбора звонка (CALL_VIEW_SETTING_KEYS): та же страница настроек.
@@ -78,6 +82,8 @@ export interface PortalViewLabelsState {
     plansMerged: boolean;
     /** Колонки планов на вкладке «Звонки». */
     plansCallings: boolean;
+    /** Колонка «Эфирное время» в «Объединённом отчёте». */
+    airtimeMerged: boolean;
     /** Плановые показатели, чью колонку не выводить: известные коды, без дублей. */
     planColumnsHidden: ReportViewPlanColumnCode[];
 }
@@ -132,6 +138,16 @@ export interface PortalViewState extends PortalViewLabelsState {
      * не задано — выключено (как до 15.12).
      */
     quickPeriods: boolean;
+    /**
+     * Колонки таблицы событий для тех, кто не выбирал их сам: коды
+     * показателей. Пусто — видны все.
+     */
+    defaultColumns: string[];
+    /**
+     * Когда набор колонок применили всем (ISO): личный выбор, сделанный
+     * раньше, не действует. null — не применяли.
+     */
+    columnsForAllAt: string | null;
     /** Вид разбора звонка: раскладка и что скрыто; не задано — прежний вид. */
     callView: CallViewSettings;
     /** «Фамилия Имя» того, кто менял последним; null — не меняли. */
@@ -161,6 +177,10 @@ export interface PortalViewChanges extends Partial<PortalViewLabelsState> {
     tableHeaderMode?: ReportViewTableHeader;
     /** Быстрые периоды в шапке отчёта (только суперпользователь). */
     quickPeriods?: boolean;
+    /** Колонки таблицы событий по умолчанию (только суперпользователь). */
+    defaultColumns?: string[];
+    /** Применить колонки портала всем (только суперпользователь). */
+    applyColumnsToAll?: boolean;
     /** Только переданные поля вида разбора; пустой объект не передаётся. */
     callView?: Partial<CallViewSettings>;
 }

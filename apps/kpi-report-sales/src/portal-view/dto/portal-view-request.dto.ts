@@ -173,6 +173,17 @@ export class PortalViewSaveRequestDto
 
     @ApiPropertyOptional({
         description:
+            'Колонка «Эфирное время» в «Объединённом отчёте» у всех на ' +
+            'портале: true — после звонков, в таблице и Excel.',
+        type: Boolean,
+        example: false,
+    })
+    @IsOptional()
+    @IsBoolean()
+    airtimeMerged?: boolean;
+
+    @ApiPropertyOptional({
+        description:
             'Коды плановых показателей, чью колонку плана не выводить (весь ' +
             'список заменяется): только показатели с фактом в событиях или ' +
             'звонках. Пустой список — выводить все включённые в настройках ' +
@@ -380,6 +391,40 @@ export class PortalViewSaveRequestDto
     @IsOptional()
     @IsBooleanFlag(TABLE_VIEW_FLAG_MESSAGE)
     quickPeriods?: boolean;
+
+    @ApiPropertyOptional({
+        description:
+            'Колонки таблицы событий по умолчанию (весь список заменяется): ' +
+            'коды показателей, которые видит сотрудник, не выбиравший колонки ' +
+            'в фильтре. Пустой список — видны все колонки. Не больше ' +
+            `${PORTAL_VIEW_LIMITS.columns} кодов. Меняет только суперпользователь.`,
+        type: [String],
+        maxItems: PORTAL_VIEW_LIMITS.columns,
+        example: ['call_done', 'presentation_done'],
+    })
+    @IsOptional()
+    @IsArray()
+    @ArrayMaxSize(PORTAL_VIEW_LIMITS.columns)
+    @IsString({ each: true })
+    @MaxLength(REPORT_VIEW_BREAKDOWN_LIMITS.codeLength, { each: true })
+    @Matches(REPORT_VIEW_COLUMN_CODE_PATTERN, {
+        each: true,
+        message: PORTAL_VIEW_MESSAGES.columnCode,
+    })
+    defaultColumns?: string[];
+
+    @ApiPropertyOptional({
+        description:
+            'Применить колонки портала всем: личный выбор колонок, сделанный ' +
+            'до этого момента, перестаёт действовать; период и сотрудники в ' +
+            'сохранённых фильтрах остаются. false и отсутствие — ничего не ' +
+            'делать. Меняет только суперпользователь.',
+        type: Boolean,
+        example: true,
+    })
+    @IsOptional()
+    @IsBooleanFlag(TABLE_VIEW_FLAG_MESSAGE)
+    applyColumnsToAll?: boolean;
 
     @ApiPropertyOptional({
         description:

@@ -99,6 +99,12 @@ const CONTRACT: Record<
         type: 'boolean',
         default: false,
     },
+    // Эфирное время в объединённом отчёте (28.12.2026): выключено.
+    reportViewAirtimeMerged: {
+        code: 'report_view_airtime_merged',
+        type: 'boolean',
+        default: false,
+    },
     reportViewPlanColumnsHidden: {
         code: 'report_view_plan_columns_hidden',
         type: 'string',
@@ -174,6 +180,17 @@ const CONTRACT: Record<
         code: 'report_view_table_header',
         type: 'string',
         default: 'full',
+    },
+    // Колонки отчёта по умолчанию (28.12.2026): пусто — видны все.
+    reportViewColumns: {
+        code: 'report_view_columns',
+        type: 'string',
+        default: '',
+    },
+    reportViewColumnsForAllAt: {
+        code: 'report_view_columns_for_all_at',
+        type: 'string',
+        default: '',
     },
     // Дайджест: задачи Битрикса рядом с «План CRM» (12.12.2026) — выключено.
     digestTasksEnabled: {

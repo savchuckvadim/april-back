@@ -117,6 +117,17 @@ export class PortalViewStateDto implements PortalViewState {
 
     @ApiProperty({
         description:
+            'Колонка «Эфирное время» в «Объединённом отчёте»: включено — ' +
+            'после звонков, часы и минуты разговоров за период, в таблице и ' +
+            'в Excel (там — минуты). План эфирного времени встаёт перед ней, ' +
+            'если включены колонки планов объединённого отчёта.',
+        type: Boolean,
+        example: false,
+    })
+    airtimeMerged: boolean;
+
+    @ApiProperty({
+        description:
             'Коды плановых показателей, чью колонку плана не выводить, даже ' +
             'если колонки планов включены. Без дублей и неизвестных кодов; ' +
             'пусто — выводятся все включённые в настройках планов.',
@@ -252,6 +263,26 @@ export class PortalViewStateDto implements PortalViewState {
         example: false,
     })
     quickPeriods: boolean;
+
+    @ApiProperty({
+        description:
+            'Колонки таблицы событий по умолчанию: коды показателей, которые ' +
+            'видит сотрудник, не выбиравший колонки в фильтре отчёта. Пусто ' +
+            '(по умолчанию) — видны все колонки.',
+        type: [String],
+        example: ['call_done', 'presentation_done'],
+    })
+    defaultColumns: string[];
+
+    @ApiProperty({
+        description:
+            'Когда набор колонок применили всем (ISO): личный выбор, ' +
+            'сделанный раньше, не действует. null — не применяли.',
+        type: String,
+        nullable: true,
+        example: '2026-12-28T10:15:00.000Z',
+    })
+    columnsForAllAt: string | null;
 
     @ApiProperty({
         description:

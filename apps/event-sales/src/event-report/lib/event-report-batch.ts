@@ -1,6 +1,8 @@
 import { BitrixService } from '@/modules/bitrix';
+import { runAsPatientRead } from '@lib/core/call-context';
 import { IBitrixBatchResponseResult } from '@/modules/bitrix/core/interface/bitrix-api-http.intterface';
 import { ColdHookBatchGroupBuffer } from '../../cold-hook/services/batch/cold-hook-batch-group-buffer';
+import { EVENT_FLOW_READ_PAUSES_MS } from '../constants/event-flow.const';
 import {
     EVENT_REPORT_BITRIX_STAGE,
     EventReportBitrixError,
@@ -77,7 +79,8 @@ export class EventReportBatch {
 /**
  * Чтение карточек перед записью — строго: молча пропущенный чанк дал бы
  * пустой контекст (ни компании, ни сделок), и запись пошла бы по нему —
- * вплоть до второй «ОП Основная» у клиента.
+ * вплоть до второй «ОП Основная» у клиента. Всплеск 500 чтение
+ * пережидает дольше обычного (EVENT_FLOW_READ_PAUSES_MS).
  *
  * @throws EventReportBitrixError (чтение) — в Битрикс ещё ничего не записано.
  */
@@ -85,9 +88,8 @@ export const readReportContextBatch = async (
     bitrix: BitrixService,
 ): Promise<IBitrixBatchResponseResult[]> => {
     try {
-        return await bitrix.api.callBatchWithConcurrency(
-            1,
-            REPORT_BATCH_STRICT,
+        return await runAsPatientRead(EVENT_FLOW_READ_PAUSES_MS, () =>
+            bitrix.api.callBatchWithConcurrency(1, REPORT_BATCH_STRICT),
         );
     } catch (error) {
         throw new EventReportBitrixError(EVENT_REPORT_BITRIX_STAGE.read, error);

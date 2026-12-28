@@ -119,10 +119,14 @@ this.dealsProcessed.labels('ok').inc();
 
 | Метрика | Метки | Что показывает |
 |---|---|---|
-| `front_first_load_seconds` | `front, page, domain` | от открытия до первых цифр (только показанные) |
-| `front_first_load_stage_seconds` | `front, stage` | от открытия до конца стадии |
-| `front_first_load_total` | `front, page, result, delivery, source` | открытия: чем кончились, как и откуда пришли цифры |
+| `front_first_load_seconds` | `front, page, domain, tab` | от открытия до первых цифр (только показанные) |
+| `front_first_load_stage_seconds` | `front, stage, tab` | от открытия до конца стадии |
+| `front_first_load_total` | `front, page, result, delivery, source, tab` | открытия: чем кончились, как и откуда пришли цифры |
 | `front_first_load_rejected_total` | `reason` | незаписанные замеры: предел частоты, нечитаемое тело |
+
+`tab` — вкладка во время загрузки: `visible` — перед глазами, `hidden` — хоть миг
+в фоне, `none` — старый фронт не прислал. Стадия `scripts-loaded` — файлы
+приложения загружены: до неё ждали сеть, после — страницу Битрикса.
 
 Метрики очередей (`queue_*`) — `QueueMetricsModule` в `@lib/queue`; отчёта и
 дайджеста (`kpi_*`) — `apps/kpi-report-sales/src/shared/metrics`, ворот

@@ -37,6 +37,9 @@ export const FIRST_LOAD_PAGES = {
 /** Стадии загрузки: момент, когда стадия пройдена. */
 export const FIRST_LOAD_STAGES = [
     'document',
+    // Файлы приложения загружены и начали выполняться (28.12.2026): до неё
+    // виновата сеть или браузер, после — ответ страницы Битрикса.
+    'scripts-loaded',
     'bitrix-started',
     'session-ready',
     'app-data',
@@ -77,6 +80,13 @@ export const FIRST_LOAD_SOURCES = [
     FIRST_LOAD_NONE,
 ] as const;
 
+/**
+ * Была ли вкладка в фоне хоть миг, пока приложение грузилось: браузер такую
+ * вкладку придерживает, и её секунды — не ожидание человека. none — старый
+ * фронт этого не присылал.
+ */
+export const FIRST_LOAD_TABS = ['visible', 'hidden', FIRST_LOAD_NONE] as const;
+
 const withOther = (values: readonly string[]): string[] => [
     ...values,
     LABEL_OTHER,
@@ -90,6 +100,7 @@ export const FIRST_LOAD_VALUES = {
     delivery: withOther(FIRST_LOAD_DELIVERIES),
     source: withOther(FIRST_LOAD_SOURCES),
     stage: withOther(FIRST_LOAD_STAGES),
+    tab: withOther(FIRST_LOAD_TABS),
 };
 
 /** Больше 10 минут — не загрузка, а забытая вкладка: прижимаем к потолку. */

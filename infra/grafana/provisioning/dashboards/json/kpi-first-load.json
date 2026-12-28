@@ -517,6 +517,13 @@
           "range": false
         },
         {
+          "refId": "O",
+          "expr": "histogram_quantile(0.5, sum by (le) (((front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"scripts-loaded\"} unless front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"scripts-loaded\"} offset $__range) * 1 or increase(front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"scripts-loaded\"}[$__range]))))",
+          "legendFormat": "файлы приложения загрузились",
+          "instant": true,
+          "range": false
+        },
+        {
           "refId": "B",
           "expr": "histogram_quantile(0.5, sum by (le) (((front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"bitrix-started\"} unless front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"bitrix-started\"} offset $__range) * 1 or increase(front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"bitrix-started\"}[$__range]))))",
           "legendFormat": "связь с Битриксом",
@@ -657,6 +664,13 @@
           "range": false
         },
         {
+          "refId": "O",
+          "expr": "histogram_quantile(0.5, sum by (le) (((front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"scripts-loaded\"} unless front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"scripts-loaded\"} offset $__range) * 1 or increase(front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"scripts-loaded\"}[$__range]))))",
+          "legendFormat": "файлы приложения загрузились",
+          "instant": true,
+          "range": false
+        },
+        {
           "refId": "B",
           "expr": "histogram_quantile(0.5, sum by (le) (((front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"bitrix-started\"} unless front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"bitrix-started\"} offset $__range) * 1 or increase(front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"bitrix-started\"}[$__range]))))",
           "legendFormat": "связь с Битриксом",
@@ -760,13 +774,125 @@
       }
     },
     {
+      "id": 43,
+      "type": "bargauge",
+      "title": "Отчёт KPI: когда ответил Битрикс — вкладка перед глазами и в фоне (p95)",
+      "description": "На какой секунде страница Битрикса ответила приложению у 95 открытий из 100. «В фоне» — вкладку хоть на миг переключили или свернули, пока приложение грузилось: браузер такую вкладку придерживает, и эти секунды никто не ждал.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "decimals": 1,
+          "min": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le) (((front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"bitrix-started\", tab=\"visible\"} unless front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"bitrix-started\", tab=\"visible\"} offset $__range) * 1 or increase(front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"bitrix-started\", tab=\"visible\"}[$__range]))))",
+          "legendFormat": "перед глазами",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le) (((front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"bitrix-started\", tab=\"hidden\"} unless front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"bitrix-started\", tab=\"hidden\"} offset $__range) * 1 or increase(front_first_load_stage_seconds_bucket{front=\"kpi-sales\", stage=\"bitrix-started\", tab=\"hidden\"}[$__range]))))",
+          "legendFormat": "в фоне",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 30,
+        "w": 12,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      }
+    },
+    {
+      "id": 44,
+      "type": "bargauge",
+      "title": "Конструктор: когда ответил Битрикс — вкладка перед глазами и в фоне (p95)",
+      "description": "На какой секунде страница Битрикса ответила приложению у 95 открытий из 100. «В фоне» — вкладку хоть на миг переключили или свернули, пока приложение грузилось: браузер такую вкладку придерживает, и эти секунды никто не ждал.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "decimals": 1,
+          "min": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le) (((front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"bitrix-started\", tab=\"visible\"} unless front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"bitrix-started\", tab=\"visible\"} offset $__range) * 1 or increase(front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"bitrix-started\", tab=\"visible\"}[$__range]))))",
+          "legendFormat": "перед глазами",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le) (((front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"bitrix-started\", tab=\"hidden\"} unless front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"bitrix-started\", tab=\"hidden\"} offset $__range) * 1 or increase(front_first_load_stage_seconds_bucket{front=\"konstructor\", stage=\"bitrix-started\", tab=\"hidden\"}[$__range]))))",
+          "legendFormat": "в фоне",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 30,
+        "w": 12,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      }
+    },
+    {
       "id": 9,
       "type": "row",
       "title": "3. Как пришли цифры и кто не дождался",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 30,
+        "y": 37,
         "w": 24,
         "h": 1
       },
@@ -981,7 +1107,7 @@
       ],
       "gridPos": {
         "x": 0,
-        "y": 31,
+        "y": 38,
         "w": 12,
         "h": 8
       },
@@ -1070,7 +1196,7 @@
       ],
       "gridPos": {
         "x": 12,
-        "y": 31,
+        "y": 38,
         "w": 12,
         "h": 8
       },
@@ -1195,7 +1321,7 @@
       ],
       "gridPos": {
         "x": 0,
-        "y": 39,
+        "y": 46,
         "w": 9,
         "h": 8
       },
@@ -1317,7 +1443,7 @@
       ],
       "gridPos": {
         "x": 9,
-        "y": 39,
+        "y": 46,
         "w": 9,
         "h": 8
       },
@@ -1405,7 +1531,7 @@
       ],
       "gridPos": {
         "x": 18,
-        "y": 39,
+        "y": 46,
         "w": 6,
         "h": 8
       },
@@ -1421,7 +1547,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 47,
+        "y": 54,
         "w": 24,
         "h": 1
       },
@@ -1591,7 +1717,7 @@
       ],
       "gridPos": {
         "x": 0,
-        "y": 48,
+        "y": 55,
         "w": 12,
         "h": 8
       },
@@ -1734,7 +1860,7 @@
       ],
       "gridPos": {
         "x": 12,
-        "y": 48,
+        "y": 55,
         "w": 12,
         "h": 8
       },
@@ -1825,7 +1951,7 @@
       ],
       "gridPos": {
         "x": 0,
-        "y": 56,
+        "y": 63,
         "w": 12,
         "h": 8
       },
@@ -1888,7 +2014,7 @@
       ],
       "gridPos": {
         "x": 12,
-        "y": 56,
+        "y": 63,
         "w": 12,
         "h": 8
       },
@@ -2037,7 +2163,7 @@
       ],
       "gridPos": {
         "x": 0,
-        "y": 64,
+        "y": 71,
         "w": 12,
         "h": 8
       },
@@ -2126,7 +2252,7 @@
       ],
       "gridPos": {
         "x": 12,
-        "y": 64,
+        "y": 71,
         "w": 12,
         "h": 8
       },
@@ -2142,7 +2268,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 72,
+        "y": 79,
         "w": 24,
         "h": 1
       },
@@ -2252,7 +2378,7 @@
       ],
       "gridPos": {
         "x": 0,
-        "y": 73,
+        "y": 80,
         "w": 8,
         "h": 8
       },
@@ -2320,7 +2446,7 @@
       ],
       "gridPos": {
         "x": 8,
-        "y": 73,
+        "y": 80,
         "w": 8,
         "h": 8
       },
@@ -2461,7 +2587,7 @@
       ],
       "gridPos": {
         "x": 16,
-        "y": 73,
+        "y": 80,
         "w": 8,
         "h": 8
       },
@@ -2598,7 +2724,7 @@
       ],
       "gridPos": {
         "x": 0,
-        "y": 81,
+        "y": 88,
         "w": 12,
         "h": 8
       },
@@ -2775,7 +2901,7 @@
       ],
       "gridPos": {
         "x": 12,
-        "y": 81,
+        "y": 88,
         "w": 12,
         "h": 8
       },
@@ -2791,7 +2917,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 89,
+        "y": 96,
         "w": 24,
         "h": 1
       },
@@ -2940,7 +3066,7 @@
       ],
       "gridPos": {
         "x": 0,
-        "y": 90,
+        "y": 97,
         "w": 12,
         "h": 8
       },
@@ -3001,7 +3127,7 @@
       ],
       "gridPos": {
         "x": 12,
-        "y": 90,
+        "y": 97,
         "w": 12,
         "h": 8
       },
@@ -3017,7 +3143,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 98,
+        "y": 105,
         "w": 24,
         "h": 1
       },
@@ -3231,7 +3357,7 @@
       ],
       "gridPos": {
         "x": 0,
-        "y": 99,
+        "y": 106,
         "w": 12,
         "h": 8
       },
@@ -3448,7 +3574,7 @@
       ],
       "gridPos": {
         "x": 12,
-        "y": 99,
+        "y": 106,
         "w": 6,
         "h": 8
       },
@@ -3532,7 +3658,7 @@
       ],
       "gridPos": {
         "x": 18,
-        "y": 99,
+        "y": 106,
         "w": 6,
         "h": 8
       },
@@ -3599,7 +3725,7 @@
       ],
       "gridPos": {
         "x": 0,
-        "y": 107,
+        "y": 114,
         "w": 8,
         "h": 8
       },
@@ -3915,7 +4041,7 @@
       ],
       "gridPos": {
         "x": 8,
-        "y": 107,
+        "y": 114,
         "w": 16,
         "h": 8
       },
@@ -3931,7 +4057,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 115,
+        "y": 122,
         "w": 24,
         "h": 1
       },
@@ -3977,7 +4103,7 @@
       ],
       "gridPos": {
         "x": 0,
-        "y": 116,
+        "y": 123,
         "w": 12,
         "h": 8
       },
@@ -4026,7 +4152,7 @@
       ],
       "gridPos": {
         "x": 12,
-        "y": 116,
+        "y": 123,
         "w": 12,
         "h": 8
       },
@@ -4075,7 +4201,7 @@
       ],
       "gridPos": {
         "x": 0,
-        "y": 124,
+        "y": 131,
         "w": 8,
         "h": 8
       },
@@ -4108,7 +4234,7 @@
       ],
       "gridPos": {
         "x": 8,
-        "y": 124,
+        "y": 131,
         "w": 8,
         "h": 8
       },
@@ -4157,7 +4283,7 @@
       ],
       "gridPos": {
         "x": 16,
-        "y": 124,
+        "y": 131,
         "w": 8,
         "h": 8
       },

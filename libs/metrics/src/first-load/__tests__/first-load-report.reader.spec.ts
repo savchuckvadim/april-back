@@ -11,6 +11,7 @@ const HONEST = {
     result: 'shown',
     delivery: 'ws',
     source: 'server',
+    tab: 'visible',
     seconds: 12.4,
     stages: [
         { stage: 'document', seconds: 0.4 },
@@ -57,6 +58,7 @@ describe('readFirstLoadReport: тело замера', () => {
             result: { toString: null },
             delivery: ['ws'],
             source: null,
+            tab: 'иногда',
             seconds: 1,
             stages: [{ stage: '/deal/5', seconds: 1 }],
         });
@@ -66,9 +68,18 @@ describe('readFirstLoadReport: тело замера', () => {
             result: 'other',
             delivery: 'other',
             source: 'other',
+            tab: 'other',
             seconds: 1,
             stages: [{ stage: 'other', seconds: 1 }],
         });
+        expectMatchesDto(report);
+    });
+
+    it('старый фронт про вкладку не присылает — none', () => {
+        const old: Partial<typeof HONEST> = { ...HONEST };
+        delete old.tab;
+        const report = readFirstLoadReport(old);
+        expect(report?.tab).toBe('none');
         expectMatchesDto(report);
     });
 

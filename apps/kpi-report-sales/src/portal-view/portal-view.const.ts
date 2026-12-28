@@ -48,6 +48,7 @@ export const PORTAL_VIEW_LIMITS = {
     badges: 60,
     badgeIdLength: 80,
     planColumns: 20,
+    columns: 200,
     labelLength: REPORT_VIEW_LABEL_LIMITS.nameLength,
     labels: REPORT_VIEW_LABEL_LIMITS.entries,
 } as const;
@@ -63,11 +64,11 @@ export const PORTAL_VIEW_BADGE_ID_PATTERN =
 export const PORTAL_VIEW_MESSAGES = {
     forbidden: 'Настройки отчёта меняет руководитель группы и выше',
     tableViewForbidden:
-        'Вид отчёта портала по умолчанию (таблицы, быстрые периоды) меняет только суперпользователь',
+        'Вид отчёта портала по умолчанию (таблицы, колонки, быстрые периоды) меняет только суперпользователь',
     tableHeaderMode:
         'Неизвестный вид шапки таблиц: можно полные названия, короткие названия или иконки',
     tableViewFlag:
-        'Переключатель вида отчёта портала (группы колонок, быстрые периоды) — «да» или «нет»',
+        'Переключатель вида отчёта портала (группы колонок, быстрые периоды, колонки всем) — «да» или «нет»',
     unknownBadge: 'Неизвестный бейдж в списке основных',
     badgePattern:
         'Бейдж — строчная латиница, цифры и знаки «.», «_», «-»; пункт методики — с приставкой «m:»',
@@ -104,6 +105,7 @@ export const PORTAL_VIEW_FIELD_LABELS = {
     plansEvents: 'колонки планов в событиях',
     plansMerged: 'колонки планов в объединённом отчёте',
     plansCallings: 'колонки планов в звонках',
+    airtimeMerged: 'эфирное время в объединённом отчёте',
     planColumnsHidden: 'какие планы колонками',
     dueEnabled: 'показатели «К исполнению»',
     decisionCallsEnabled: 'звонки по решению отдельно',
@@ -117,5 +119,7 @@ export const PORTAL_VIEW_FIELD_LABELS = {
     tableGroups: 'группы колонок по умолчанию',
     tableHeaderMode: 'шапка таблиц по умолчанию',
     quickPeriods: 'быстрые периоды в шапке',
+    defaultColumns: 'колонки по умолчанию',
+    applyColumnsToAll: 'колонки по умолчанию — всем',
     callView: 'вид разбора звонка',
 } as const;

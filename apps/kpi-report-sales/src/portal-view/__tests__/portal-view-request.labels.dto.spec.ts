@@ -93,7 +93,12 @@ describe('PortalViewSaveRequestDto: колонки планов', () => {
             plansMerged: false,
             plansCallings: true,
         });
-        for (const field of ['plansEvents', 'plansMerged', 'plansCallings']) {
+        for (const field of [
+            'plansEvents',
+            'plansMerged',
+            'plansCallings',
+            'airtimeMerged',
+        ]) {
             await expect(
                 validateSave({ [field]: 'да' }),
             ).rejects.toBeInstanceOf(BadRequestException);

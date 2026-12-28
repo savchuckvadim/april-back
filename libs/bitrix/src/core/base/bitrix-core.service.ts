@@ -24,7 +24,7 @@ import {
 import {
     BITRIX_HTTPS_AGENT,
     BITRIX_HTTP_AGENT,
-    BITRIX_REQUEST_PROFILES,
+    bitrixRequestProfileOf,
     BitrixRequestProfile,
     SLOW_BITRIX_REQUEST_MS,
     backgroundPauseMs,
@@ -160,7 +160,8 @@ export class BitrixCore {
      * работа может задать сама (`requestTimeoutMs` контекста) — так очередь
      * отчёта «Звонков» ждёт пачку записи дольше, чем открытие карточки; число
      * повторов — тоже (`requestRetries` контекста; явный `retries` главнее):
-     * необязательное чтение не держит отчёт повторами.
+     * необязательное чтение не держит отчёт повторами. Обязательное чтение,
+     * наоборот, просит больше повторов после 5xx (`transientPausesMs`).
      *
      * Каждая попытка заново проходит ограничитель, место фона портала (если
      * оно включено, см. core/lane) и семафор. Слот семафора и место фона
@@ -180,7 +181,7 @@ export class BitrixCore {
     ): Promise<AxiosResponse<T>> {
         const url = this.getUrl(method);
         const context = getBitrixCallContext();
-        const profile = BITRIX_REQUEST_PROFILES[context.callClass];
+        const profile = bitrixRequestProfileOf(context);
         const timeoutMs = context.requestTimeoutMs ?? profile.timeoutMs;
         /** Явное число повторов (аргумент или контекст) сильнее профиля. */
         const explicitRetries =

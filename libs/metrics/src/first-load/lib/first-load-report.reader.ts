@@ -4,6 +4,7 @@ import type {
     FirstLoadStageDto,
 } from '../dto/first-load-report.dto';
 import {
+    FIRST_LOAD_NONE,
     FIRST_LOAD_PAGES,
     FIRST_LOAD_SECONDS_MAX,
     FIRST_LOAD_STAGES_MAX,
@@ -71,6 +72,7 @@ export function readFirstLoadReport(body: unknown): FirstLoadReportDto | null {
         result: knownOr(FIRST_LOAD_VALUES.result, raw.result),
         delivery: knownOr(FIRST_LOAD_VALUES.delivery, raw.delivery),
         source: knownOr(FIRST_LOAD_VALUES.source, raw.source),
+        tab: knownOr(FIRST_LOAD_VALUES.tab, raw.tab ?? FIRST_LOAD_NONE),
         seconds: readSeconds(raw.seconds),
         stages: readStages(raw.stages),
     };

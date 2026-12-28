@@ -113,6 +113,19 @@ export class FirstLoadReportDto {
 
     @ApiPropertyOptional({
         description:
+            'Вкладка, пока приложение грузилось: visible — всё время перед ' +
+            'глазами, hidden — хоть миг была в фоне (браузер такую вкладку ' +
+            'придерживает). Не прислано — none.',
+        type: String,
+        enum: FIRST_LOAD_VALUES.tab,
+        example: 'visible',
+    })
+    @IsOptional()
+    @IsIn(FIRST_LOAD_VALUES.tab)
+    tab: string;
+
+    @ApiPropertyOptional({
+        description:
             'Секунды от открытия страницы до результата. Больше 600 — ' +
             'считается как 600. Нет, не число или меньше нуля — открытие ' +
             'посчитано, но без времени.',
