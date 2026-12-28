@@ -1,8 +1,12 @@
 import { Logger } from '@nestjs/common';
-import { BitrixService, IBXItem } from '@lib/bitrix';
+import { bitrixErrorText, BitrixService, IBXItem } from '@lib/bitrix';
 import { BitrixOwnerType } from '@lib/bitrix/domain/enums/bitrix-constants.enum';
 import { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
-import { COMPLECT_VARIANT_SMART_TYPE } from '@lib/portal-lib/pbx/pbx-complect-variant-smart';
+import {
+    buildComplectVariantStageId,
+    COMPLECT_VARIANT_SMART_TYPE,
+    COMPLECT_VARIANT_STAGE,
+} from '@lib/portal-lib/pbx/pbx-complect-variant-smart';
 import { ListProductRowDto } from '@lib/bitrix/domain/crm/product-row/dto/list-product-row.sto';
 import { getErrorString } from '@lib/shared';
 import { InnerDealService } from '../../../modules/inner-deal/services/inner-deal.service';
@@ -17,6 +21,17 @@ interface SourceVariant {
     sourceItemId: number;
     item: IBXItem;
     stageId: string | null;
+}
+
+/** Откуда, куда и от чьего имени едут варианты одного переноса. */
+interface VariantsRoute {
+    domain: string;
+    sourceDealId: number;
+    targetDealId: number;
+    userId: number | null;
+    entityTypeId: number;
+    /** Префикс смарта из портальной схемы: `T416_`. */
+    smartCrm: string;
 }
 
 /** Что удалось перенести. */
@@ -42,6 +57,16 @@ export interface CopyComplectVariantsResult {
     notMovedSourceIds: number[];
 }
 
+/**
+ * Итог замены. В `notMovedSourceIds` здесь ещё и прежние копии сервисной
+ * сделки, а при сбое только недоделанные новые: закрыть нужно их.
+ */
+export interface ReplaceComplectVariantsResult
+    extends CopyComplectVariantsResult {
+    /** Почему в сделке остались прежние копии; замена прошла — null. */
+    failure: string | null;
+}
+
 /** Перенос не состоялся: смарта нет, вариантов нет или робот идёт повторно. */
 const emptyResult = (
     found: number,
@@ -53,6 +78,39 @@ const emptyResult = (
     movedSourceIds: [],
     notMovedSourceIds: [],
 });
+
+/**
+ * Наборы для замены. Участники едут и с итоговой стадией: первая передача
+ * закрыла их «Успехом», а менеджер передаёт те же наборы ещё раз. Прочитаны
+ * не все участники — ошибка: состав в сервисной сделке был бы неполным.
+ */
+const selectReplacement = (
+    candidates: readonly SourceVariant[],
+    participantIds: readonly number[],
+): SourceVariant[] => {
+    const participants = new Set(participantIds);
+    if (!participants.size) return selectVariantsToCopy(candidates);
+    const selected = candidates.filter(candidate =>
+        participants.has(candidate.sourceItemId),
+    );
+    if (selected.length < participants.size) {
+        throw new Error('прочитаны не все варианты исходной сделки');
+    }
+    return selected;
+};
+
+/** Остались на исходной сделке и ещё не закрыты: их ждёт «Не состоялся». */
+const leftOpenIds = (
+    candidates: readonly SourceVariant[],
+    copyIds: ReadonlyMap<number, number>,
+): number[] =>
+    candidates
+        .filter(
+            candidate =>
+                !copyIds.has(candidate.sourceItemId) &&
+                !isFinalVariantStage(candidate.stageId),
+        )
+        .map(candidate => candidate.sourceItemId);
 
 /**
  * Поля элемента смарта, которые не переносятся: их задаёт новая сделка.
@@ -102,11 +160,16 @@ export class CopyComplectVariantsService {
         sourceDealId: number,
         targetDealId: number,
         userId: number | null,
+        /**
+         * Элементы, которые продаёт менеджер: их называет облегчённая передача
+         * (direct-service-deal). Заявки RPA там нет, и остальные варианты
+         * сделки ещё не закрыты (по заявке их закрывает init-supply). Пусто —
+         * едут все незакрытые.
+         */
+        participantIds: readonly number[] = [],
     ): Promise<CopyComplectVariantsResult> {
-        const portalSmart = this.portalModel.getSmartByType(
-            COMPLECT_VARIANT_SMART_TYPE,
-        );
-        if (!portalSmart?.entityTypeId) {
+        const smart = this.portalSmart();
+        if (!smart) {
             // смарт на портале не установлен — сделки живут по-старому
             return emptyResult(0);
         }
@@ -134,39 +197,22 @@ export class CopyComplectVariantsService {
             return emptyResult(variants.length);
         }
 
-        const entityTypeId = Number(portalSmart.entityTypeId);
-
-        // Элементы читаем до переноса: стадия решает, кто из вариантов вообще
-        // едет, а она лежит в элементе, а не в слепке.
-        const candidates: SourceVariant[] = [];
-        for (const variant of variants) {
-            const sourceItemId = variant.smartId;
-            if (!sourceItemId) {
-                continue;
-            }
-            const item = await this.readItem(entityTypeId, sourceItemId);
-            if (!item) {
-                continue;
-            }
-            candidates.push({
-                sourceItemId,
-                item,
-                stageId: typeof item.stageId === 'string' ? item.stageId : null,
-            });
-        }
-
-        const selected = selectVariantsToCopy(candidates);
-        const movedSourceIds: number[] = [];
+        const route = { domain, sourceDealId, targetDealId, userId, ...smart };
+        const candidates = await this.readCandidates(
+            route.entityTypeId,
+            variants,
+        );
+        const participants = new Set(participantIds);
+        const selected = selectVariantsToCopy(candidates).filter(
+            candidate =>
+                !participants.size || participants.has(candidate.sourceItemId),
+        );
         // id исходного элемента → id его копии на новой сделке
         const copyIds = new Map<number, number>();
         let copied = 0;
 
         for (const candidate of selected) {
-            const newItemId = await this.createItemCopy(
-                entityTypeId,
-                candidate.item,
-                targetDealId,
-            );
+            const newItemId = await this.createItemCopy(route, candidate);
             if (!newItemId) {
                 this.logger.warn(
                     `Вариант ${candidate.sourceItemId} не скопирован`,
@@ -175,52 +221,13 @@ export class CopyComplectVariantsService {
             }
             // копия создана — вариант физически уехал в поставку; слепок
             // может не доехать, но судьбу исходника это уже не меняет
-            movedSourceIds.push(candidate.sourceItemId);
             copyIds.set(candidate.sourceItemId, newItemId);
-
-            await this.copyProductRows(
-                portalSmart.crm,
-                candidate.sourceItemId,
-                entityTypeId,
-                newItemId,
-            );
-
-            const result = await this.innerDealService.copySnapshot({
-                domain,
-                source: {
-                    kind: 'variant',
-                    dealId: sourceDealId,
-                    variantSmartId: candidate.sourceItemId,
-                },
-                targetDealId,
-                variantSmartId: newItemId,
-                userId,
-                department: 'service',
-                force: true,
-            });
-            if (result.copied) {
+            if (await this.copyContent(route, candidate, newItemId)) {
                 copied += 1;
             }
         }
 
-        await this.pointOpenVariantToCopy(
-            domain,
-            sourceDealId,
-            targetDealId,
-            copyIds,
-        );
-
-        const moved = new Set(movedSourceIds);
-        // Остались на старой сделке и ещё не закрыты: их робот пометит
-        // «Не состоялся». Финальные стадии не трогаем — там уже есть итог.
-        const notMovedSourceIds = candidates
-            .filter(
-                candidate =>
-                    !moved.has(candidate.sourceItemId) &&
-                    !isFinalVariantStage(candidate.stageId),
-            )
-            .map(candidate => candidate.sourceItemId);
-
+        await this.pointOpenVariantToCopy(route, copyIds);
         this.logger.log(
             `${domain}: вариантов ${variants.length}, отобрано ${selected.length}, перенесено ${copied} (сделка ${sourceDealId} → ${targetDealId})`,
         );
@@ -228,9 +235,160 @@ export class CopyComplectVariantsService {
             found: variants.length,
             selected: selected.length,
             copied,
-            movedSourceIds,
-            notMovedSourceIds,
+            movedSourceIds: [...copyIds.keys()],
+            // финальные стадии не трогаем — там уже есть итог
+            notMovedSourceIds: leftOpenIds(candidates, copyIds),
         };
+    }
+
+    /**
+     * Обновление уже созданной сервисной сделки (direct-service-deal): новые
+     * наборы встают на место прежних копий.
+     *
+     * Всё или ничего: набор не скопировался — на закрытие идут новые копии, а
+     * прежние остаются. Иначе в сервисной сделке лежала бы половина состава
+     * или два состава сразу. Причина в `failure`, исключения наружу нет.
+     *
+     * Ехать нечему (участников нет, все варианты закрыты) — состав несёт
+     * слепок самой сделки. Прежние копии держат старый и тоже закрываются.
+     */
+    async replace(
+        domain: string,
+        sourceDealId: number,
+        targetDealId: number,
+        userId: number | null,
+        participantIds: readonly number[],
+    ): Promise<ReplaceComplectVariantsResult> {
+        const smart = this.portalSmart();
+        if (!smart) return { ...emptyResult(0), failure: null };
+
+        const [variants, previous] = await Promise.all([
+            this.innerDealService.listVariants(domain, sourceDealId),
+            this.innerDealService.listVariants(domain, targetDealId),
+        ]);
+        const route = { domain, sourceDealId, targetDealId, userId, ...smart };
+        const copyIds = new Map<number, number>();
+        try {
+            const candidates = await this.readCandidates(
+                route.entityTypeId,
+                variants,
+            );
+            const selected = selectReplacement(candidates, participantIds);
+            const copied = await this.copyAll(route, selected, copyIds);
+            await this.pointOpenVariantToCopy(route, copyIds);
+            this.logger.log(
+                `${domain}: сделка ${targetDealId} обновлена, наборов ${copied}, прежних копий ${previous.length}`,
+            );
+            return {
+                found: variants.length,
+                selected: selected.length,
+                copied,
+                movedSourceIds: [...copyIds.keys()],
+                notMovedSourceIds: [
+                    ...leftOpenIds(candidates, copyIds),
+                    ...previous.flatMap(row => row.smartId ?? []),
+                ],
+                failure: null,
+            };
+        } catch (error) {
+            const failure = bitrixErrorText(error);
+            this.logger.warn(
+                `${domain}: варианты сделки ${targetDealId} не обновлены, остались прежние — ${failure}`,
+            );
+            // слепок принёс указатель на вариант исходной сделки
+            await this.pointOpenVariantToCopy(route, new Map());
+            return {
+                ...emptyResult(variants.length),
+                notMovedSourceIds: [...copyIds.values()],
+                failure,
+            };
+        }
+    }
+
+    /** Смарт вариантов на портале; не установлен — null. */
+    private portalSmart(): Pick<
+        VariantsRoute,
+        'entityTypeId' | 'smartCrm'
+    > | null {
+        const smart = this.portalModel.getSmartByType(
+            COMPLECT_VARIANT_SMART_TYPE,
+        );
+        return smart?.entityTypeId
+            ? { entityTypeId: Number(smart.entityTypeId), smartCrm: smart.crm }
+            : null;
+    }
+
+    /**
+     * Элементы читаем до переноса: кто из вариантов вообще едет, решает
+     * стадия, а она есть только в элементе смарта.
+     */
+    private async readCandidates(
+        entityTypeId: number,
+        variants: readonly { smartId: number | null }[],
+    ): Promise<SourceVariant[]> {
+        const candidates: SourceVariant[] = [];
+        for (const { smartId } of variants) {
+            const item = smartId
+                ? await this.readItem(entityTypeId, smartId)
+                : null;
+            if (!smartId || !item) {
+                continue;
+            }
+            candidates.push({
+                sourceItemId: smartId,
+                item,
+                stageId: typeof item.stageId === 'string' ? item.stageId : null,
+            });
+        }
+        return candidates;
+    }
+
+    /**
+     * Копии всех наборов; одна не создалась — ошибка. Созданные видны
+     * вызывающему в `copyIds` и при сбое.
+     */
+    private async copyAll(
+        route: VariantsRoute,
+        selected: readonly SourceVariant[],
+        copyIds: Map<number, number>,
+    ): Promise<number> {
+        let copied = 0;
+        for (const candidate of selected) {
+            const newItemId = await this.createItemCopy(route, candidate);
+            if (!newItemId) {
+                throw new Error(
+                    `вариант ${candidate.sourceItemId} не скопирован`,
+                );
+            }
+            copyIds.set(candidate.sourceItemId, newItemId);
+            if (await this.copyContent(route, candidate, newItemId)) {
+                copied += 1;
+            }
+        }
+        return copied;
+    }
+
+    /** Товарные строки и слепок варианта; false — слепка у варианта нет. */
+    private async copyContent(
+        route: VariantsRoute,
+        { sourceItemId }: SourceVariant,
+        newItemId: number,
+    ): Promise<boolean> {
+        await this.copyProductRows(route, sourceItemId, newItemId);
+        const result = await this.innerDealService.copySnapshot({
+            domain: route.domain,
+            source: {
+                kind: 'variant',
+                dealId: route.sourceDealId,
+                variantSmartId: sourceItemId,
+            },
+            targetDealId: route.targetDealId,
+            variantSmartId: newItemId,
+            userId: route.userId,
+            department: 'service',
+            force: true,
+        });
+        return result.copied;
     }
 
     /**
@@ -249,9 +407,7 @@ export class CopyComplectVariantsService {
      * варианты уже созданы, и робот должен закрыть исходники.
      */
     private async pointOpenVariantToCopy(
-        domain: string,
-        sourceDealId: number,
-        targetDealId: number,
+        { domain, sourceDealId, targetDealId }: VariantsRoute,
         copyIds: ReadonlyMap<number, number>,
     ): Promise<void> {
         try {
@@ -308,14 +464,10 @@ export class CopyComplectVariantsService {
 
     /** Копия элемента смарта на новой сделке. null — создать не удалось. */
     private async createItemCopy(
-        entityTypeId: number,
-        sourceItem: IBXItem,
-        targetDealId: number,
+        { entityTypeId, targetDealId }: VariantsRoute,
+        source: SourceVariant,
     ): Promise<number | null> {
-        const fields: Partial<IBXItem> = this.buildItemFields(
-            sourceItem,
-            targetDealId,
-        );
+        const fields = this.buildItemFields(source, targetDealId);
         const created = await this.bitrix.item.add(
             String(entityTypeId),
             fields,
@@ -329,11 +481,11 @@ export class CopyComplectVariantsService {
 
     /** Значения исходного элемента минус то, что принадлежит старой сделке. */
     private buildItemFields(
-        sourceItem: IBXItem,
+        { item, stageId }: SourceVariant,
         targetDealId: number,
     ): Partial<IBXItem> {
         const fields: Partial<IBXItem> = {};
-        const entries = Object.entries(sourceItem) as [string, unknown][];
+        const entries = Object.entries(item) as [string, unknown][];
         for (const [key, value] of entries) {
             if (SKIPPED_ITEM_FIELDS.has(key)) {
                 continue;
@@ -344,14 +496,21 @@ export class CopyComplectVariantsService {
             fields[key] = value;
         }
         fields.parentId2 = targetDealId;
+        if (isFinalVariantStage(stageId)) {
+            // закрыт исходник, а у копии поставка только начинается
+            fields.stageId =
+                buildComplectVariantStageId(
+                    stageId,
+                    COMPLECT_VARIANT_STAGE.SUPPLY,
+                ) ?? undefined;
+        }
         return fields;
     }
 
     /** Товарные строки варианта — из элемента в элемент. */
     private async copyProductRows(
-        smartCrm: string,
+        { entityTypeId, smartCrm }: VariantsRoute,
         sourceItemId: number,
-        entityTypeId: number,
         targetItemId: number,
     ): Promise<void> {
         // ownerType динамического типа: `T{hex(entityTypeId)}` — в портальной

@@ -19,11 +19,11 @@ import { COMPLECT_VARIANT_STAGE } from '@lib/portal-lib/pbx/pbx-complect-variant
 import { ComplectVariantLifecycleService } from '../../modules/complect-variant-lifecycle';
 import { InnerDealService } from '../../modules/inner-deal/services/inner-deal.service';
 import { SalesDocumentFlowService } from '../../modules/sales-document-flow/services/sales-document-flow.service';
-import { SALES_DOCUMENT_KIND } from '@lib/queue/constants/sales-document-event-job';
 import {
     participantVariantIds,
     selectLeftoutVariantIds,
 } from './lib/init-supply-variants';
+import { buildSupplySalesFlow } from './lib/supply-sales-flow';
 
 @Injectable()
 export class InitSupplyUseCase {
@@ -236,24 +236,7 @@ export class InitSupplyUseCase {
      */
     private async publishSalesFlow(dto: InitSupplyDto): Promise<void> {
         if (dto.salesFlow !== true) return;
-        const variants = dto.variants ?? [];
-        await this.salesDocumentFlow.publish({
-            salesFlow: dto.salesFlow,
-            domain: dto.domain,
-            userId: dto.userId,
-            companyId: dto.companyId,
-            dealId: dto.dealId,
-            kinds: [SALES_DOCUMENT_KIND.supply],
-            sources: variants.length
-                ? variants.map(variant => ({
-                      title: variant.title,
-                      supply: variant.supply,
-                      total: variant.total,
-                      rows: variant.rows,
-                      sets: variant.sets,
-                  }))
-                : [{ supply: dto.supply, total: dto.total?.[0] }],
-        });
+        await this.salesDocumentFlow.publish(buildSupplySalesFlow(dto));
     }
 
     /**

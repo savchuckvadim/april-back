@@ -189,6 +189,22 @@ describe('InitSupplyDiskService', () => {
         expect(result.folderUrl).toBe('new-supply-folder');
     });
 
+    it('облегчённая передача: заявки нет, подпапка названа по сервисной сделке', async () => {
+        const { service, folder } = await setup({ subfolderExists: false });
+
+        const result = await service.save({
+            dto: dtoOf(),
+            subfolder: 'Поставка в сделку 200',
+        });
+
+        expect(folder.addsubfolder).toHaveBeenCalledWith({
+            id: 200,
+            data: { NAME: 'Поставка в сделку 200' },
+        });
+        expect(result.warning).toBeUndefined();
+        expect(result.fileNames).toHaveLength(3);
+    });
+
     it('сделки нет: папка называется по компании', async () => {
         const { service, storage } = await setup();
 

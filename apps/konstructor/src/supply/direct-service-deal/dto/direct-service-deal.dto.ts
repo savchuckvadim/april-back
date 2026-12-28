@@ -1,16 +1,15 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
-    ArrayNotEmpty,
-    IsArray,
     IsIn,
     IsInt,
     IsNotEmpty,
     IsOptional,
     IsString,
-    ValidateNested,
+    IsUUID,
+    Min,
 } from 'class-validator';
-import { DealSendFieldDto } from '../../../modules/deal-send/dto/deal-send.dto';
+import { InitSupplyDto } from '../../init-supply/dto/init-supply.dto';
 
 /** Что делать с сервисной сделкой: создать новую или обновить существующую. */
 export type DirectServiceDealMode = 'create' | 'update';
@@ -21,16 +20,13 @@ export const DIRECT_SERVICE_DEAL_MODES = [
     'update',
 ] as const satisfies readonly DirectServiceDealMode[];
 
-/**
- * Облегчённая поставка: сервисная сделка создаётся напрямую из конструктора,
- * минуя RPA «Поставка».
- *
- * Обычный путь — конструктор → заявка RPA → робот → сервисная сделка. Здесь
- * менеджер заполняет только обязательный минимум, который иначе вводился бы в
- * карточке заявки, и сделка создаётся сразу.
- */
-export class DirectServiceDealDto {
-    @ApiProperty({ type: String, example: 'gsr.bitrix24.ru' })
+/** Данные для окна «Передать в отдел сервиса»: сделка, которую передают. */
+export class DirectServiceDealPrepareDto {
+    @ApiProperty({
+        type: String,
+        example: 'gsr.bitrix24.ru',
+        description: 'Домен портала. Сверяется с сессией портала.',
+    })
     @IsNotEmpty()
     @IsString()
     domain: string;
@@ -38,70 +34,56 @@ export class DirectServiceDealDto {
     @ApiProperty({
         type: Number,
         example: 159701,
-        description:
-            'Сделка отдела продаж, по которой делается поставка: из неё берутся поля, товарные строки, слепок конструктора и все варианты комплекта',
+        description: 'Сделка отдела продаж, которую передают в сервис.',
     })
     @IsInt()
+    @Min(1)
     @Type(() => Number)
     sourceDealId: number;
+}
 
+/**
+ * Облегчённая передача в отдел сервиса: сервисная сделка создаётся прямо из
+ * конструктора, без заявки RPA «Поставка».
+ *
+ * Тело то же, что у `konstructor/init-supply` (его собирает тот же код
+ * конструктора), плюс поля окна передачи:
+ *  - `managerOsId`: менеджер ОС, обязателен;
+ *  - `clientArmId`: рег. лист компании; пусто: в компании остаётся текущий;
+ *  - `complectArmIds`: id комплектов в АРМ, поле сделки; можно пусто.
+ */
+export class DirectServiceDealDto extends InitSupplyDto {
     @ApiProperty({
         type: Number,
+        example: 77,
         description:
-            'Менеджер ОРК — становится ответственным у сервисной сделки, компании и её контактов',
+            'Менеджер отдела сервиса: ответственный сервисной сделки, ' +
+            'компании и её контактов.',
     })
     @IsInt()
+    @Min(1)
     @Type(() => Number)
     managerOsId: number;
 
     @ApiProperty({
         type: String,
+        format: 'uuid',
+        example: '2f9d5c1e-7c3b-4d0a-9d52-4a2d6f5a1b10',
         description:
-            'Рег-лист компании (номер в АРМ, поле компании UF_CRM_USER_CARDNUM). Обязателен: менеджер видит текущий и либо оставляет его, либо заменяет',
+            'Ключ операции: один на открытое окно передачи. Повтор с тем же ' +
+            'ключом второй сделки не создаёт: с теми же данными отдаёт ' +
+            'готовый ответ, с поправленными обновляет уже созданную.',
     })
-    @IsNotEmpty()
-    @IsString()
-    companyRegistrationList: string;
-
-    @ApiProperty({
-        type: [Number],
-        required: false,
-        description:
-            'Контакты сделки — им тоже меняется ответственный. Не переданы — берутся из сделки-источника',
-    })
-    @IsOptional()
-    @IsArray()
-    @IsInt({ each: true })
-    @Type(() => Number)
-    contactIds?: number[];
-
-    @ApiProperty({
-        type: String,
-        required: false,
-        description:
-            'Дата окончания договора — по ней выбирается стадия сервисной воронки. Не передана — стадия остаётся дефолтной',
-    })
-    @IsOptional()
-    @IsString()
-    contractEnd?: string;
-
-    @ApiProperty({
-        type: [DealSendFieldDto],
-        description:
-            'Поля сервисной сделки кодами pbx — то, что обычно заполняли в карточке RPA (даты поставки и первого платежа, номера договора и счёта, описание ситуации и т.д.)',
-    })
-    @IsArray()
-    @ArrayNotEmpty()
-    @ValidateNested({ each: true })
-    @Type(() => DealSendFieldDto)
-    fields: DealSendFieldDto[];
+    @IsUUID()
+    operationId: string;
 
     @ApiPropertyOptional({
         type: String,
         enum: DIRECT_SERVICE_DEAL_MODES,
         default: 'create',
         description:
-            'Переотправка в отдел сервиса: create — создать новую сервисную сделку (поведение по умолчанию, обратная совместимость), update — обновить уже созданную, её id передаётся в targetDealId.',
+            'create: создать новую сервисную сделку. update: обновить уже ' +
+            'созданную, её id передаётся в targetDealId.',
     })
     @IsOptional()
     @IsString()
@@ -112,12 +94,30 @@ export class DirectServiceDealDto {
         type: Number,
         example: 159800,
         description:
-            'Сервисная сделка, которую обновляем. Обязателен при mode = update; при create игнорируется.',
+            'Сервисная сделка, которую обновляем. Обязательна при mode = ' +
+            'update; при create не используется.',
     })
     @IsOptional()
     @IsInt()
+    @Min(1)
     @Type(() => Number)
     targetDealId?: number;
+
+    @ApiPropertyOptional({
+        type: Number,
+        nullable: true,
+        example: 159800,
+        description:
+            'Сервисная сделка, которую окно показало менеджеру ' +
+            '(existingServiceDeal.id). При mode = create сервер ищет ещё раз: ' +
+            'нашлась другая сделка, ответ 409. Окно ничего не показало: null ' +
+            'или поля нет.',
+    })
+    @IsOptional()
+    @IsInt()
+    @Min(1)
+    @Type(() => Number)
+    knownServiceDealId?: number | null;
 }
 
 /** Уже созданная сервисная сделка по этой же базовой сделке. */
@@ -134,7 +134,7 @@ export class ExistingServiceDealDto {
     @ApiProperty({
         type: String,
         nullable: true,
-        description: 'Дата создания сделки (DATE_CREATE как отдал битрикс).',
+        description: 'Дата создания сделки (DATE_CREATE, как отдал Битрикс).',
         example: '2026-09-01T10:15:00+03:00',
     })
     createdAt: string | null;
@@ -143,12 +143,14 @@ export class ExistingServiceDealDto {
         type: String,
         enum: ['link', 'company'],
         description:
-            'Как нашли: link — по полю-связи с базовой сделкой (надёжно), company — по компании и сервисной воронке (вероятная, но не гарантированная связь; менеджеру стоит показать это отдельно).',
+            'Как нашли: link: по полю-связи с базовой сделкой (надёжно), ' +
+            'company: по компании в сервисной воронке (вероятная связь, ' +
+            'менеджеру её показывают отдельно).',
     })
     matchedBy: 'link' | 'company';
 }
 
-/** Что конструктору показать в форме до создания сделки. */
+/** Что показать в окне до передачи. */
 export class DirectServiceDealPrepareResponseDto {
     @ApiProperty({ type: Number, nullable: true })
     companyId: number | null;
@@ -160,56 +162,68 @@ export class DirectServiceDealPrepareResponseDto {
         type: String,
         nullable: true,
         description:
-            'Текущий рег-лист компании: менеджер видит его и решает — оставить или заменить',
+            'Текущий рег. лист компании: менеджер видит его и решает, ' +
+            'оставить или заменить.',
     })
     currentRegistrationList: string | null;
 
-    @ApiProperty({ type: [Number] })
-    contactIds: number[];
-
     @ApiProperty({
-        type: Number,
-        description: 'Сколько вариантов комплекта переедет вместе со сделкой',
+        type: [String],
+        description:
+            'Id комплектов в АРМ, которые уже записаны в сделке (поле ' +
+            '`rpa_arm_complect_id`). Поля на портале нет: пустой список.',
     })
-    variantsCount: number;
+    complectArmIds: string[];
 
     @ApiProperty({
         type: ExistingServiceDealDto,
         nullable: true,
         description:
-            'Сервисная сделка, уже созданная по этой базовой. Не null — конструктор обязан спросить менеджера: обновить её (mode = update, targetDealId = id) или создать новую (mode = create).',
+            'Сервисная сделка, уже созданная по этой базовой. Есть: ' +
+            'конструктор спрашивает менеджера, обновить её (mode = update, ' +
+            'targetDealId = id) или создать новую (mode = create).',
     })
     existingServiceDeal: ExistingServiceDealDto | null;
+
+    @ApiProperty({
+        type: Boolean,
+        description:
+            'Битрикс не ответил на поиск сервисной сделки: есть ли она, ' +
+            'неизвестно. Окно предупреждает менеджера, а перед созданием ' +
+            'сервер ищет ещё раз.',
+    })
+    isServiceDealCheckFailed: boolean;
 }
 
-/** Результат облегчённой поставки. */
+/** Результат передачи. */
 export class DirectServiceDealResponseDto {
-    @ApiProperty({ type: Number })
+    @ApiProperty({
+        type: Number,
+        example: 159800,
+        description: 'Id сервисной сделки.',
+    })
     dealId: number;
 
     @ApiProperty({
         type: String,
         enum: ['created', 'updated'],
         description:
-            'Что именно произошло: created — сервисная сделка создана, updated — обновлена существующая (mode = update).',
+            'created: сервисная сделка создана, updated: обновлена ' +
+            'существующая (mode = update).',
     })
     action: 'created' | 'updated';
 
     @ApiProperty({
-        type: Boolean,
-        description: 'Слепок конструктора перенесён на новую сделку',
-    })
-    snapshotCopied: boolean;
-
-    @ApiProperty({
         type: Number,
-        description: 'Сколько вариантов комплекта перенесено',
+        description: 'Сколько вариантов комплекта перенесено.',
     })
     variantsCopied: number;
 
     @ApiProperty({
         type: [String],
-        description: 'Коды полей, которых нет в схеме портала — не записаны',
+        description:
+            'Что не удалось после записи сделки, текстом для менеджера. ' +
+            'Сделка при этом есть. Пустой список: всё прошло.',
     })
-    skippedFieldCodes: string[];
+    warnings: string[];
 }

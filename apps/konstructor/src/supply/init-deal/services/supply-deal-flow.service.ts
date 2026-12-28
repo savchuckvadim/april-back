@@ -137,15 +137,21 @@ export class SupplyDealFlowService {
         baseDealId: number,
         alreadySet: Partial<IBXDeal>,
     ): Promise<Partial<IBXDeal>> {
-        const values: Partial<IBXDeal> = {};
-
         const response = await this.bitrix.deal.get(baseDealId);
         const baseDeal = response?.result as IBXDeal | undefined;
         if (!baseDeal) {
             this.logger.warn(`Базовая сделка ${baseDealId} не прочитана`);
-            return values;
+            return {};
         }
+        return this.pickBaseDealValues(baseDeal, alreadySet);
+    }
 
+    /** То же из уже прочитанной сделки: второго запроса не нужно. */
+    pickBaseDealValues(
+        baseDeal: IBXDeal,
+        alreadySet: Partial<IBXDeal>,
+    ): Partial<IBXDeal> {
+        const values: Partial<IBXDeal> = {};
         for (const [key, value] of Object.entries(baseDeal)) {
             if (!key.startsWith('UF_CRM_') || key in alreadySet) {
                 continue;

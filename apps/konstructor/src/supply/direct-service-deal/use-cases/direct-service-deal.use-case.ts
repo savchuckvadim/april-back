@@ -1,46 +1,58 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
+import {
+    bitrixErrorText,
+    BitrixService,
+    IBXCompany,
+    IBXDeal,
+    isBitrixNotFound,
+} from '@lib/bitrix';
+import { UserInputException } from '@lib/core/filters/user-input.exception';
 import { PBXService } from '@lib/pbx';
-import { BitrixService, IBXCompany, IBXDeal } from '@lib/bitrix';
-import { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
-import { PbxDealCategoryCodeEnum } from '@lib/portal-lib/portal/services/types/deals/portal.deal.type';
-import { getErrorString } from '@lib/shared';
-import { DealFieldResolverService } from '../../../modules/deal-send/services/deal-field-resolver.service';
-import { InnerDealService } from '../../../modules/inner-deal/services/inner-deal.service';
+import {
+    EnumPortalAppCode,
+    PortalAppSettingsService,
+} from '@lib/portal-lib/store/app-settings';
 import { SupplyDealFlowService } from '../../init-deal/services/supply-deal-flow.service';
-import { CopyComplectVariantsService } from '../../init-deal/services/copy-complect-variants.service';
-import { CopyProductRowsService } from '../../init-deal/services/copy-product-rows.service';
+import { InitSupplyFlow } from '../../init-supply/dto/init-supply.dto';
+import { toPositiveId } from '../../init-supply/lib/init-supply-contacts';
+import { InitSupplyContactsService } from '../../init-supply/services/contacts/init-supply-contacts.service';
 import {
     DirectServiceDealDto,
+    DirectServiceDealPrepareDto,
     DirectServiceDealPrepareResponseDto,
     DirectServiceDealResponseDto,
-    ExistingServiceDealDto,
 } from '../dto/direct-service-deal.dto';
+import { dealArmIds, normalizeArmIds } from '../lib/arm-deal-values';
+import type { HandoverContext } from '../lib/handover-context';
+import { handoverFingerprint } from '../lib/handover-fingerprint';
+import { HandoverSteps } from '../lib/handover-steps';
+import { HandoverOperationService } from '../services/handover-operation.service';
+import { readDealOnlyLink } from '../services/read-deal-only-link';
 import {
-    buildBaseDealLinkFilterValues,
-    buildBaseDealLinkValues,
-    SERVICE_DEAL_BASE_DEAL_FIELD_CODE,
-} from '../lib/service-deal-link';
+    ServiceDealFinderService,
+    ServiceDealSearch,
+} from '../services/service-deal-finder.service';
+import { ServiceDealTransferService } from '../services/service-deal-transfer.service';
+import { ServiceDealWriterService } from '../services/service-deal-writer.service';
 
 /**
- * Облегчённая поставка: сервисная сделка создаётся прямо из конструктора,
- * минуя заявку RPA.
+ * Облегчённая передача в отдел сервиса: сервисная сделка создаётся прямо из
+ * конструктора, без заявки RPA. Включается настройкой портала
+ * `supply_light_handover_enabled`.
  *
- * От robot-пути отличается только источником данных: там всё берётся из
- * карточки RPA, здесь — из формы конструктора и из сделки-источника. Сборка
- * полей, стадия по остатку срока договора, перевод ответственных, перенос
- * товарных строк, слепка и вариантов комплекта — тот же код, что у
- * `InitDealUseCase`.
+ * От пути через RPA отличается источником: поля берутся из формы «Поставка»,
+ * окна передачи и исходной сделки. Сборка полей, стадия по концу договора,
+ * перевод ответственных, перенос товаров, слепка и вариантов идут тем же
+ * кодом, что у `InitDealUseCase`.
  *
- * ПЕРЕОТПРАВКА. Менеджер может отправить поставку повторно. Чтобы он не плодил
- * дубли вслепую, `prepare` ищет уже созданную сервисную сделку по этой базовой
- * и возвращает её; конструктор спрашивает — обновить или создать новую, и шлёт
- * `mode`. При `update` новая сделка НЕ создаётся: обновляются поля
- * существующей, товарные строки переписываются целиком, слепок копируется с
- * force.
+ * ПОВТОР. От двойного нажатия и обрыва связи защищают замок на сделку,
+ * сохранённый ответ и метка операции в самой сделке (см.
+ * HandoverOperationService и ServiceDealWriterService). Осознанный повтор
+ * (поправили данные) менеджер решает в окне: `prepare` находит уже созданную
+ * сервисную сделку, он выбирает обновить её или создать новую.
  *
- * ЧЕГО ЗДЕСЬ НЕТ: задач ОРК. Они ставятся джобой по элементу RPA
- * (`SERVICE_ORK_SUPPLY_TASKS` ждёт `rpaTypeId`/`rpaId`), а в облегчённом пути
- * заявки не существует — поэтому и дублей задач при переотправке быть не может.
+ * ЧЕГО ЗДЕСЬ НЕТ: задач ОРК («Поставка», «Первичное обучение»). Их ставит
+ * джоба по элементу RPA, а заявки в этом пути нет.
  */
 @Injectable()
 export class DirectServiceDealUseCase {
@@ -48,356 +60,205 @@ export class DirectServiceDealUseCase {
 
     constructor(
         private readonly pbx: PBXService,
-        private readonly innerDealService: InnerDealService,
+        private readonly appSettings: PortalAppSettingsService,
+        private readonly contacts: InitSupplyContactsService,
+        private readonly finder: ServiceDealFinderService,
+        private readonly operations: HandoverOperationService,
+        private readonly writer: ServiceDealWriterService,
+        private readonly transfer: ServiceDealTransferService,
     ) {}
 
-    /** Что показать в форме: рег-лист, компания, контакты, варианты, дубль. */
+    /** Что показать в окне: компания, рег. лист, id комплектов, готовая сделка. */
     async prepare(
-        domain: string,
-        sourceDealId: number,
+        dto: DirectServiceDealPrepareDto,
     ): Promise<DirectServiceDealPrepareResponseDto> {
-        const { bitrix, PortalModel } = await this.pbx.init(domain);
-
-        const deal = await this.readDeal(bitrix, sourceDealId);
-        const companyId = Number(deal?.COMPANY_ID) || null;
-
-        let companyTitle: string | null = null;
-        let currentRegistrationList: string | null = null;
-        if (companyId) {
-            const response = await bitrix.company.get(companyId);
-            const company = response?.result as IBXCompany | undefined;
-            companyTitle = company?.TITLE ?? null;
-            currentRegistrationList = company?.UF_CRM_USER_CARDNUM ?? null;
-        }
-
-        const variants = await this.innerDealService.listVariants(
-            domain,
-            sourceDealId,
+        await this.assertEnabled(dto.domain);
+        const { bitrix, PortalModel: portalModel } = await this.pbx.init(
+            dto.domain,
         );
-
+        const deal = await this.readDeal(bitrix, dto.sourceDealId);
+        const companyId = toPositiveId(deal.COMPANY_ID);
+        const [company, serviceDeal] = await Promise.all([
+            this.readCompany(bitrix, companyId),
+            this.lookForServiceDeal({
+                bitrix,
+                portalModel,
+                sourceDealId: dto.sourceDealId,
+                companyId,
+            }),
+        ]);
         return {
             companyId,
-            companyTitle,
-            currentRegistrationList,
-            contactIds: await this.readContactIds(bitrix, sourceDealId),
-            variantsCount: variants.length,
-            existingServiceDeal: await this.findExistingServiceDeal(
-                bitrix,
-                PortalModel,
-                sourceDealId,
-                companyId,
-            ),
+            companyTitle: company?.TITLE || null,
+            currentRegistrationList: company?.UF_CRM_USER_CARDNUM || null,
+            complectArmIds: dealArmIds(deal, portalModel),
+            ...serviceDeal,
         };
     }
 
+    /** `actorUserId` — сотрудник из сессии портала; тело автора не задаёт. */
     async execute(
         dto: DirectServiceDealDto,
+        actorUserId: number | null,
     ): Promise<DirectServiceDealResponseDto> {
-        const mode = dto.mode ?? 'create';
-        const { bitrix, PortalModel } = await this.pbx.init(dto.domain);
-
-        const category = PortalModel.getDealCategoryByCode(
-            PbxDealCategoryCodeEnum.service_base,
-        );
-        if (!category) {
-            throw new BadRequestException(
-                `На портале ${dto.domain} нет сервисной воронки сделок`,
+        await this.assertEnabled(dto.domain);
+        if (dto.flow !== InitSupplyFlow.SUPPLY) {
+            throw new UserInputException(
+                'Без заявки передаётся только поставка; перезаключение оформляется заявкой',
             );
         }
-
-        const sourceDeal = await this.readDeal(bitrix, dto.sourceDealId);
-        if (!sourceDeal) {
-            throw new BadRequestException(
-                `Сделка ${dto.sourceDealId} не найдена на ${dto.domain}`,
+        const sourceDealId = toPositiveId(dto.dealId);
+        if (!sourceDealId) {
+            throw new UserInputException(
+                'Конструктор открыт без сделки: передавать нечего',
             );
         }
-
-        const supplyFlow = new SupplyDealFlowService(bitrix, PortalModel);
-        const resolver = new DealFieldResolverService(PortalModel);
-        const { fields, skipped } = resolver.resolve(dto.fields);
-
-        let dealValues: Partial<IBXDeal> = { ...fields };
-        // значения базовой сделки — только те, которых не задал менеджер
-        dealValues = {
-            ...dealValues,
-            ...(await supplyFlow.buildBaseDealValues(
-                dto.sourceDealId,
-                dealValues,
-            )),
-        };
-        // текущие документы у сервисной сделки свои
-        dealValues = {
-            ...dealValues,
-            ...supplyFlow.buildClearedDocumentValues(),
-        };
-
-        dealValues.TITLE = sourceDeal.TITLE ?? '';
-        dealValues.CATEGORY_ID = category.bitrixId;
-        dealValues.COMPANY_ID = sourceDeal.COMPANY_ID ?? '';
-        dealValues.ASSIGNED_BY_ID = String(dto.managerOsId);
-
-        // связь с базовой сделкой — по ней потом находится дубль при
-        // переотправке. Нет поля на портале — молча не пишем
-        dealValues = {
-            ...dealValues,
-            ...buildBaseDealLinkValues(PortalModel, dto.sourceDealId),
-        };
-
-        const stageId = supplyFlow.resolveStageIdByContractEnd(
-            dto.contractEnd ?? null,
-        );
-        if (stageId) {
-            dealValues.STAGE_ID = stageId;
-        }
-
-        const targetDealId =
-            mode === 'update'
-                ? await this.updateServiceDeal(bitrix, dto, dealValues)
-                : await this.createServiceDeal(bitrix, dto, dealValues);
-
-        // productrows.set переписывает строки целиком — дублей при повторе нет
-        await new CopyProductRowsService(
-            dto.sourceDealId,
-            targetDealId,
-            bitrix,
-        ).copyProductFromDealToDeal();
-
-        const snapshot = await this.innerDealService.copySnapshot({
-            domain: dto.domain,
-            source: {
-                kind: 'deal',
-                dealId: dto.sourceDealId,
-                serviceSmartId: null,
+        const request = { ...dto, userId: actorUserId ?? dto.userId };
+        return await this.operations.run(
+            {
+                domain: dto.domain,
+                sourceDealId,
+                operationId: dto.operationId,
+                fingerprint: handoverFingerprint(request),
             },
-            targetDealId,
-            userId: dto.managerOsId,
-            department: 'service',
-            force: true,
-        });
-
-        const variantsCopied = await this.copyVariants(
-            bitrix,
-            PortalModel,
-            dto,
-            targetDealId,
-            mode,
+            () => this.handOver(request, sourceDealId),
         );
+    }
 
-        const contactIds =
-            dto.contactIds ??
-            (await this.readContactIds(bitrix, dto.sourceDealId));
-        await supplyFlow.assignToServiceManager({
-            managerOsId: dto.managerOsId,
-            companyId: Number(sourceDeal.COMPANY_ID) || 0,
-            registrationList: dto.companyRegistrationList,
-            contactIds,
-        });
+    private async handOver(
+        dto: DirectServiceDealDto,
+        sourceDealId: number,
+    ): Promise<DirectServiceDealResponseDto> {
+        const context = await this.readContext(dto, sourceDealId);
+        const target = await this.writer.write(context);
+        const variantsCopied = await this.transfer.run(context, target);
 
+        const { warnings } = context.steps;
         this.logger.log(
-            `${dto.domain}: облегчённая поставка ${dto.sourceDealId} → ${targetDealId} (${mode}), вариантов ${variantsCopied}`,
+            `${dto.domain}: сделка ${sourceDealId} передана в сервис → ${target.dealId} (${target.action}), вариантов ${variantsCopied}, замечаний ${warnings.length}`,
         );
-
         return {
-            dealId: targetDealId,
-            action: mode === 'update' ? 'updated' : 'created',
-            snapshotCopied: snapshot.copied,
+            dealId: target.dealId,
+            action: target.action,
             variantsCopied,
-            skippedFieldCodes: skipped.map(item => item.code),
+            warnings,
         };
     }
 
-    /** Создание новой сервисной сделки. */
-    private async createServiceDeal(
-        bitrix: BitrixService,
-        dto: DirectServiceDealDto,
-        dealValues: Partial<IBXDeal>,
-    ): Promise<number> {
-        const created = await bitrix.deal.set(dealValues);
-        const newDealId = Number(created?.result);
-        if (!Number.isFinite(newDealId) || newDealId <= 0) {
-            throw new BadRequestException(
-                `Bitrix не создал сервисную сделку на ${dto.domain}`,
+    private async readContext(
+        request: DirectServiceDealDto,
+        sourceDealId: number,
+    ): Promise<HandoverContext> {
+        const { bitrix, PortalModel: portalModel } = await this.pbx.init(
+            request.domain,
+        );
+        const steps = new HandoverSteps(
+            this.logger,
+            `${request.domain}, сделка ${sourceDealId}`,
+        );
+        const sourceDeal = await this.readDeal(bitrix, sourceDealId);
+        const companyId = toPositiveId(sourceDeal.COMPANY_ID);
+        // отчёт составлен на компанию из конструктора: передать его вместе с
+        // клиентом, на которого сделку сменили позже, нельзя
+        if (request.companyId && request.companyId !== companyId) {
+            throw new UserInputException(
+                'В сделке сменилась компания. Обновите страницу и сформируйте отчёт заново',
             );
         }
-        return newDealId;
-    }
-
-    /**
-     * Обновление уже созданной сервисной сделки.
-     *
-     * Вторая сделка здесь не создаётся ни при каких условиях: если указанной
-     * сделки нет — это ошибка формы, а не повод завести дубль.
-     */
-    private async updateServiceDeal(
-        bitrix: BitrixService,
-        dto: DirectServiceDealDto,
-        dealValues: Partial<IBXDeal>,
-    ): Promise<number> {
-        const targetDealId = Number(dto.targetDealId);
-        if (!Number.isFinite(targetDealId) || targetDealId <= 0) {
-            throw new BadRequestException(
-                'Для режима update нужен targetDealId — id сервисной сделки, которую обновляем',
-            );
-        }
-
-        const target = await this.readDeal(bitrix, targetDealId);
-        if (!target) {
-            throw new BadRequestException(
-                `Сервисная сделка ${targetDealId} не найдена на ${dto.domain}`,
-            );
-        }
-
-        await bitrix.deal.update(targetDealId, dealValues);
-        return targetDealId;
-    }
-
-    /**
-     * Перенос вариантов комплекта.
-     *
-     * При обновлении варианты не переносим повторно: у сделки они уже есть, а
-     * копия создала бы вторые элементы смарта с теми же наборами. Считаем по
-     * слепкам вариантов целевой сделки.
-     */
-    private async copyVariants(
-        bitrix: BitrixService,
-        portalModel: PortalModel,
-        dto: DirectServiceDealDto,
-        targetDealId: number,
-        mode: 'create' | 'update',
-    ): Promise<number> {
-        if (mode === 'update') {
-            const existing = await this.innerDealService.listVariants(
-                dto.domain,
-                targetDealId,
-            );
-            if (existing.length > 0) {
-                this.logger.log(
-                    `${dto.domain}: у сделки ${targetDealId} уже ${existing.length} вариантов — повторно не переносим`,
-                );
-                return 0;
-            }
-        }
-
-        const result = await new CopyComplectVariantsService(
+        const dto = { ...request, companyId };
+        const [contacts, isDealOnlyLink] = await Promise.all([
+            // недостающие контакты компании привязываются к исходной сделке
+            this.contacts.sync(dto, bitrix),
+            readDealOnlyLink(bitrix, portalModel),
+        ]);
+        contacts.warnings.forEach(text => steps.note(`Контакты: ${text}`));
+        return {
+            dto,
             bitrix,
             portalModel,
-            this.innerDealService,
-        ).copy(dto.domain, dto.sourceDealId, targetDealId, dto.managerOsId);
-
-        return result.copied;
+            supplyFlow: new SupplyDealFlowService(bitrix, portalModel),
+            sourceDealId,
+            sourceDeal,
+            companyId,
+            contactIds: contacts.contactIds,
+            registrationList: dto.clientArmId.trim(),
+            armIds: normalizeArmIds(dto.complectArmIds),
+            isDealOnlyLink,
+            steps,
+        };
     }
 
     /**
-     * Сервисная сделка, уже созданная по этой базовой.
-     *
-     * Сначала ищем по полю-связи (`to_sale_deal`) — это точное совпадение.
-     * Если поля на портале нет или по нему ничего не нашлось, откатываемся на
-     * поиск по компании в сервисной воронке: связь вероятная, поэтому
-     * помечаем её `matchedBy: 'company'` — менеджеру нужно показать иначе.
+     * Сбой поиска окно не закрывает: менеджер видит, что проверить не удалось,
+     * а перед созданием сделки сервер ищет ещё раз.
      */
-    private async findExistingServiceDeal(
-        bitrix: BitrixService,
-        portalModel: PortalModel,
-        sourceDealId: number,
-        companyId: number | null,
-    ): Promise<ExistingServiceDealDto | null> {
-        const category = portalModel.getDealCategoryByCode(
-            PbxDealCategoryCodeEnum.service_base,
-        );
-        if (!category) {
-            return null;
-        }
-
-        const select = ['ID', 'TITLE', 'STAGE_ID', 'DATE_CREATE'];
-
+    private async lookForServiceDeal(
+        search: ServiceDealSearch,
+    ): Promise<
+        Pick<
+            DirectServiceDealPrepareResponseDto,
+            'existingServiceDeal' | 'isServiceDealCheckFailed'
+        >
+    > {
         try {
-            const linkFieldId = portalModel.getDealFieldBitrixIdByCode(
-                SERVICE_DEAL_BASE_DEAL_FIELD_CODE,
-            );
-            if (linkFieldId) {
-                const byLink = await this.findLastDeal(
-                    bitrix,
-                    {
-                        CATEGORY_ID: category.bitrixId,
-                        [linkFieldId]:
-                            buildBaseDealLinkFilterValues(sourceDealId),
-                    },
-                    select,
-                );
-                if (byLink) {
-                    return this.toExistingServiceDeal(byLink, 'link');
-                }
-            }
-
-            if (!companyId) {
-                return null;
-            }
-
-            const byCompany = await this.findLastDeal(
-                bitrix,
-                {
-                    CATEGORY_ID: category.bitrixId,
-                    COMPANY_ID: String(companyId),
-                },
-                select,
-            );
-            return byCompany
-                ? this.toExistingServiceDeal(byCompany, 'company')
-                : null;
+            return {
+                existingServiceDeal: await this.finder.find(search),
+                isServiceDealCheckFailed: false,
+            };
         } catch (error) {
-            // поиск дубля — подсказка менеджеру, а не условие работы формы
             this.logger.warn(
-                `Поиск существующей сервисной сделки по ${sourceDealId} не удался: ${getErrorString(error)}`,
+                `Поиск сервисной сделки по ${search.sourceDealId} не удался: ${bitrixErrorText(error)}`,
             );
-            return null;
+            return {
+                existingServiceDeal: null,
+                isServiceDealCheckFailed: true,
+            };
         }
     }
 
-    /** Самая свежая сделка по фильтру. */
-    private async findLastDeal(
-        bitrix: BitrixService,
-        filter: Record<string, unknown>,
-        select: string[],
-    ): Promise<IBXDeal | null> {
-        const response = await bitrix.deal.getList(
-            filter as Partial<IBXDeal>,
-            select,
-            { ID: 'DESC' },
+    private async assertEnabled(domain: string): Promise<void> {
+        const settings = await this.appSettings.resolve(
+            domain,
+            EnumPortalAppCode.konstructor,
         );
-        const items = response?.result ?? [];
-        return items[0] ?? null;
-    }
-
-    private toExistingServiceDeal(
-        deal: IBXDeal,
-        matchedBy: 'link' | 'company',
-    ): ExistingServiceDealDto {
-        return {
-            id: Number(deal.ID),
-            title: (deal.TITLE as string | undefined) ?? null,
-            stageId: (deal.STAGE_ID as string | undefined) ?? null,
-            createdAt: (deal.DATE_CREATE as string | undefined) ?? null,
-            matchedBy,
-        };
+        if (!settings.supplyLightHandoverEnabled) {
+            throw new UserInputException(
+                'Передача в сервис без заявки выключена в настройках портала. Обновите страницу',
+            );
+        }
     }
 
     private async readDeal(
         bitrix: BitrixService,
         dealId: number,
-    ): Promise<IBXDeal | null> {
-        const response = await bitrix.deal.get(dealId);
-        return (response?.result as IBXDeal | undefined) ?? null;
+    ): Promise<IBXDeal> {
+        const deal = await bitrix.deal
+            .get(dealId)
+            .then(response => response?.result as IBXDeal | undefined)
+            .catch((error: unknown) => {
+                if (isBitrixNotFound(error)) return undefined;
+                throw error;
+            });
+        if (!deal) {
+            throw new UserInputException(`Сделка ${dealId} не найдена`);
+        }
+        return deal;
     }
 
-    /** Контакты сделки: их ответственный тоже переходит на менеджера ОРК. */
-    private async readContactIds(
+    /** Название и рег. лист: подсказка в окне, без них передача работает. */
+    private async readCompany(
         bitrix: BitrixService,
-        dealId: number,
-    ): Promise<number[]> {
-        const response = await bitrix.deal.contactItemsGet(dealId);
-        const items = (response?.result ?? []) as { CONTACT_ID?: number }[];
-        return items
-            .map(item => Number(item.CONTACT_ID))
-            .filter(contactId => Number.isFinite(contactId) && contactId > 0);
+        companyId: number | null,
+    ): Promise<IBXCompany | null> {
+        if (!companyId) return null;
+        try {
+            const response = await bitrix.company.get(companyId);
+            return (response?.result as IBXCompany | undefined) ?? null;
+        } catch (error) {
+            this.logger.warn(
+                `Компания ${companyId} не прочитана: ${bitrixErrorText(error)}`,
+            );
+            return null;
+        }
     }
 }
