@@ -3,7 +3,7 @@
 # и замерить то, от чего зависит роль узла — задержку до соседей и скорость записи диска.
 #
 #   infra/ha/node/new-node.sh <ssh-хост> --node 3 --role voter [--ssh-key "ssh-ed25519 …"]… [--ping <адрес соседа>]…
-#   infra/ha/node/new-node.sh april-estt --node 3 --role voter --name april-estt --ping <адрес узла 2>
+#   infra/ha/node/new-node.sh april-three --node 3 --role voter --name april-three --ping <адрес узла 2>
 # Роли: full — приложения и база, voter — только база, monitor — сервер мониторинга (--node 10).
 #
 # Нужно заранее: на сервере Ubuntu и вход root по ключу (ssh <ssh-хост> работает без пароля).
