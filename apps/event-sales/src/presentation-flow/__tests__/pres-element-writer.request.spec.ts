@@ -332,6 +332,14 @@ describe('PresElementWriterService — отчёт и ждущая заявка �
         expect(updated.map(item => item.id)).toEqual([800]);
     });
 
+    it('клиент общий, но основная сделка у заявки другая — не закрывает', async () => {
+        const { writer, run, updated } = makeHarness([
+            { ...REQUEST, ufCrm8BaseDeal: ['D_555'] },
+        ]);
+        await writer.closeReported(run(report({ baseDealId: 100 })));
+        expect(updated).toHaveLength(0);
+    });
+
     it('отчёт по этой же сделке ТМЦ заявку закрывает', async () => {
         const { writer, run, updated } = makeHarness([REQUEST]);
         await writer.closeReported(run(report({ tmcDealId: 777 })));

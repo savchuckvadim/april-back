@@ -158,9 +158,9 @@ export class PresElementLookupService {
      * select сужает payload до ключей, нужных матчу и последующему update
      * (лента, счётчик).
      *
-     * Ждущая заявка ТМЦ подходит, только если отчёт идёт по её же сделке
-     * ТМЦ: клиент у них общий, и отчёт по другой презентации закрывал чужую
-     * заявку — её больше никто не согласовывал.
+     * Ждущая заявка ТМЦ подходит только по сделке — своей ТМЦ или основной,
+     * к которой она привязана. Общего клиента мало: отчёт по другой
+     * презентации закрывал чужую заявку, и её больше никто не согласовывал.
      */
     private async findOpenByClient(
         info: PresentationSmartInfo,
@@ -189,13 +189,19 @@ export class PresElementLookupService {
             select,
         )) as unknown as BxRow[];
 
-        const isForeignRequest = (row: BxRow): boolean =>
-            requestStages.includes(String(row.stageId)) &&
-            !(
+        const isSameDeal = (row: BxRow): boolean =>
+            Boolean(
+                job.baseDealId &&
+                    baseKey &&
+                    hasCrmLink(row[baseKey], 'D', job.baseDealId),
+            ) ||
+            Boolean(
                 job.tmcDealId &&
-                tmcKey &&
-                hasCrmLink(row[tmcKey], 'D', job.tmcDealId)
+                    tmcKey &&
+                    hasCrmLink(row[tmcKey], 'D', job.tmcDealId),
             );
+        const isForeignRequest = (row: BxRow): boolean =>
+            requestStages.includes(String(row.stageId)) && !isSameDeal(row);
         const matches = rows
             .filter(row => !isForeignRequest(row))
             .filter(
