@@ -4,7 +4,7 @@ new_sim
 back() { printf '%s/node%s/opt/april/back' "$SIM" "$1"; }
 
 m run ready --yes
-expect 'готовность: выполнен, строки по всем узлам' 0 'j.ok && goodItems() && ["Первый","Второй","Третий"].every((n) => j.items.some((i) => i.node === n)) && j.summary.includes("1f3d07da") && j.items.filter((i) => i.name === "Почтовый сервер отвечает с узла").length === 3 && item("Старый сервер отдаёт Redis").node === "Второй"'
+expect 'готовность: выполнен, строки по всем узлам' 0 'j.ok && goodItems() && ["Первый","Второй","Третий"].every((n) => j.items.some((i) => i.node === n)) && j.summary.includes("1f3d07da") && j.items.filter((i) => i.name === "Почтовый сервер отвечает с узла").length === 3 && j.items.filter((i) => i.name === "Источник карты порталов отвечает с узла").length === 3 && item("Старый сервер отдаёт Redis").node === "Второй"'
 m run ready --yes;                      expect 'повтор выполненного — отказ' 2 'j.error.includes("уже выполнен")'
 m run ready --yes --again;              expect 'повтор с указанием — можно' 0 'j.ok'
 
@@ -39,7 +39,7 @@ check_that 'приложения запущены теми же версиями
 m run load-data --yes --again;          expect 'после включения узлов базу не заменить' 2 'j.error.includes("новые данные клиентов")'
 m confirm old-prod-stop --yes --again "${MARKS_STOP[@]}"; expect 'после включения узлов остановку не переподтвердить' 2 'j.error.includes("новые данные")'
 
-m confirm smoke --yes "${MARKS_SMOKE[@]}"; expect 'проверка до клиентов: сайты каждого узла' 0 'j.items.filter((i) => i.name === "Живые обновления подключаются").length === 3 && item("Файлы отдаются").ok && j.items.filter((i) => i.name === "Почтовый сервер отвечает из приложений" && i.detail === "2").length === 3'
+m confirm smoke --yes "${MARKS_SMOKE[@]}"; expect 'проверка до клиентов: сайты каждого узла' 0 'j.items.filter((i) => i.name === "Живые обновления подключаются").length === 3 && item("Файлы отдаются").ok && j.items.filter((i) => i.name === "Почтовый сервер отвечает из приложений" && i.detail === "2").length === 3 && j.items.filter((i) => i.name === "Источник карты порталов отвечает из приложений" && i.detail === "2").length === 3'
 m check dns;                            expect 'DNS ещё старый — видно куда показывает' 1 'bad()[0].detail.includes("203.0.113.9")'
 printf '198.51.100.1\n203.0.113.9\n' > "$SIM/dns"
 m check dns;                            expect 'один из адресов старый — тоже нельзя' 1 'bad().length === 1'

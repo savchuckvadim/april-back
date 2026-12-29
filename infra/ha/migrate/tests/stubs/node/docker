@@ -93,7 +93,13 @@ case "$1" in
             'cluster-mysql-1 mysql') [ "$MYSQL_PWD" = "$DB_SECRET" ] || { echo 'Access denied' >&2; exit 1; }; fake_mysql "$SIM/db/online" ;;
             'cluster-mysql-1 mysqldump') "$STUBS/make-dump" "$SIM/db/online" ;;
             'april-migrate-trial mysql') case "$*" in *'SELECT 1'*) ;; *) fake_mysql "$S/trial" ;; esac ;;
-            *' node') echo "$container" >> "$S/mail-probes"; [ ! -e "$S/mail-closed" ] && [ ! -e "$S/mail-closed-apps" ] || exit 1 ;;
+            *' node')
+                if [[ "${*: -1}" == http* ]]; then # проверка источника карты порталов, иначе — почты
+                    echo "$container ${*: -1}" >> "$S/portal-probes"
+                    if grep -qx "$container" "$S/portal-closed-apps" 2>/dev/null; then exit 1; fi
+                    exit 0
+                fi
+                echo "$container" >> "$S/mail-probes"; [ ! -e "$S/mail-closed" ] && [ ! -e "$S/mail-closed-apps" ] || exit 1 ;;
             cluster-sentinel-1*) fake_redis "$*" ;;
             *' redis-cli') shift; redis_cli "$container" "$@" ;;
         esac ;;

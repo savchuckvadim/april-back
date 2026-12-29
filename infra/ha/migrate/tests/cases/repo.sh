@@ -17,6 +17,9 @@ for name in back_compose front_compose; do
     files=$(sed -n "/^$name()/,/^}/p" "$HERE/../node/apps.sh" | grep -oE 'infra/[a-z/.-]+\.yml')
     for file in $files; do check_that "$file есть в репозитории" test -e "$repo/$file"; done
 done
+client="$repo/libs/online/src/client/api-online.client.ts"
+check_that 'адрес источника карты порталов — из той же настройки, что у приложений' grep -q "get('API_ONLINE_URL')" "$client"
+check_that 'и ручка та же' grep -q "'getportal'" "$repo/libs/portal-lib/portal/src/portal.service.ts"
 check_that 'скрытый ключ в копию для старой базы не попадает' grep -q -- '--skip-generated-invisible-primary-key' "$HERE/../node/copy.sh"
 check_that 'адрес старой базы скрипты не читают' not grep -rnE 'env_of [^#]*DATABASE_URL' "$HERE/../node" "$HERE/../node-step.sh"
 # Репозиторий публичный. Можно: этот же узел, закрытая сеть, общие серверы DNS и адреса для примеров

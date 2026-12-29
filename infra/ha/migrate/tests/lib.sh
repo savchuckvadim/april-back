@@ -40,6 +40,7 @@ make_node() { # <номер>
     printf 'MYSQL_ROOT_PASSWORD=%s\nREDIS_PASSWORD=%s\n' "$DB_SECRET" "$DB_SECRET" > "$r/opt/april/cluster/.env"
     printf 'DATABASE_URL=mysql://root:%s@10.9.9.9/online\nAPP_KEY=%s\n' "$OLD_DB_SECRET" "$APP_SECRET" > "$back/.env"
     printf 'MAIL_HOST=mail.example\nMAIL_PORT=465\nMAIL_LOGIN=box@mail.example\nMAIL_PASSWORD="%s"\n' "$APP_SECRET" >> "$back/.env"
+    echo 'API_ONLINE_URL=http://portal-map.example/api' >> "$back/.env"
     printf 'APP_ROLE=standby\nHA_DATABASE_URL=mysql://april_app:%s@mysql-router:6446/online\n' "$DB_SECRET" > "$back/node.env"
     printf 'EVENT_SALES_HOST_PORT=8334\nBOT_HOST_PORT=8335\nREDIS_HOST_PORT=6228\n' > "$back/ports.env"
     echo "TOKEN=$APP_SECRET" > "$back/apps/bot/.env"

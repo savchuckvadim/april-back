@@ -24,6 +24,8 @@ refused 'загрузка базы на посторонний адрес' 'job-
 refused 'загрузка Redis без времени остановки' 'job-start redis-load 1'
 refused 'загрузка Redis на посторонний адрес' 'job-start redis-load 1 1798000000 10.9.9.9'
 refused 'сверка Redis: не число' 'check-redis-keys 208 all'
+refused 'источник карты порталов: чужой адрес вместо «откуда»' 'check-portal http://10.9.9.9/'
+refused 'источник карты порталов: лишний аргумент' 'check-portal node apps'
 refused 'внутренняя команда задания' '__job db-load 1798000000 10.10.0.2'
 refused 'внутренняя команда после --for' '--for 1 __job db-load 1798000000 10.10.0.2'
 refused 'номер запуска с путём' 'job-start apps-start ../../x'
