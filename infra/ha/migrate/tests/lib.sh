@@ -23,7 +23,8 @@ check_that() { # <название> <команда…>
 not() { ! "$@"; }
 state_is() { [ "$(sed -n 's/^state=//p' "$SIM/state/steps/$1.state" 2>/dev/null)" = "$2" ]; }
 MARKS_STOP=(--checked 'Приложения на старом сервере остановлены и сами не запустятся' --checked 'Выкладка на старый сервер выключена')
-MARKS_SMOKE=(--checked 'Страницы и отчёты открываются, вход работает' --checked 'Последние записи старого прода на месте, новая запись сохраняется')
+MARKS_SMOKE=(--checked 'Страницы и отчёты открываются, вход работает' --checked 'Последние записи старого прода на месте, новая запись сохраняется'
+    --checked 'Письмо с каждого узла дошло до ящика')
 
 # ---------- песочница ----------
 make_node() { # <номер>
@@ -34,6 +35,7 @@ make_node() { # <номер>
     echo "node=$1" > "$r/etc/april/node"
     printf 'MYSQL_ROOT_PASSWORD=%s\nREDIS_PASSWORD=%s\n' "$DB_SECRET" "$DB_SECRET" > "$r/opt/april/cluster/.env"
     printf 'DATABASE_URL=mysql://root:%s@10.9.9.9/online\nAPP_KEY=%s\n' "$OLD_DB_SECRET" "$APP_SECRET" > "$back/.env"
+    printf 'MAIL_HOST=mail.example\nMAIL_PORT=465\nMAIL_LOGIN=box@mail.example\nMAIL_PASSWORD="%s"\n' "$APP_SECRET" >> "$back/.env"
     printf 'APP_ROLE=standby\nHA_DATABASE_URL=mysql://april_app:%s@mysql-router:6446/online\n' "$DB_SECRET" > "$back/node.env"
     printf 'EVENT_SALES_HOST_PORT=8334\nBOT_HOST_PORT=8335\nREDIS_HOST_PORT=6228\n' > "$back/ports.env"
     echo "TOKEN=$APP_SECRET" > "$back/apps/bot/.env"

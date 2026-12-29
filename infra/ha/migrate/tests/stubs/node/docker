@@ -9,6 +9,7 @@ fake_mysql() { # <файл базы>
     local db="$1" sql
     sql=$(cat)
     case "$sql" in
+        *vendor_settings*) cat "$SIM/mail-settings" 2>/dev/null || true ;;
         *'IFNULL((SELECT member_state'*) printf '%s\t3\t3\t1\t10.10.0.2\t0\n' "$(cat "$S/db-state" 2>/dev/null || echo ONLINE)" ;;
         "SELECT CONCAT('SELECT '"*) cut -f1 "$db" | sed "s/.*/SELECT '&', COUNT(*) FROM \`online\`.\`&\`;/" ;;
         "SELECT '"*) sed -n "s/^SELECT '\([a-z_]*\)'.*/\1/p" <<<"$sql" | while read -r t; do grep "^$t	" "$db"; done
@@ -56,6 +57,7 @@ case "$1" in
             'cluster-mysql-1 mysql') [ "$MYSQL_PWD" = "$DB_SECRET" ] || { echo 'Access denied' >&2; exit 1; }; fake_mysql "$SIM/db/online" ;;
             'cluster-mysql-1 mysqldump') "$STUBS/make-dump" "$SIM/db/online" ;;
             'april-migrate-trial mysql') case "$*" in *'SELECT 1'*) ;; *) fake_mysql "$S/trial" ;; esac ;;
+            *' node') echo "$container" >> "$S/mail-probes"; [ ! -e "$S/mail-closed" ] && [ ! -e "$S/mail-closed-apps" ] || exit 1 ;;
             *redis*) shift; [ "$1" != -p ] || shift 2; fake_redis "$@" ;;
         esac ;;
     compose)

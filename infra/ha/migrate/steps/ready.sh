@@ -1,6 +1,6 @@
 # shellcheck shell=bash disable=SC2034
 STEP_TITLE='Готовность узлов'
-STEP_WHAT='Только проверки: база, Redis, приложения и их версии, место на дисках, сертификаты, выход в интернет закрыт, ночная копия настроена, старый прод виден. Ничего не меняется.'
+STEP_WHAT='Только проверки: база, Redis, приложения и их версии, место на дисках, сертификаты, выход в интернет закрыт, почтовый сервер виден с узлов, ночная копия настроена, старый прод виден. Ничего не меняется.'
 STEP_UNDO='Отменять нечего: шаг ничего не меняет.'
 STEP_ONLY_CHECK=yes
 STEP_REPLACES_DATA=yes # после включения узлов повторять незачем: проверяет режим ожидания
@@ -10,6 +10,7 @@ step_check() {
     check_old_answers remember
     asked=$(now_epoch)
     on_all 'Проверить узел' check-ready "$MIN_FREE_GB"
+    check_mail_on_nodes node
     check_clocks "$asked"
     same_everywhere images 'На всех узлах одни и те же версии приложений'
     same_everywhere primary 'Узлы согласны, какая база главная'
