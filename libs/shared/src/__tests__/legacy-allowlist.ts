@@ -19,6 +19,8 @@ export const LEGACY_EXCEPTIONS: readonly LegacyException[] = [
     { path: 'libs/pbx/src/', reason: PORTAL_MAP },
     { path: 'apps/admin/src/portal/source-check/', reason: PORTAL_MAP },
     { path: '.env.example', reason: PORTAL_MAP },
+    // Скрипты переезда проверяют, что источник карты отвечает с узлов.
+    { path: 'infra/ha/migrate/', reason: PORTAL_MAP },
     { path: 'package.json', reason: PORTAL_MAP },
     { path: 'tsconfig.json', reason: PORTAL_MAP },
 
