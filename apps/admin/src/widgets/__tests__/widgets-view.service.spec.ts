@@ -146,19 +146,14 @@ describe('WidgetsViewService', () => {
         ).rejects.toBeInstanceOf(NotFoundException);
     });
 
-    it('справочник: нет права — ровно у групп и контакт-центра', async () => {
+    it('справочник: нет права — только у контакт-центра', async () => {
         const { places, placeSections } = await widgetsWorld().views.catalog();
 
         expect(
             places
                 .filter(place => place.missingScope !== null)
                 .map(place => [place.code, place.missingScope]),
-        ).toEqual([
-            ['SONET_GROUP_DETAIL_TAB', 'sonet_group'],
-            ['SONET_GROUP_TOOLBAR', 'sonet_group'],
-            ['SONET_GROUP_ROBOT_DESIGNER_TOOLBAR', 'sonet_group'],
-            ['CONTACT_CENTER', 'contact_center'],
-        ]);
+        ).toEqual([['CONTACT_CENTER', 'contact_center']]);
         expect(places.find(place => place.code === 'LEFT_MENU')).toEqual({
             code: 'LEFT_MENU',
             name: 'Пункт в левом меню',
