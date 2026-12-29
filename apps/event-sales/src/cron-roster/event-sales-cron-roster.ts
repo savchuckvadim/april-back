@@ -81,6 +81,12 @@ const APP_SETTINGS_CRONS: readonly AppSettingsCron[] = [
         enabled: SETTINGS.xoStartPozvonRescueEnabled,
     },
     {
+        name: 'cold-call-tmc-rescue',
+        purpose: 'подстраховка холодного обзвона ТМЦ',
+        enabled: SETTINGS.coldTmcRescueEnabled,
+        note: markedWhen(SETTINGS.coldTmcRescueDryRun, 'холостой ход'),
+    },
+    {
         name: 'lead-intake-rescue',
         purpose: 'страховка входа заявок',
         enabled: SETTINGS.leadIntakeRescueEnabled,

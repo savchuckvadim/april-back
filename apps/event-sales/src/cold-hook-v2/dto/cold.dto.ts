@@ -133,8 +133,9 @@ export class ColdCallQueryDto {
 
     @ApiProperty({
         description:
-            'Признак работы с ТМЦ (телемаркетинговый центр -те кто назначают заявки на презентации): ' +
-            'Y — да, N — нет.',
+            'На обработку не влияет: ставится обычный обзвон отдела продаж. ' +
+            'Обзвон для ТМЦ — отдельная ручка `cold-call-tmc`.',
+
         example: EnumColdCallIsTmc.Y,
         enum: EnumColdCallIsTmc,
         type: String,

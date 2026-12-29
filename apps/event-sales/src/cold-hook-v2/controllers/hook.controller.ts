@@ -1,5 +1,5 @@
 import { Body, Controller, Logger, Post, Query } from '@nestjs/common';
-import { ColdCallQueryDto } from '../dto/cold.dto';
+import { ColdCallQueryDto, EnumColdCallIsTmc } from '../dto/cold.dto';
 import { ColdCallHookResponseDto } from '../dto/cold-call-response.dto';
 import { BxWebHookDto } from '@lib/bitrix/dto/bx-webhook.dto';
 import { ColdHookSilinceEndpointV2Service } from '../services/silence/cold-hook-silince-endpoint.service';
@@ -56,6 +56,12 @@ export class EventSalesHookV2Controller {
     ): Promise<ColdCallHookResponseDto> {
         const domain = body.auth.domain;
         annotateCallContext(() => coldCallCallContext(domain, dto));
+        if (dto.isTmc === EnumColdCallIsTmc.Y) {
+            this.logger.warn(
+                `${domain}: обзвон ТМЦ пришёл в cold-call-v2 и ставится как обычный — переведите процесс на cold-call-tmc`,
+                { telegram: true, domain },
+            );
+        }
         this.logger.log(
             `[DEADLINE][controller] POST cold-call domain=${domain} ` +
                 `entityType=${dto.entityType} entityId=${dto.entityId} ` +

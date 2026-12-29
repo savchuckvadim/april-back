@@ -3,6 +3,7 @@ import { ColdHookModule } from './cold-hook/hook.module';
 import { ColdHookV2Module } from './cold-hook-v2/hook.module';
 import { XoDispatchRescueModule } from './shared/xo-dispatch/xo-dispatch-rescue.module';
 import { PozvonModule } from './pozvon/pozvon.module';
+import { ColdHookTmcModule } from './cold-hook-tmc/cold-hook-tmc.module';
 import { LeadHookModule } from './lead-hook/lead-hook.module';
 import { EventReportModule } from './event-report/event-report.module';
 import { EventReportDeferredModule } from './event-report-deferred/event-report-deferred.module';
@@ -25,6 +26,8 @@ import { PresentationFlowModule } from './presentation-flow/presentation-flow.mo
         // Прозвон роботом автодозвона (gsr): свои ручки, окно, очереди и
         // подстраховка — отдельно от холодного обзвона, удаляется целиком.
         PozvonModule,
+        // Холодный обзвон ТМЦ: свои ручка, окно, очередь и подстраховка.
+        ColdHookTmcModule,
         LeadHookModule,
         EventReportModule,
         // Досылка хвоста прямого исполнения отчёта (POST /flow/deferred):

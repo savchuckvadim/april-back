@@ -3094,6 +3094,63 @@ export const PORTAL_APP_SETTINGS_SCHEMA = {
             type: 'boolean',
             default: false,
         }),
+        // --- Подстраховка холодного обзвона ТМЦ (модуль cold-hook-tmc) ---
+        coldTmcRescueEnabled: setting({
+            code: 'cold_tmc_rescue_enabled',
+            name: 'Подстраховка обзвона ТМЦ: включена',
+            description:
+                'Раз в полчаса в рабочее время ищет компании и сделки, где бизнес-процесс поставил обзвон ТМЦ в очередь, а отметки «отправлен» нет, и ставит обзвон ещё раз.',
+            type: 'boolean',
+            default: false,
+        }),
+        coldTmcRescueDryRun: setting({
+            code: 'cold_tmc_rescue_dry_run',
+            name: 'Подстраховка обзвона ТМЦ: только в журнал',
+            description:
+                'Потерянные запуски записываются в журнал, обзвоны не ставятся. Выключайте после просмотра одного-двух дней.',
+            type: 'boolean',
+            default: true,
+        }),
+        coldTmcRescueResendAfterMinutes: setting({
+            code: 'cold_tmc_rescue_resend_after_minutes',
+            name: 'Подстраховка обзвона ТМЦ: считать потерянным через (минут)',
+            description:
+                'Сколько ждать отметку «отправлен» после постановки в очередь.',
+            type: 'number',
+            default: 30,
+        }),
+        coldTmcRescueMarkerMaxAgeHours: setting({
+            code: 'cold_tmc_rescue_marker_max_age_hours',
+            name: 'Подстраховка обзвона ТМЦ: не досылать старше (часов)',
+            description:
+                'Более давние запуски не ставятся: клиента могли обзвонить вручную. О них приходит одно сообщение в Telegram.',
+            type: 'number',
+            default: 72,
+        }),
+        coldTmcRescueMarkerSince: setting({
+            code: 'cold_tmc_rescue_marker_since',
+            name: 'Подстраховка обзвона ТМЦ: учитывать начиная с',
+            description:
+                'Дата и время по времени портала, например «11.01.2027 09:00». Запуски раньше не досылаются. Ставьте момент включения. Пусто — без нижней даты.',
+            type: 'string',
+            default: '',
+        }),
+        coldTmcRescueMaxPerRun: setting({
+            code: 'cold_tmc_rescue_max_per_run',
+            name: 'Подстраховка обзвона ТМЦ: не больше за раз',
+            description:
+                'Сколько обзвонов поставить за один прогон на компании и сделках вместе. Остальные — в следующий.',
+            type: 'number',
+            default: 20,
+        }),
+        coldTmcRescueMaxAttempts: setting({
+            code: 'cold_tmc_rescue_max_attempts',
+            name: 'Подстраховка обзвона ТМЦ: попыток на один запуск',
+            description:
+                'После стольких досылок запуск больше не повторяется, приходит сообщение в Telegram.',
+            type: 'number',
+            default: 3,
+        }),
         // === Аудит сделок (deal-audit): «забытые» сделки ==================
         // Крон считает ПРИЗНАКИ по открытым сделкам ОП и пишет их в поля
         // сделки, чтобы забытая работа искалась штатным фильтром CRM и

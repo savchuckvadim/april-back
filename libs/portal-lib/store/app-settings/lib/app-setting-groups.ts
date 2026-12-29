@@ -435,6 +435,14 @@ export const PORTAL_APP_SETTING_GROUPS = {
             'метки подстраховке не по чему досылать.',
         links: [LINK.companyFields, LINK.dealFields],
     },
+    cold_tmc_rescue: {
+        title: 'Подстраховка обзвона ТМЦ',
+        description:
+            'Ставит ещё раз холодные обзвоны ТМЦ, которые не дошли до Апреля ' +
+            'или сорвались. Работает по полям «ОП ТМЦ ХО: …» на компании и ' +
+            'сделке: их заполняет бизнес-процесс перед вебхуком.',
+        links: [LINK.companyFields, LINK.dealFields],
+    },
     // --- konstructor ---
     konstructor_features: {
         title: 'Конструктор КП: возможности',
@@ -624,6 +632,7 @@ const GROUP_RULES: Record<EnumPortalAppCode, readonly GroupRule[]> = {
             codes: ['reject_revive_resend_after_minutes'],
             prefixes: ['xo_rescue_'],
         },
+        { group: 'cold_tmc_rescue', prefixes: ['cold_tmc_rescue_'] },
         { group: 'lead_closing', prefixes: ['lead_closing_'] },
         // Боты обзвона — тоже про перехват; код ключа остался прежним.
         {

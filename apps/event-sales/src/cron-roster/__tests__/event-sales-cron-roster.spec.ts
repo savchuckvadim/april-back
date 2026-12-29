@@ -57,6 +57,7 @@ const EVENT_SALES_CRONS = [
     'call-report-smart-backfill',
     'call-report-weekly',
     'call-revision',
+    'cold-call-tmc-rescue',
     'event-sales-deal-audit',
     'event-sales-deal-movement',
     'event-sales-duplicate-report',
