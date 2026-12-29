@@ -12,7 +12,6 @@ import { StorageModule } from '@lib/core/storage/storage.module';
 import { YandexModule } from '@lib/call-lib/yandex/yandex.module';
 import { TranscriptionService } from './services/transcription.service';
 import { FileStorageService } from './services/file-storage.service';
-import { OnlineClientModule } from '@lib/online';
 import { TranscriptionStoreModule } from './transcription-store.module';
 import { YandexSubmissionModule } from './provider/yandex-submission.module';
 
@@ -24,7 +23,6 @@ import { YandexSubmissionModule } from './provider/yandex-submission.module';
         QueueModule,
         StorageModule,
         YandexModule,
-        OnlineClientModule,
         // Репозиторий + TranscriptionStoreService (CRUD по транскрибациям).
         TranscriptionStoreModule,
         // Страж платных отправок в Яндекс — и для старого пути POST /transcription.
