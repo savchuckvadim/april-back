@@ -10,11 +10,11 @@ import {
     BitrixService,
     IBXDeal,
     isBitrixNotFound,
-    readBitrixErrorBody,
 } from '@lib/bitrix';
 import { UserInputException } from '@lib/core/filters/user-input.exception';
 import { PbxDealCategoryCodeEnum } from '@lib/portal-lib/portal/services/types/deals/portal.deal.type';
 import { delay } from '@lib/shared';
+import { dealCreateRefusalOf } from '../../../modules/deal-send/lib/deal-create-refusal.util';
 import { toPositiveId } from '../../init-supply/lib/init-supply-contacts';
 import type { HandoverContext, HandoverTarget } from '../lib/handover-context';
 import { buildHandoverOrigin } from '../lib/handover-origin';
@@ -23,18 +23,6 @@ import { ServiceDealFinderService } from './service-deal-finder.service';
 
 /** Паузы перед поиском сделки, если Битрикс не ответил на создание. */
 export const LOST_ANSWER_DELAYS_MS: readonly number[] = [2_000, 4_000, 8_000];
-
-/** Лимит частоты запросов: Битрикс до создания не дошёл. */
-const QUERY_LIMIT_EXCEEDED = 'QUERY_LIMIT_EXCEEDED';
-
-/** Битрикс отказал, сделки точно нет: ошибка в полях или лимит запросов. */
-const isRefusal = (error: unknown): boolean => {
-    const { status, code } = readBitrixErrorBody(error);
-    return (
-        code === QUERY_LIMIT_EXCEEDED ||
-        (status !== null && status >= 400 && status < 500)
-    );
-};
 
 /**
  * Запись сервисной сделки: создание новой или обновление выбранной.
@@ -131,7 +119,8 @@ export class ServiceDealWriterService {
             const dealId = toPositiveId(response?.result);
             if (dealId) return dealId;
         } catch (error) {
-            if (isRefusal(error)) {
+            // Битрикс отказал: сделки точно нет
+            if (dealCreateRefusalOf(error)) {
                 throw new BadGatewayException(
                     `Битрикс не создал сервисную сделку: ${bitrixErrorText(error)}`,
                 );

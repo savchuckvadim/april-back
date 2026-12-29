@@ -35,6 +35,7 @@ export class DealSendStatusUseCase {
         if (!job) {
             return {
                 operationId,
+                dealId: null,
                 state: 'not_found',
                 done: true,
                 ok: false,
@@ -48,6 +49,8 @@ export class DealSendStatusUseCase {
         const done = state === 'completed' || state === 'failed';
         return {
             operationId,
+            // у фонового создания номер появляется вместе со сделкой
+            dealId: (job.data as { dealId?: number }).dealId ?? null,
             state,
             done,
             ok: state === 'completed',

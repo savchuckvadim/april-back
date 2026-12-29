@@ -137,6 +137,8 @@ export enum JobNames {
 
     /** Отправка сделки из конструктора: поля сделки + товарные строки в Bitrix */
     KONSTRUCTOR_DEAL_SEND = 'konstructor-deal-send',
+    /** Новая сделка конструктора фоном: создать без дубля, затем записать поля и строки */
+    KONSTRUCTOR_DEAL_CREATE = 'konstructor-deal-create',
 
     //marketplace
     MARKETPLACE_PROVISION_PRODUCT = 'marketplace-provision-product',

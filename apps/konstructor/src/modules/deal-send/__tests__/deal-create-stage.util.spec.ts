@@ -1,5 +1,9 @@
 import { IPCategory } from '@lib/portal-lib/portal/interfaces/portal.interface';
-import { resolveCreateStageId, stageIdOf } from '../lib/deal-create-stage.util';
+import {
+    finalStageIdsOf,
+    resolveCreateStageId,
+    stageIdOf,
+} from '../lib/deal-create-stage.util';
 
 const category = (
     bitrixId: string,
@@ -27,6 +31,19 @@ describe('Стадия новой сделки конструктора', () => 
                 'C97:PREPARATION',
             );
         });
+    });
+
+    it('finalStageIdsOf — от «Успеха» и дальше, стадии без номера пропущены', () => {
+        expect(
+            finalStageIdsOf(
+                category('97', [
+                    { code: 'sales_supply', bitrixId: 'SUPPLY' },
+                    { code: 'sales_success', bitrixId: 'WON' },
+                    { code: 'sales_double', bitrixId: 'C97:APOLOGY' },
+                    { code: 'sales_not_ca', bitrixId: '' },
+                ]),
+            ),
+        ).toEqual(['C97:WON', 'C97:APOLOGY']);
     });
 
     describe('resolveCreateStageId — «Документы» (sales_offer_create)', () => {

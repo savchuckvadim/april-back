@@ -18,6 +18,7 @@ const jobIn = (
     state: string,
     extra: Record<string, unknown> = {},
 ): Record<string, unknown> => ({
+    data: { domain: 'gsr.bitrix24.ru', dealId: 217301 },
     attemptsMade: 0,
     failedReason: undefined,
     returnvalue: null,
@@ -48,6 +49,7 @@ describe('DealSendStatusUseCase', () => {
 
         await expect(useCase.execute(OPERATION_ID)).resolves.toEqual({
             operationId: OPERATION_ID,
+            dealId: 217301,
             state: 'completed',
             done: true,
             ok: true,
@@ -55,6 +57,21 @@ describe('DealSendStatusUseCase', () => {
             error: null,
             result: { fields: 19, rows: 1 },
         });
+    });
+
+    // фоновое создание: по номеру сделки фронт понимает, что она появилась
+    it('сделка ещё создаётся — номера нет, появилась — номер до конца записи', async () => {
+        const creating = makeUseCase(
+            jobIn('active', { data: { domain: 'gsr.bitrix24.ru' } }),
+        );
+        const created = makeUseCase(jobIn('active'));
+
+        await expect(
+            creating.useCase.execute(OPERATION_ID),
+        ).resolves.toMatchObject({ dealId: null, done: false });
+        await expect(
+            created.useCase.execute(OPERATION_ID),
+        ).resolves.toMatchObject({ dealId: 217301, done: false });
     });
 
     it('упало окончательно — done без ok и причина', async () => {
