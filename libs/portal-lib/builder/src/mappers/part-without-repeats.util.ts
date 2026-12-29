@@ -5,8 +5,8 @@ export type PartField = Omit<FieldModel, 'bitrixfielditems'>;
 
 interface EntityWithFields {
     bitrixfields: FieldModel[];
-    /** Второй список полей есть только у смартов. */
-    fields?: FieldModel[];
+    /** Второй список полей: у смартов это повтор, в части его нет ни у кого. */
+    fields?: unknown;
 }
 
 /** Сущность для ручки частей: каждое поле и каждый вариант — один раз. */

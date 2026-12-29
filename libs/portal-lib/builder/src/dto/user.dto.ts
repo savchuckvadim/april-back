@@ -7,6 +7,7 @@ import {
     IsString,
     ValidateNested,
 } from 'class-validator';
+import { PartEntity } from '../mappers/part-without-repeats.util';
 import { UserModel } from '../mappers/pbx-entity.mapper';
 import { FieldDto } from './field.dto';
 
@@ -14,7 +15,7 @@ import { FieldDto } from './field.dto';
  * Пользовательская модель BtxUser, как её отдавал Laravel BtxUserResource.
  * В таблице btx_users нет колонок name/title — Laravel отдавал их как null.
  */
-export class UserDto implements UserModel {
+export class UserDto implements PartEntity<UserModel> {
     @ApiProperty({
         description: 'ID записи в нашей БД',
         example: 1,
