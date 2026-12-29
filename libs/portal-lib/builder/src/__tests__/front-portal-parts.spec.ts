@@ -7,7 +7,14 @@ import { PortalAggregatePrismaRepository } from '../repositories/portal-aggregat
 import { PortalAggregateRepository } from '../repositories/portal-aggregate.repository';
 import { PortalScope } from '../repositories/portal-aggregate.types';
 import { portalScopeOf } from '../mappers/portal-scope.util';
-import { aggregateFixture, dealRow, portalRow, smartRow } from './fixtures';
+import {
+    aggregateFixture,
+    dealRow,
+    fieldRow,
+    listRow,
+    portalRow,
+    smartRow,
+} from './fixtures';
 
 /**
  * Узкая ручка портала: клиент называет части, сервер читает из БД только их
@@ -102,6 +109,57 @@ describe('FrontPortalPartsService', () => {
         expect(domain).toBe('test.bitrix24.ru');
         expect(scope.entities).toEqual(['deal', 'company', 'smart']);
         expect(scope.smartTypes).toEqual(['variant']);
+    });
+
+    it('варианты поля и поля смарта приходят один раз, полная модель прежняя', async () => {
+        const aggregate = aggregateFixture(
+            portalRow({
+                btx_deals: [dealRow({ id: 3n })],
+                smarts: [smartRow({ id: 4n })],
+                bitrixlists: [listRow({ id: 6n })],
+            }),
+            [
+                fieldRow({ entity_id: 3n }),
+                fieldRow({
+                    entity_type: 'App\\Models\\Smart',
+                    entity_id: 4n,
+                    parent_type: 'smart',
+                }),
+                fieldRow({
+                    entity_type: 'App\\Models\\Bitrixlist',
+                    entity_id: 6n,
+                    parent_type: 'list',
+                }),
+            ],
+        );
+        const service = createService(jest.fn().mockResolvedValue(aggregate));
+
+        const result = await service.buildByDomain('test.bitrix24.ru', [
+            'bitrixDeal',
+            'smarts',
+            'bitrixLists',
+        ]);
+
+        const fields = [
+            result.bitrixDeal?.bitrixfields,
+            result.smarts?.[0].bitrixfields,
+            result.bitrixLists?.[0].bitrixfields,
+        ].map(list => list?.[0]);
+        for (const field of fields) {
+            expect(field?.items).toHaveLength(1);
+            expect(field).not.toHaveProperty('bitrixfielditems');
+        }
+        expect(result.smarts?.[0]).not.toHaveProperty('fields');
+
+        const full = await new FrontPortalBuilderService({
+            findByDomain: jest.fn().mockResolvedValue(aggregate),
+        } as unknown as PortalAggregateRepository).buildByDomain(
+            'test.bitrix24.ru',
+        );
+        expect(full.bitrixDeal?.bitrixfields[0].bitrixfielditems).toHaveLength(
+            1,
+        );
+        expect(full.smarts[0].fields).toHaveLength(1);
     });
 
     it('портала нет — 404, как у полной модели', async () => {

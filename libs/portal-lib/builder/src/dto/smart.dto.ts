@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
     IsArray,
@@ -12,7 +12,7 @@ import { FieldDto } from './field.dto';
 import { CategoryDto } from './category.dto';
 
 /** Смарт-процесс, как его отдавал Laravel SmartResource. */
-export class SmartDto implements IPSmart {
+export class SmartDto implements Omit<IPSmart, 'fields'> {
     @ApiProperty({
         description: 'ID смарт-процесса в нашей БД',
         example: 4,
@@ -140,7 +140,7 @@ export class SmartDto implements IPSmart {
     forFilter!: string;
 
     @ApiProperty({
-        description: 'Поля смарт-процесса (дубль fields — так отдавал Laravel)',
+        description: 'Поля смарт-процесса',
         type: [FieldDto],
     })
     @IsArray()
@@ -148,11 +148,16 @@ export class SmartDto implements IPSmart {
     @Type(() => FieldDto)
     bitrixfields!: FieldDto[];
 
-    @ApiProperty({ description: 'Поля смарт-процесса', type: [FieldDto] })
+    @ApiPropertyOptional({
+        description:
+            'Повтор bitrixfields, как отдавал Laravel. Есть только в полной модели портала (POST front/portal); читать нужно bitrixfields',
+        type: [FieldDto],
+    })
+    @IsOptional()
     @IsArray()
     @ValidateNested({ each: true })
     @Type(() => FieldDto)
-    fields!: FieldDto[];
+    fields?: FieldDto[];
 
     @ApiProperty({
         description: 'Категории (воронки) смарт-процесса',

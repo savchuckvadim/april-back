@@ -1,11 +1,17 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsArray, IsNumber, IsString, ValidateNested } from 'class-validator';
+import {
+    IsArray,
+    IsNumber,
+    IsOptional,
+    IsString,
+    ValidateNested,
+} from 'class-validator';
 import { FieldModel } from '../mappers/pbx-field.mapper';
 import { FieldItemDto } from './field-item.dto';
 
 /** Пользовательское поле Битрикс (UF_CRM_*), как его отдавал Laravel BitrixFieldResource. */
-export class FieldDto implements FieldModel {
+export class FieldDto implements Omit<FieldModel, 'bitrixfielditems'> {
     @ApiProperty({
         description: 'ID поля в нашей БД',
         example: 5,
@@ -79,15 +85,16 @@ export class FieldDto implements FieldModel {
     @IsString()
     parent_type!: string;
 
-    @ApiProperty({
+    @ApiPropertyOptional({
         description:
-            'Элементы списочного поля (дубль items — так отдавал Laravel)',
+            'Повтор items, как отдавал Laravel. Есть только в полной модели портала (POST front/portal); читать нужно items',
         type: [FieldItemDto],
     })
+    @IsOptional()
     @IsArray()
     @ValidateNested({ each: true })
     @Type(() => FieldItemDto)
-    bitrixfielditems!: FieldItemDto[];
+    bitrixfielditems?: FieldItemDto[];
 
     @ApiProperty({
         description: 'Элементы списочного поля',
