@@ -1,5 +1,5 @@
 import {
-    PBX_SERVICE_MONTH_SMART_TYPE,
+    PBX_SERVICE_MONTH_SMART_NAME,
     PbxServiceMonthFieldCode,
 } from '@lib/portal-lib/pbx';
 import { IPortal } from '@lib/portal-lib/portal/interfaces/portal.interface';
@@ -61,11 +61,12 @@ const portalData = (domain: string) => ({
     ],
     smarts: [
         {
-            type: PBX_SERVICE_MONTH_SMART_TYPE,
+            type: 'base_report',
+            name: PBX_SERVICE_MONTH_SMART_NAME,
             entityTypeId: SMART_ENTITY_TYPE_ID,
             fields: Object.values(PbxServiceMonthFieldCode).map(code => ({
                 code,
-                bitrixId: `ufMonth_${code}`,
+                bitrixId: `UfMonth_${code}`,
                 items: [],
             })),
         },

@@ -131,3 +131,22 @@ describe('PortalModel: группы задач отдела сервиса', () 
         expect(portal({ domain }).getServiceSignalTaskGroupId()).toBe(expected);
     });
 });
+
+describe('PortalModel: поиск смарта', () => {
+    const smarts = [
+        { type: 'base_report', name: 'service_month', entityTypeId: 170 },
+        { type: 'service_act', name: 'service_act', entityTypeId: 1044 },
+    ];
+    const model = new PortalModel(
+        { smarts } as unknown as IPortal,
+        telegramStub,
+    );
+
+    it('смарт с общим типом находится по имени', () => {
+        expect(model.getSmartByName('service_month')?.entityTypeId).toBe(170);
+    });
+
+    it('смарта с таким именем нет', () => {
+        expect(model.getSmartByName('base_report')).toBeUndefined();
+    });
+});

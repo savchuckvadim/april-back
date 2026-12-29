@@ -64,19 +64,37 @@ describe('поля компании и сделки по отчёту', () => {
             { code: 'info', name: 'Инфоповод' },
             { code: 'signal', name: 'Сигнал' },
         ];
+        const company = {
+            ork_communication_fact_count: '4',
+            ork_last_call_date: '2026-12-01T10:00:00+03:00',
+        };
         expect(
-            builder(
-                { report: { spontaneous } },
-                { ork_communication_fact_count: '4' },
-            ).build().ork_communication_fact_count,
+            builder({ report: { spontaneous } }, company).build()
+                .ork_communication_fact_count,
         ).toBe(7);
         expect(
-            builder(
-                { plan: { isActive: false } },
-                { ork_communication_fact_count: '4' },
-            ).build().ork_communication_fact_count,
+            builder({ plan: { isActive: false } }, company).build()
+                .ork_communication_fact_count,
         ).toBe(4);
     });
+
+    it.each([
+        ['в прошлом месяце', '2026-11-30T18:00:00+03:00'],
+        ['неизвестно когда', ''],
+    ])(
+        'последний звонок был %s — счётчик за месяц начинается заново',
+        (_, lastCall) => {
+            expect(
+                builder(
+                    {},
+                    {
+                        ork_communication_fact_count: '40',
+                        ork_last_call_date: lastCall,
+                    },
+                ).build().ork_communication_fact_count,
+            ).toBe(1);
+        },
+    );
 
     it('запись события — первая в истории, хранятся восемь последних', () => {
         const old = Array.from({ length: 8 }, (_, n) => `запись ${n}`);

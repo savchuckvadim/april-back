@@ -1,5 +1,5 @@
 import { BitrixService } from '@/modules/bitrix';
-import { PBX_SERVICE_MONTH_SMART_TYPE } from '@lib/portal-lib/pbx';
+import { PBX_SERVICE_MONTH_SMART_NAME } from '@lib/portal-lib/pbx';
 import { CallEventContext } from '../../lib/call-event.context';
 import { ClientState } from '../client/client-state.reader';
 import { MonthCardBuilder } from './month-card.builder';
@@ -16,11 +16,14 @@ export class MonthReportService {
         private readonly ctx: CallEventContext,
     ) {}
 
-    async refresh(client: ClientState): Promise<void> {
+    /** @returns строка сводки: без неё пропуск карточек никто бы не заметил. */
+    async refresh(client: ClientState): Promise<string> {
         const { portal } = this.ctx;
-        const smart = portal.getSmartByType(PBX_SERVICE_MONTH_SMART_TYPE);
+        const smart = portal.getSmartByName(PBX_SERVICE_MONTH_SMART_NAME);
         // Смарт установлен не на всех порталах — тогда и считать нечего.
-        if (!smart?.entityTypeId) return;
+        if (!smart?.entityTypeId) {
+            return '📊 «Отчёт за месяц» на портале не найден — карточек нет';
+        }
 
         const source = await new MonthReportReader(
             this.bitrix,
@@ -32,5 +35,6 @@ export class MonthReportService {
             cards,
             source.cards,
         );
+        return `📊 «Отчёт за месяц»: записано карточек — ${cards.length}`;
     }
 }

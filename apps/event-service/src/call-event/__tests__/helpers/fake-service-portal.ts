@@ -92,6 +92,16 @@ const toRow = (row: Fields): Fields =>
         ]),
     );
 
+/** Дату Битрикс принимает как `28.12.2026 15:04`, а отдаёт по ISO с поясом. */
+const toStored = (value: unknown): unknown => {
+    const date = /^(\d{2})\.(\d{2})\.(\d{4}) (\d{2}:\d{2})$/.exec(
+        typeof value === 'string' ? value : '',
+    );
+    if (!date) return value;
+    const [, day, month, year, time] = date;
+    return `${year}-${month}-${day}T${time}:00+03:00`;
+};
+
 /** Портал отдела сервиса в памяти: то, что записали, потом и читается. */
 export class FakeServicePortal {
     readonly model = portalModel();
@@ -210,7 +220,13 @@ export class FakeServicePortal {
         },
         'listItem.get': ([dto]) =>
             this.rowsByCode((dto as Fields).ELEMENT_CODE),
-        'company.get': () => ({ ...this.company }),
+        'company.get': () =>
+            Object.fromEntries(
+                Object.entries(this.company).map(([key, value]) => [
+                    key,
+                    toStored(value),
+                ]),
+            ),
         'company.update': ([, fields]) =>
             Boolean(Object.assign(this.company, fields)),
         'company.contactItemsGet': () =>

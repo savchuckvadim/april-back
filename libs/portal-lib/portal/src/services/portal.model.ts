@@ -370,6 +370,11 @@ export class PortalModel {
         return this.portal.smarts?.find(smart => smart.type === type);
     }
 
+    /** Для смартов с общим типом: у `service_month` он `base_report`. */
+    getSmartByName(name: string): IPSmart | undefined {
+        return this.portal.smarts?.find(smart => smart.name === name);
+    }
+
     getSmartFieldByCode(smart: IPSmart, code: string): IField | undefined {
         const field = smart.fields.find(f => f.code === code);
         if (
