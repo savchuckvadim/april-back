@@ -74,10 +74,11 @@ export class PortalSourceCheckService {
             ),
         ]);
         if (!own) return this.failed(ref, 'own_failed');
-        if (!laravel) return this.failed(ref, 'laravel_failed');
+        const ownReady = isBitrixWebhookKey(own.key);
+        if (!laravel) return this.failed(ref, 'laravel_failed', ownReady);
 
         const { compared, differences } = diffPortalMaps(laravel, own);
-        const verdict: PortalSourceVerdict = !isBitrixWebhookKey(own.key)
+        const verdict: PortalSourceVerdict = !ownReady
             ? 'no_webhook'
             : differences.length
               ? 'differs'
@@ -86,6 +87,7 @@ export class PortalSourceCheckService {
             ...ref,
             verdict,
             message: PORTAL_SOURCE_CHECK_MESSAGES[verdict],
+            ownReady,
             webhook: matchWebhooks(laravel.key, own.key),
             structureWebhook: matchWebhooks(
                 laravel.C_REST_WEB_HOOK_URL,
@@ -115,11 +117,13 @@ export class PortalSourceCheckService {
     private failed(
         ref: PortalRef,
         verdict: PortalSourceVerdict,
+        ownReady = false,
     ): PortalSourceCheck {
         return {
             ...ref,
             verdict,
             message: PORTAL_SOURCE_CHECK_MESSAGES[verdict],
+            ownReady,
             webhook: null,
             structureWebhook: null,
             compared: 0,
