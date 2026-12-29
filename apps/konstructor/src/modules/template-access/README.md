@@ -17,3 +17,17 @@
 - Осталось сделать до `enforce`: сверку портала. Сейчас годится сессия любого портала, чей шаблон правят, не проверяется.
 
 Новую пишущую ручку без пометки ловит `src/__tests__/template-write-access.spec.ts`.
+
+## Поставщики и счётчики номеров
+
+Ручки живут в `libs/portal-lib/konstructor`, конструктор их только подключает. Админка правит те же данные через свои
+приложения (`admin`, `pbx-install`), там вход стоит на всём приложении.
+
+| Ручки | Кто зовёт | Доступ |
+| --- | --- | --- |
+| `POST provider`, `PATCH provider/rq/:id`, `DELETE provider/:id` | никто из фронтов | `@SuperUserOnly()`: без входа 401 |
+| `document-counter/admin/*`, `PUT document-counter/current/…` | админка (через `pbx-install`) | `@SuperUserOnly()`: без входа 401 |
+| `GET document-counter/next/…` | конструктор и его старая версия; выдаёт номер, то есть меняет счётчик | сессия портала или админка, режим `PORTAL_SESSION_GUARD_MODE` |
+| `GET provider/…`, `GET document-counter/peek/…`, `preview/…` | конструктор | чтение, открыто |
+
+Полный список с доступом каждой ручки: `src/__tests__/provider-counter-access.spec.ts`.

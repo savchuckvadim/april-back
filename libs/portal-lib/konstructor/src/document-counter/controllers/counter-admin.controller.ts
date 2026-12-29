@@ -11,6 +11,7 @@ import {
     ValidationPipe,
 } from '@nestjs/common';
 import { ApiOperation, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { SuperUserOnly } from '@lib/auth';
 import { CounterAdminService } from '../services/counter-admin.service';
 import { CreateDocumentCounterDto } from '../document-counter.dto';
 import {
@@ -19,7 +20,9 @@ import {
     DeleteCounterResponseDto,
 } from '../dto/counter-response.dto';
 
+/** Справочник счётчиков ведёт админка вендора: под входом весь контроллер. */
 @ApiTags('DocumentCounterAdmin')
+@SuperUserOnly()
 @Controller('document-counter/admin')
 export class CounterAdminController {
     constructor(private readonly adminService: CounterAdminService) {}

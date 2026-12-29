@@ -3,6 +3,7 @@ import type { Server } from 'node:http';
 import { INestApplication } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import request from 'supertest';
+import { JwtAuthGuard, PortalSessionGuard, RolesGuard } from '@lib/auth';
 import { CounterNumberController } from './counter-number.controller';
 import { CounterNumberService } from '../services/counter-number.service';
 import { CounterType } from '../lib/counter-type.enum';
@@ -24,7 +25,15 @@ describe('CounterNumberController', () => {
             providers: [
                 { provide: CounterNumberService, useValue: serviceMock },
             ],
-        }).compile();
+        })
+            // проверку входа держит provider-counter-access.spec.ts конструктора
+            .overrideGuard(PortalSessionGuard)
+            .useValue({ canActivate: () => true })
+            .overrideGuard(JwtAuthGuard)
+            .useValue({ canActivate: () => true })
+            .overrideGuard(RolesGuard)
+            .useValue({ canActivate: () => true })
+            .compile();
 
         controller = module.get(CounterNumberController);
         numberService = module.get(CounterNumberService);
@@ -100,7 +109,15 @@ describe('CounterNumberController — маршруты preview/next/peek по HT
             providers: [
                 { provide: CounterNumberService, useValue: numberService },
             ],
-        }).compile();
+        })
+            // проверку входа держит provider-counter-access.spec.ts конструктора
+            .overrideGuard(PortalSessionGuard)
+            .useValue({ canActivate: () => true })
+            .overrideGuard(JwtAuthGuard)
+            .useValue({ canActivate: () => true })
+            .overrideGuard(RolesGuard)
+            .useValue({ canActivate: () => true })
+            .compile();
         app = moduleRef.createNestApplication();
         await app.init();
         server = app.getHttpServer() as Server;
