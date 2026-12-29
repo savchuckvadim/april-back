@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import {
     LOCAL_APP_SCOPES,
+    localAppScopeLabel,
     LocalAppConnectionService,
     LocalAppPortalRef,
 } from '@lib/marketplace-core';
@@ -120,7 +121,7 @@ export class CabinetAuthModeService {
             'scopes',
             missing.length ? 'fail' : 'ok',
             missing.length
-                ? `Не хватает прав: ${missing.join(', ')}. Отметьте их в карточке локального приложения в Битрикс24 и переустановите его.`
+                ? `Не хватает прав: ${missing.map(localAppScopeLabel).join(', ')}. Отметьте их в карточке локального приложения в Битрикс24 и нажмите там «Переустановить».`
                 : 'Все права на месте.',
         );
         add(

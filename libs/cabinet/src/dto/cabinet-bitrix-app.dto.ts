@@ -31,11 +31,19 @@ export class BitrixAppSetupDto {
     installUrl!: string;
 
     @ApiProperty({
-        description: 'Права, которые отметить в приложении.',
+        description: 'Права, которые отметить в приложении, — коды.',
         type: [String],
         example: ['crm', 'user', 'placement'],
     })
     scopes!: string[];
+
+    @ApiProperty({
+        description:
+            'Те же права, подписанные как в списке «Настройка прав» Битрикс24: название и код в скобках.',
+        type: [String],
+        example: ['CRM (crm)', 'Пользователи (user)'],
+    })
+    scopeLabels!: string[];
 }
 
 export class BitrixAppKeysStateDto {

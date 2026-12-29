@@ -11,6 +11,12 @@ describe('renderInstallFinishPage (HTML-финал установки с origin 
         expect(html).toContain('april-dev.bitrix24.ru');
     });
 
+    it('приложение называется April, а не прежним именем из Маркета', () => {
+        const html = renderInstallFinishPage({ status: 'success' });
+        expect(html).toContain('Приложение April готово к работе');
+        expect(html).not.toContain('Менеджер Гарант');
+    });
+
     it('fail: installFinish НЕ вызывается (провал нельзя финализировать)', () => {
         const html = renderInstallFinishPage({
             status: 'fail',

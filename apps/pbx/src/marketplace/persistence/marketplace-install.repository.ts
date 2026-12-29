@@ -53,6 +53,11 @@ export interface UpsertInstallInput {
     lang?: string;
     scope?: string;
     tokens: UpsertInstallTokens;
+    /**
+     * true — это установка (мастер или событие Битрикса), false — обычное
+     * открытие приложения: дату установки оно не трогает.
+     */
+    installation: boolean;
 }
 
 export interface EventLogInput {
@@ -179,6 +184,10 @@ export class MarketplaceInstallRepository {
                     domain: input.domain ?? existing.domain,
                     lang: input.lang ?? existing.lang,
                     scope: input.scope ?? existing.scope,
+                    // Поставили заново (или вернули удалённое) — дата новая.
+                    ...(input.installation || existing.uninstalled_at
+                        ? { installed_at: new Date() }
+                        : {}),
                     uninstalled_at: null, // переустановка реактивирует запись
                     updated_at: new Date(),
                 },
@@ -481,6 +490,11 @@ export class MarketplaceInstallRepository {
         items: ComponentStateInput[],
     ): Promise<void> {
         await this.componentState.upsertComponents(installId, portalId, items);
+    }
+
+    /** Установили заново — привязок виджетов на портале больше нет. */
+    async markPlacementsDropped(installId: string): Promise<void> {
+        await this.componentState.markPlacementsDropped(installId);
     }
 
     /** Журнал входящих событий (payload — уже с маскированными токенами!) */

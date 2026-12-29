@@ -50,9 +50,9 @@ export interface DesiredBindingsOptions {
  * настроек — умолчание из кода и предупреждение в лог: открытие виджета и
  * синхронизация привязок не должны падать из-за настроек.
  *
- * Читают: синхронизация привязок (места и названия), роутер открытий
- * (адрес фронта) и страница виджетов в админке. Настройки кэширует их
- * читатель (~минута); синхронизация привязок просит свежие.
+ * Читают: синхронизация привязок (места, названия и адреса фронтов) и
+ * страница виджетов в админке. Настройки кэширует их читатель (~минута);
+ * синхронизация привязок просит свежие.
  */
 @Injectable()
 export class WidgetCatalogService {
@@ -93,11 +93,6 @@ export class WidgetCatalogService {
             ...this.applySettings(item, values),
             fallback: this.applySettings(item, envValues).widget,
         }));
-    }
-
-    /** Виджет по коду с учётом настроек; неизвестный код — undefined. */
-    async find(code: string): Promise<WidgetCatalogItem | undefined> {
-        return (await this.catalog()).find(item => item.code === code);
     }
 
     /**

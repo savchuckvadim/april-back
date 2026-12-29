@@ -1,5 +1,9 @@
 import { NotFoundException } from '@nestjs/common';
-import { MarketplaceComponentStateRepository } from '@lib/marketplace-core';
+import {
+    DEFAULT_WIDGET_CATALOG,
+    MarketplaceComponentStateRepository,
+    WidgetCatalogService,
+} from '@lib/marketplace-core';
 import { MarketplaceCabinetService } from '../services/marketplace-cabinet.service';
 import { MarketplaceInstallRepository } from '../persistence/marketplace-install.repository';
 import { PortalSessionState } from '../services/marketplace-session.service';
@@ -13,6 +17,27 @@ type RepoMock = jest.Mocked<
 type ComponentStateMock = jest.Mocked<
     Pick<MarketplaceComponentStateRepository, 'findComponents'>
 >;
+
+type InstallWithClient = Awaited<
+    ReturnType<MarketplaceInstallRepository['findInstallWithClient']>
+>;
+
+type ComponentRows = Awaited<
+    ReturnType<MarketplaceComponentStateRepository['findComponents']>
+>;
+
+/** Строки журнала установки: [ось, код, статус, причина]. */
+const componentRows = (
+    ...rows: [string, string, string, string?][]
+): ComponentRows =>
+    rows.map(([type, code, status, reason]) => ({
+        marketplace_install_id: 'install-uuid',
+        product_code: 'sales',
+        component_type: type,
+        component_code: code,
+        status,
+        reason_code: reason ?? null,
+    })) as unknown as ComponentRows;
 
 const installFixture = () => ({
     id: 'install-uuid',
@@ -69,6 +94,9 @@ describe('MarketplaceCabinetService (сводка кабинета)', () => {
         service = new MarketplaceCabinetService(
             repo as unknown as MarketplaceInstallRepository,
             componentState as unknown as MarketplaceComponentStateRepository,
+            {
+                catalog: () => Promise.resolve([...DEFAULT_WIDGET_CATALOG]),
+            } as unknown as WidgetCatalogService,
         );
     });
 
@@ -93,6 +121,46 @@ describe('MarketplaceCabinetService (сводка кабинета)', () => {
             }),
         );
         expect(summary.installStatus).toBe('installed');
+    });
+
+    it('виджеты и сущности названы по-русски, внутренние шаги — без названия', async () => {
+        componentState.findComponents.mockResolvedValue(
+            componentRows(
+                ['placement', 'CRM_DEAL_DETAIL_TAB:event-sales', 'installed'],
+                ['pbx_entities', '', 'installed'],
+                ['pbx_entities', 'smart:cold', 'installed'],
+            ),
+        );
+
+        const { components } = await service.getSummary('member-1');
+
+        expect(components.map(component => component.title)).toEqual([
+            expect.stringMatching(/^ОП Звонки — \S/),
+            'Поля, смарт-процессы и справочники',
+            null,
+        ]);
+    });
+
+    it('портал заведён вручную — без строк про одобрение и архив сценариев', async () => {
+        const manual = installFixture();
+        repo.findInstallWithClient.mockResolvedValue({
+            ...manual,
+            portals: { ...manual.portals, approval_status: null },
+        } as unknown as InstallWithClient);
+        componentState.findComponents.mockResolvedValue(
+            componentRows(
+                ['placement', 'LEFT_MENU:report-sales', 'installed'],
+                ['pbx_entities', '', 'pending', 'awaiting_approval'],
+                ['smart_scenario', 'cold-call', 'skipped', 'bitrix_archive'],
+            ),
+        );
+
+        const { components, state } = await service.getSummary('member-1');
+
+        expect(state).toBe(PortalSessionState.ACTIVE);
+        expect(components.map(component => component.componentType)).toEqual([
+            'placement',
+        ]);
     });
 
     it('установка не найдена/удалена → NotFoundException', async () => {

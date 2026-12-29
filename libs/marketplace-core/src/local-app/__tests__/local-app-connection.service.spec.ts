@@ -66,6 +66,10 @@ describe('LocalAppConnectionService', () => {
             installUrl: 'https://api.example.ru/api/bitrix-marketplace/install',
         });
         expect(status.setup.scopes).toContain('crm');
+        expect(status.setup.scopeLabels).toContain('CRM (crm)');
+        expect(status.setup.scopeLabels).toHaveLength(
+            status.setup.scopes.length,
+        );
         expect(status.keys).toMatchObject({
             set: true,
             clientId: KEYS.clientId,

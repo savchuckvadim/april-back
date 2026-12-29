@@ -2,7 +2,8 @@
  * Разбор параметров установки маркетплейс-приложения Битрикс24.
  *
  * Битрикс доставляет токены двумя независимыми каналами (могут прийти оба):
- *  - событие ONAPPINSTALL (server-to-server): токены в JSON-поле `auth`;
+ *  - событие ONAPPINSTALL (server-to-server): токены в поле `auth` — Битрикс
+ *    шлёт его полями формы `auth[access_token]=…`;
  *  - открытие iframe мастера установки (PLACEMENT=DEFAULT): токены в
  *    POST-полях AUTH_ID / REFRESH_ID / AUTH_EXPIRES.
  *
@@ -74,42 +75,57 @@ export function parseExpiresIn(value?: string | number): number | undefined {
     return undefined;
 }
 
-function parseAuthJson(raw?: string): BitrixInstallAuthPayload {
-    if (!raw) {
-        return {};
-    }
+const EVENT_AUTH_KEYS = [
+    'access_token',
+    'refresh_token',
+    'expires_in',
+    'application_token',
+    'domain',
+    'member_id',
+    'scope',
+] as const satisfies readonly (keyof BitrixInstallAuthPayload)[];
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null;
+}
+
+/**
+ * Поле `auth` события ONAPPINSTALL. Форма зависит от разбора тела:
+ *  - вложенный объект — обычный случай (Битрикс шлёт `auth[access_token]=…`);
+ *  - плоские ключи `auth[access_token]` — если вложенность не разобрали;
+ *  - JSON-строка — так событие пересылают прокси и ручные повторы.
+ */
+function parseEventAuth(
+    source: BitrixInstallRequestSource,
+): BitrixInstallAuthPayload {
+    const raw =
+        typeof source?.auth === 'string' ? parseJson(source.auth) : null;
+    const nested = raw ?? source?.auth;
+    const auth = isRecord(nested)
+        ? nested
+        : Object.fromEntries(
+              EVENT_AUTH_KEYS.map(key => [key, source?.[`auth[${key}]`]]),
+          );
+    return {
+        access_token: getStringValue(auth, 'access_token'),
+        refresh_token: getStringValue(auth, 'refresh_token'),
+        expires_in: parseExpiresIn(
+            typeof auth.expires_in === 'number'
+                ? auth.expires_in
+                : getStringValue(auth, 'expires_in'),
+        ),
+        application_token: getStringValue(auth, 'application_token'),
+        domain: getStringValue(auth, 'domain'),
+        member_id: getStringValue(auth, 'member_id'),
+        scope: getStringValue(auth, 'scope'),
+    };
+}
+
+function parseJson(raw: string): unknown {
     try {
-        const parsed: unknown = JSON.parse(raw);
-        if (!parsed || typeof parsed !== 'object') {
-            return {};
-        }
-        const auth = parsed as Record<string, unknown>;
-        return {
-            access_token:
-                typeof auth.access_token === 'string'
-                    ? auth.access_token
-                    : undefined,
-            refresh_token:
-                typeof auth.refresh_token === 'string'
-                    ? auth.refresh_token
-                    : undefined,
-            expires_in: parseExpiresIn(
-                typeof auth.expires_in === 'string' ||
-                    typeof auth.expires_in === 'number'
-                    ? auth.expires_in
-                    : undefined,
-            ),
-            application_token:
-                typeof auth.application_token === 'string'
-                    ? auth.application_token
-                    : undefined,
-            domain: typeof auth.domain === 'string' ? auth.domain : undefined,
-            member_id:
-                typeof auth.member_id === 'string' ? auth.member_id : undefined,
-            scope: typeof auth.scope === 'string' ? auth.scope : undefined,
-        };
+        return JSON.parse(raw) as unknown;
     } catch {
-        return {};
+        return null;
     }
 }
 
@@ -138,7 +154,7 @@ export function parseInstallParams(
     const lang = pick(body, query, 'LANG');
 
     if (event === 'ONAPPINSTALL') {
-        const auth = parseAuthJson(pick(body, query, 'auth'));
+        const auth = parseEventAuth(body?.event ? body : query);
         return {
             channel: InstallChannel.EVENT,
             access_token: auth.access_token,
@@ -175,7 +191,15 @@ export interface BitrixOpenPayload extends BitrixInstallTokenPayload {
     placement?: string;
     /** Контекст встройки (PLACEMENT_OPTIONS, JSON-строка) */
     placementOptions?: string;
+    /**
+     * Вид приложения, которое открыли (поле `status` Битрикса):
+     * {@link BITRIX_LOCAL_APP_STATUS} — локальное, F/D/T/P/S — из Маркета.
+     */
+    app_status?: string;
 }
+
+/** Поле `status` запроса у локального приложения. */
+export const BITRIX_LOCAL_APP_STATUS = 'L';
 
 /**
  * Разбор параметров ОТКРЫТИЯ приложения/плейсмента (каждый запуск iframe).
@@ -203,6 +227,7 @@ export function parseOpenParams(
         lang: pick(body, query, 'LANG'),
         placement: pick(body, query, 'PLACEMENT'),
         placementOptions: pick(body, query, 'PLACEMENT_OPTIONS'),
+        app_status: pick(body, query, 'status'),
     };
 }
 

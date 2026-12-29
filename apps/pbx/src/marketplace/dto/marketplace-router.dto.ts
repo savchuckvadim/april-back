@@ -15,7 +15,8 @@ export class MarketplaceRouteResultDto {
     status: MarketplaceInstallStatus;
 
     @ApiProperty({
-        description: 'URL фронта, на который выполняется redirect',
+        description:
+            'URL кабинета, на который выполняется redirect; пусто — вместо перехода отдаётся stubHtml',
         example:
             'https://bitrix.april-app.ru/cabinet?domain=example.bitrix24.ru',
         type: String,

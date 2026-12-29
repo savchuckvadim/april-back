@@ -53,7 +53,7 @@ export function renderInstallFinishPage(
                 done = true;
                 try {
                     BX24.installFinish();
-                    show('✅ Установка завершена', 'Приложение «Менеджер Гарант» готово к работе. Это окно можно закрыть.', true);
+                    show('✅ Установка завершена', 'Приложение April готово к работе. Это окно можно закрыть.', true);
                 } catch (e) {
                     show('❌ Ошибка завершения установки', String(e), false);
                 }
@@ -81,7 +81,7 @@ export function renderInstallFinishPage(
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Менеджер Гарант — установка</title>
+    <title>April — установка</title>
     <style>
         body { font-family: -apple-system, 'Segoe UI', Roboto, sans-serif;
                display: flex; align-items: center; justify-content: center;

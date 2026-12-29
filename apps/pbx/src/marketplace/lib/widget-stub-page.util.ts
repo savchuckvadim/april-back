@@ -1,11 +1,10 @@
 /**
- * Same-origin HTML-заглушка виджета «Приложение пока не готово».
+ * Same-origin HTML-заглушка виджета: почему вкладка не открывается.
  *
- * Отдаётся роутером placement'ов ВМЕСТО redirect на фронт виджета, пока
- * pbx-сущности продукта не установлены (readiness-гейт по статусам
- * marketplace_install_components), а также для blocked/удалённых порталов.
- * Паттерн same-origin HTML — как у install-finish-page (страница живёт
- * на зарегистрированном домене api.pbx, iframe Битрикса её принимает).
+ * Отдаётся роутером placement'ов для ПРЕЖНИХ привязок (новые ведут прямо на
+ * фронт виджета). Паттерн same-origin HTML — как у install-finish-page
+ * (страница живёт на зарегистрированном домене api.pbx, iframe Битрикса её
+ * принимает).
  */
 
 export interface WidgetStubPageParams {
@@ -23,6 +22,15 @@ function esc(value: string): string {
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;');
+}
+
+/** Вкладка осталась от прежней установки и открыться уже не может. */
+export function renderOutdatedWidgetPage(): string {
+    return renderWidgetStubPage({
+        title: 'Вкладку нужно обновить',
+        message:
+            'Она осталась от прежней установки приложения April и больше не открывается. Напишите в поддержку April: мы обновим вкладки на портале.',
+    });
 }
 
 export function renderWidgetStubPage(params: WidgetStubPageParams): string {

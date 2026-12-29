@@ -17,27 +17,46 @@ export const LOCAL_APP_PATHS = {
     install: '/api/bitrix-marketplace/install',
 } as const;
 
-/** Права (scope) локального приложения — отметить в Битрикс24. */
-export const LOCAL_APP_SCOPES = [
-    'crm',
-    'user',
-    'user_brief',
-    'placement',
-    'task',
-    'tasks',
-    'im',
-    'imbot',
-    'disk',
-    'lists',
-    'rpa',
-    'department',
-    'calendar',
-    'telephony',
-    'bizproc',
-    'userfieldconfig',
-    'event',
-    'entity',
-] as const;
+/**
+ * Права (scope) локального приложения: код → название, как в списке
+ * «Настройка прав» Битрикс24 (код там стоит в скобках после названия).
+ *
+ * Только настоящие коды из справочника Битрикс24: по этому же списку
+ * сверяется готовность к OAuth, и выдуманный код не дал бы перевести ни
+ * один портал. Прав на события нет — `event.*` доступны любому приложению;
+ * `tasks` не нужен — всё, что в нём есть, открывает `task`.
+ */
+export const LOCAL_APP_SCOPE_TITLES = {
+    crm: 'CRM',
+    task: 'Задачи',
+    user: 'Пользователи',
+    user_brief: 'Пользователи (минимальный)',
+    'user.userfield': 'Пользовательские поля пользователя',
+    userfieldconfig: 'Настройки пользовательских полей',
+    department: 'Структура компании',
+    sonet_group: 'Рабочие группы',
+    placement: 'Встраивание приложений',
+    im: 'Чат и уведомления',
+    imbot: 'Создание и управление Чат-ботами',
+    telephony: 'Телефония',
+    lists: 'Списки',
+    disk: 'Диск',
+    calendar: 'Календарь',
+    bizproc: 'Бизнес-процессы',
+    rpa: 'Роботизация бизнеса',
+    entity: 'Хранилище данных',
+} as const;
+
+export type LocalAppScope = keyof typeof LOCAL_APP_SCOPE_TITLES;
+
+/** Коды прав — отметить в Битрикс24 при создании приложения. */
+export const LOCAL_APP_SCOPES = Object.keys(
+    LOCAL_APP_SCOPE_TITLES,
+) as LocalAppScope[];
+
+/** «Задачи (task)» — так право подписано в списке Битрикс24. */
+export const localAppScopeLabel = (scope: LocalAppScope): string =>
+    `${LOCAL_APP_SCOPE_TITLES[scope]} (${scope})`;
 
 /** Раздел «Разработчикам → Другое» портала, где создают локальное приложение. */
 export function localAppDevSectionUrl(domain: string): string {

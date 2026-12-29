@@ -295,8 +295,7 @@ export class LivePlacementBindingDto {
 
     @ApiProperty({
         description: 'Адрес обработчика, на который Битрикс открывает виджет.',
-        example:
-            'https://api.pbx.april-app.ru/api/bitrix-marketplace/placement/event-sales',
+        example: 'https://next.april-app.ru/sales?april_widget=event-sales',
         type: String,
     })
     handler!: string;
@@ -311,7 +310,7 @@ export class LivePlacementBindingDto {
 
     @ApiProperty({
         description:
-            'Привязка нашего приложения (обработчик — роутер api.pbx).',
+            'Привязка виджета April: у адреса обработчика есть метка april_widget или это прежний адрес роутера api.pbx.',
         example: true,
         type: Boolean,
     })

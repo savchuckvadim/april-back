@@ -1,5 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 import type { MailSettingsService } from '@lib/mail';
+import { LOCAL_APP_SCOPES } from '@lib/marketplace-core';
 import { Prisma } from 'generated/prisma';
 import { PrismaService } from '@lib/core/prisma/prisma.service';
 import { CabinetConfig } from '../../config/cabinet.config';
@@ -13,7 +14,11 @@ import {
     CABINET_GUIDE_PAGES,
 } from '../cabinet-guide.checklist';
 import { CABINET_GUIDE_SECTIONS } from '../cabinet-guide.content';
-import { LOCAL_APP_GUIDE } from '../cabinet-guide.local-app';
+import {
+    LOCAL_APP_GUIDE,
+    LOCAL_APP_SECTION_KEY,
+    LOCAL_APP_STEP_GUIDES,
+} from '../cabinet-guide.local-app';
 import { CabinetCorsProbe } from '../cabinet-cors.probe';
 import { CabinetGuideService } from '../cabinet-guide.service';
 import type { CabinetGuideFacts } from '../cabinet-guide.types';
@@ -132,7 +137,8 @@ describe('чек-лист кабинета', () => {
         for (const text of texts) {
             expect(text).not.toMatch(/вкладк\S* (портала )?«/i);
             expect(text).not.toContain('«Настройки приложения»');
-            expect(text).not.toContain('«Начать подключение»');
+            // Раздел — «Новое подключение»; «Начать подключение» — кнопка в нём.
+            expect(text).not.toContain('→ «Начать подключение»');
         }
     });
 
@@ -156,12 +162,103 @@ describe('чек-лист кабинета', () => {
         expect(LOCAL_APP_GUIDE).not.toContain('через запятую');
     });
 
-    it('таблица шагов совпадает с мастером: те же номера и названия', () => {
+    it('таблица шагов совпадает с мастером и ведёт к инструкции шага', () => {
         const lines = LOCAL_APP_GUIDE.split('\n');
         CONNECTION_FLOW_STEPS.forEach((code, index) => {
             const row = lines.find(line => line.startsWith(`| ${index + 1} |`));
-            expect(row).toContain(`**${CONNECTION_FLOW_STEP_TITLES[code]}`);
+            expect(row).toContain(
+                `[**${CONNECTION_FLOW_STEP_TITLES[code]}**](#local-app/${code})`,
+            );
         });
+    });
+});
+
+describe('инструкция «Локальное приложение: по шагам»', () => {
+    /** Якоря всех заголовков путеводителя: «раздел/якорь». */
+    const anchors = new Set(
+        CABINET_GUIDE_SECTIONS.flatMap(section =>
+            [...section.markdown.matchAll(/^#+ .+ \{#([\w-]+)\}$/gm)].map(
+                match => `${section.key}/${match[1]}`,
+            ),
+        ),
+    );
+
+    it('у каждого шага мастера есть место, куда ведёт его ссылка', () => {
+        for (const code of CONNECTION_FLOW_STEPS) {
+            expect(anchors).toContain(`${LOCAL_APP_SECTION_KEY}/${code}`);
+        }
+    });
+
+    it('ссылки внутри путеводителя никуда не проваливаются', () => {
+        const sections = new Set(
+            CABINET_GUIDE_SECTIONS.map(section => section.key),
+        );
+        const targets = CABINET_GUIDE_SECTIONS.flatMap(section =>
+            [...section.markdown.matchAll(/\]\(#([^)]+)\)/g)].map(
+                match => match[1] ?? '',
+            ),
+        );
+        expect(targets.length).toBeGreaterThan(CONNECTION_FLOW_STEPS.length);
+        expect(
+            targets.filter(
+                target => !anchors.has(target) && !sections.has(target),
+            ),
+        ).toEqual([]);
+    });
+
+    it('что делают в Битрикс24 — со ссылкой на его документацию', () => {
+        for (const code of [
+            'webhook',
+            'app_keys',
+            'install',
+            'widgets',
+            'auth_mode',
+        ] as const) {
+            expect(LOCAL_APP_STEP_GUIDES[code].text).toMatch(
+                /\*\*Документация Битрикс24:\*\* \[[^\]]+\]\(https:\/\/apidocs\.bitrix24\.ru\//,
+            );
+        }
+    });
+
+    it('у каждого шага есть снимок экрана', () => {
+        const without = CONNECTION_FLOW_STEPS.filter(
+            code =>
+                !LOCAL_APP_STEP_GUIDES[code].text.includes(
+                    '](/guide/local-app/',
+                ),
+        );
+        expect(without).toEqual([]);
+    });
+
+    it('снимки — отдельной строкой, с подписью и из своей папки админки', () => {
+        const images = LOCAL_APP_GUIDE.split('\n').filter(line =>
+            line.includes('!['),
+        );
+        expect(images.length).toBeGreaterThanOrEqual(8);
+        for (const line of images) {
+            expect(line).toMatch(
+                /^!\[[^\]]{10,}\]\(\/guide\/local-app\/[a-z-]+\.webp\)$/,
+            );
+        }
+        expect(new Set(images).size).toBe(images.length);
+    });
+
+    it('форма Битрикс24: оба адреса, галочка установки и все права', () => {
+        const { text } = LOCAL_APP_STEP_GUIDES.app_keys;
+        expect(text).toContain('/api/bitrix-marketplace/install');
+        expect(text).toContain('/api/bitrix-marketplace/app');
+        expect(text).toMatch(
+            /Приложение само завершает установку \| \*\*поставить галочку\*\*/,
+        );
+        for (const scope of LOCAL_APP_SCOPES) {
+            expect(text).toContain(`(${scope})`);
+        }
+    });
+
+    it('переустановка снимает виджеты — сказано, что делать дальше', () => {
+        const { text } = LOCAL_APP_STEP_GUIDES.install;
+        expect(text).toContain('Битрикс24 снимает виджеты');
+        expect(text).toContain('«Обновить виджеты»');
     });
 });
 

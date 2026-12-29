@@ -121,7 +121,10 @@ describe('CabinetAuthModeService', () => {
             const scopes = result.steps.find(s => s.step === 'scopes');
             expect(result.ready).toBe(false);
             expect(scopes?.status).toBe('fail');
-            expect(scopes?.message).toContain('placement');
+            expect(scopes?.message).toContain(
+                'Встраивание приложений (placement)',
+            );
+            expect(scopes?.message).not.toContain('(crm)');
         });
 
         it('пробный вызов упал → fail на шаге прав', async () => {

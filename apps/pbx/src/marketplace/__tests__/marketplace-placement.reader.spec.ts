@@ -58,6 +58,24 @@ describe('MarketplacePlacementReader', () => {
         });
     });
 
+    it('привязка прямо на фронт узнаётся по метке виджета', async () => {
+        const handler =
+            'https://next.april-app.ru/konstructor?april_widget=konstructor-service';
+        const { reader } = setup([
+            { placement: 'CRM_DEAL_DETAIL_TAB', handler, title: 'Гарант КП' },
+        ]);
+        const live = await reader.fetch('a.bitrix24.ru', 'token');
+        expect(live.bindings).toEqual([
+            {
+                placement: 'CRM_DEAL_DETAIL_TAB',
+                handler,
+                title: 'Гарант КП',
+                ours: true,
+                widget: 'konstructor-service',
+            },
+        ]);
+    });
+
     it('ошибка Битрикса — ok=false с ответом, без привязок', async () => {
         const { reader } = setup(null, false);
         await expect(reader.fetch('a.bitrix24.ru', 'token')).resolves.toEqual({
