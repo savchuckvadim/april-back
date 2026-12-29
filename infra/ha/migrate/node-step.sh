@@ -100,6 +100,7 @@ case "$ACTION" in
     check-fetch)   takes; check_fetch ;;
     check-proven)  takes "$TIME"; check_copy_proven "${ARGS[0]}" ;;
     check-redis-source) takes; check_redis_source ;;
+    check-redis-foreign) takes; check_redis_foreign ;;
     check-redis-proven) takes "$TIME"; check_redis_proven "${ARGS[0]}" ;;
     check-redis-loaded) takes "$TIME"; check_redis_loaded "${ARGS[0]}" ;;
     check-redis-keys) takes "$COUNT" "$COUNT"; check_redis_keys "${ARGS[@]}" ;;

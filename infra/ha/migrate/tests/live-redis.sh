@@ -142,6 +142,10 @@ check_that 'отпечаток всего содержимого тот же' te
 echo '== повтор и отказы'
 check_that 'повторный перенос проходит' redis_push "$COPY" "$COPY_PORT" 127.0.0.1 "$TARGET_PORT" 2>/dev/null
 check_that 'и лишних ключей не добавляет' test "$(redis_count target)" = "$WANT 4 0 0"
+target set alfa:x 1 >/dev/null
+check_that 'ключ другой программы замечен' test "$(redis_foreign_count target)" = 1
+target del alfa:x >/dev/null
+check_that 'ключ другой программы убран — их ноль' test "$(redis_foreign_count target)" = 0
 target del 'строка' >/dev/null
 rc=0; said=$(redis_same "$COPY" "$COPY_PORT" 127.0.0.1 "$TARGET_PORT") || rc=$?
 check_that 'пропавший ключ замечен' test "$rc:$said" = "1:в копии $WANT, перенесено $((WANT - 1))"
