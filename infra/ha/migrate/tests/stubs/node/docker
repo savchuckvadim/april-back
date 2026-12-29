@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Контейнеры узла — строки «имя|сервис|образ|состояние» в $ROOT/sim/{back,front}; база кластера — $SIM/db
+# Контейнеры узла — строки «имя|сервис|образ|состояние» в $ROOT/sim/{back,front}; база кластера — $SIM/db;
+# ключи Redis узлов — $SIM/redis-main, временного Redis — $ROOT/sim/<контейнер>.keys (вид файла — в lib.sh)
 R="$MIGRATE_NODE_ROOT"; S="$R/sim"
 printf '%s\n' "$*" >> "$S/docker.log"
 turn() { sed -i "s/^\($1|.*\)|[a-z]*\$/\1|$2/" "$S/back" "$S/front"; } # <контейнер> <состояние>
@@ -28,10 +29,44 @@ fake_mysql() { # <файл базы>
         *) echo "неизвестный SQL: $sql" >&2; exit 1 ;;
     esac
 }
+# redis-cli к Redis узлов (только с паролем) и к временному. Главный Redis узлов — 10.10.0.3
+redis_cli() { # <контейнер> <аргументы redis-cli>
+    local name="$1" host="" db=0 file="$S/$1.keys"; shift
+    while :; do case "$1" in -n) db="$2"; shift 2 ;; -h) host="$2"; shift 2 ;; -p) shift 2 ;; *) break ;; esac; done
+    if [ -n "$host" ] || [ "$name" = cluster-redis-1 ]; then
+        [[ "$envs " == *' REDISCLI_AUTH '* ]] && [ "$REDISCLI_AUTH" = "$DB_SECRET" ] || { echo 'NOAUTH Authentication required.'; return 0; }
+        [ "${host:-10.10.0.3}" = 10.10.0.3 ] || { echo 'Could not connect' >&2; return 1; }
+        file="$SIM/redis-main"
+        [ -n "$host" ] || [ ! -e "$S/redis-own" ] || file="$S/redis-own"
+    fi
+    [ -e "$file" ] || { echo "No such container: $name" >&2; return 1; }
+    case "$*" in
+        'info keyspace') printf '# Keyspace\r\n'; cut -f1 "$file" | sort | uniq -c | awk '{ printf "db%s:keys=%s,expires=0,avg_ttl=0\r\n", $2, $1 }' ;;
+        'info memory') printf '# Memory\r\nused_memory:%s\r\nused_memory_human:50M\r\n' "$(cat "$SIM/redis-memory" 2>/dev/null || echo 52428800)" ;;
+        # Первый ответ — «ещё читаю»: async_loading при этом уже ноль
+        'info persistence') printf '# Persistence\r\nloading:%s\r\nasync_loading:0\r\n' "$([ -e "$S/$name.loading" ] && echo 1 || echo 0)"; rm -f "$S/$name.loading" ;;
+        *PTTL*) awk -F'\t' -v db="$db" -v skip="${*:4}" 'BEGIN { m = split(skip, s, " ") }
+            $1 == db { p = 0; for (i = 1; i <= m; i++) if (index($4, substr(s[i], 1, length(s[i]) - 1)) == 1) p = i; k[p]++; if (!p && $2 > 0) e++ }
+            END { printf "%d %d", k[0], e; for (i = 1; i <= m; i++) printf " %d", k[i]; print "" }' "$file" ;;
+        --scan) awk -F'\t' -v db="$db" '$1 == db { print $4 }' "$file" ;;
+        --pipe*)
+            if [ -e "$SIM/pipe-fails" ]; then
+                cat >/dev/null; echo 'IOERR error or timeout reading to target instance' >&2
+                printf 'All data transferred. Waiting for the last reply...\nLast reply received from server.\nerrors: 1, replies: 3\n'; return 1
+            fi
+            node "$STUBS/redis-pipe.cjs" "$file" "$db" "$SIM/redis-main" || return 1
+            [ ! -e "$SIM/pipe-loses" ] || [ "$db" != 1 ] || sed -i '$d' "$SIM/redis-main" ;;
+        FLUSHALL) : > "$file"; echo flush >> "$SIM/redis.log"; echo OK ;;
+        '') # команды из stdin одним соединением: WAIT без своей записи перед ним ответил бы сразу и неправду
+            [ "$(paste -sd';' -)" = 'SET april-migrate:mark 1;DEL april-migrate:mark;WAIT 2 60000' ] || { echo 'ERR'; return 0; }
+            echo wait >> "$SIM/redis.log"; printf 'OK\n1\n%s\n' "$([ -e "$SIM/replica-lag" ] && echo 1 || echo 2)"; rm -f "$SIM/replica-lag" ;;
+        EVAL*) if [ "$name" = cluster-redis-1 ]; then cat "$SIM/leftover-jobs"; else awk -F'\t' -v db="$db" '$1 == db { n += $3 } END { print n + 0 }' "$file"; fi ;;
+        *) fake_redis "$@" ;;
+    esac
+}
 fake_redis() {
     case "$*" in
-        'info replication') printf 'role:master\r\n' ;;
-        EVAL*) cat "$SIM/leftover-jobs" ;;
+        'info replication') printf 'role:master\r\nconnected_slaves:2\r\nslave0:ip=10.10.0.1,port=6379,state=online,offset=9,lag=0\r\nslave1:ip=10.10.0.2,port=6379,state=%s,offset=9,lag=0\r\n' "$([ -e "$SIM/replica-down" ] && echo wait_bgsave || echo online)" ;;
         mget\ strict*) shift; for _ in "$@"; do echo '2:11:uuid'; done ;;
         mget\ cron*) echo 3 ;;
         *strict-queue-owner*) [ ! -e "$SIM/active" ] || for i in 1 2 3 4 5 6 7 8 9; do echo "strict-queue-owner:q$i"; done ;;
@@ -46,7 +81,8 @@ case "$1" in
     inspect)
         case "$3" in
             *Config.Env*) shift 3; for _ in "$@"; do echo 'CRON_ONCE_PER_CLUSTER=true'; [ -e "$S/no-strict" ] || echo 'STRICT_QUEUE_OWNER=true'; echo "SECRET=$APP_SECRET"; done ;;
-            *Config.Image*) echo mysql:8.4 ;;
+            *Config.Image*) if [ "$4" = cluster-redis-1 ]; then echo redis:7; else echo mysql:8.4; fi ;;
+            *State.Running*) if [ -e "$S/$4.keys" ]; then echo true; else echo false; fi ;;
             *) echo healthy ;;
         esac ;;
     cp) [ -e "$S/no-strict" ] || echo 'const key = "strict-queue-owner:" + queue' ;;
@@ -58,7 +94,8 @@ case "$1" in
             'cluster-mysql-1 mysqldump') "$STUBS/make-dump" "$SIM/db/online" ;;
             'april-migrate-trial mysql') case "$*" in *'SELECT 1'*) ;; *) fake_mysql "$S/trial" ;; esac ;;
             *' node') echo "$container" >> "$S/mail-probes"; [ ! -e "$S/mail-closed" ] && [ ! -e "$S/mail-closed-apps" ] || exit 1 ;;
-            *redis*) shift; [ "$1" != -p ] || shift 2; fake_redis "$@" ;;
+            cluster-sentinel-1*) fake_redis "$*" ;;
+            *' redis-cli') shift; redis_cli "$container" "$@" ;;
         esac ;;
     compose)
         case "$*" in
@@ -71,6 +108,15 @@ case "$1" in
                 echo "$role" > "$S/role.$name"
                 [ "$role" != active ] || : > "$SIM/active" ;;
         esac ;;
-    run) : > "$S/trial" ;;
-    rm|logs) ;;
+    run)
+        name=$(sed -n 's/.*--name \([^ ]*\).*/\1/p' <<<"$*")
+        case "$name" in
+            april-migrate-redis-*)
+                dump="$(sed -n 's/.* -v \([^ ]*\):\/data .*/\1/p' <<<"$*")/dump.rdb"
+                # Как настоящий: недописанную копию не принимает и останавливается
+                if [ "$(head -c 5 "$dump")$(tail -n 1 "$dump")" = REDISEOF ]; then sed '1d;$d' "$dump" > "$S/$name.keys"; : > "$S/$name.loading"; fi ;;
+            *) : > "$S/trial" ;;
+        esac ;;
+    rm) rm -f "$S/$3.keys" "$S/$3.loading" ;;
+    logs) ;;
 esac

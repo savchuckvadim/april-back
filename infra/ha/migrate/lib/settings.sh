@@ -35,6 +35,7 @@ load_settings() {
     STRICT_QUEUES="${MIGRATE_STRICT_QUEUES:-9}"
     NODES_OFF="${MIGRATE_NODES_OFF:-}"
     MAIL_CHECK="${MIGRATE_MAIL_CHECK:-yes}"
+    REDIS_COPY="${MIGRATE_REDIS_COPY:-yes}"
     POLL_SEC="${MIGRATE_POLL_SEC:-10}"
     NODE_SCRIPT="${MIGRATE_NODE_SCRIPT:-/opt/april/back/infra/ha/migrate/node-step.sh}"
     SSH_OPTIONS=(-o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=4)
@@ -63,6 +64,7 @@ load_settings() {
         [[ "$word" =~ ^[0-9]{1,5}$ ]] || settings_bad 'место, возраст копии, число очередей и пауза опроса — целые числа'
     done
     [[ "$MAIL_CHECK" =~ ^(yes|no)$ ]] || settings_bad 'проверка почты: yes или no'
+    [[ "$REDIS_COPY" =~ ^(yes|no)$ ]] || settings_bad 'перенос Redis: yes или no'
     for word in $NODES_OFF; do [ -n "${NODE_SSH[$word]:-}" ] || settings_bad 'выключенный узел не найден в списке узлов'; done
 }
 

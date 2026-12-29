@@ -4,7 +4,7 @@ new_sim
 back() { printf '%s/node%s/opt/april/back' "$SIM" "$1"; }
 
 m run ready --yes
-expect 'готовность: выполнен, строки по всем узлам' 0 'j.ok && goodItems() && ["Первый","Второй","Третий"].every((n) => j.items.some((i) => i.node === n)) && j.summary.includes("1f3d07da") && j.items.filter((i) => i.name === "Почтовый сервер отвечает с узла").length === 3'
+expect 'готовность: выполнен, строки по всем узлам' 0 'j.ok && goodItems() && ["Первый","Второй","Третий"].every((n) => j.items.some((i) => i.node === n)) && j.summary.includes("1f3d07da") && j.items.filter((i) => i.name === "Почтовый сервер отвечает с узла").length === 3 && item("Старый сервер отдаёт Redis").node === "Второй"'
 m run ready --yes;                      expect 'повтор выполненного — отказ' 2 'j.error.includes("уже выполнен")'
 m run ready --yes --again;              expect 'повтор с указанием — можно' 0 'j.ok'
 
@@ -18,9 +18,11 @@ m confirm old-prod-stop --yes "${MARKS_STOP[@]}" --checked 'что-то ещё';
 m confirm old-prod-stop --yes "${MARKS_STOP[@]}"; expect 'остановка подтверждена' 0 'j.ok && goodItems()'
 
 touch "$SIM/flaky.node2"
-m run final-copy --yes;                 expect 'копия снята и проверена, обрыв связи пережит' 0 'j.ok && j.summary.includes("таблиц 3, строк 127")'
+m run final-copy --yes;                 expect 'копия снята и проверена, обрыв связи пережит' 0 'j.ok && j.summary.includes("таблиц 3, строк 127, ключей Redis 208")'
 m run load-data --yes
 expect 'загрузка: строки сверены на трёх узлах' 0 'j.ok && j.items.filter((i) => i.name.includes("Таблицы и строки совпали") && i.detail === "таблиц 3, строк 127").length === 3 && item("Приложения узла остановлены").ok'
+expect 'загрузка: ключи Redis сверены на трёх узлах' 0 'j.items.filter((i) => i.name === "Redis узла совпал с копией" && i.detail === "ключей 208").length === 3 && item("Redis старого прода загружен").ok'
+check_that 'Redis узлов очищен один раз, в нём ключи старого прода без очередей и карт порталов' test "$(grep -c flush "$SIM/redis.log"):$(grep -c . "$SIM/redis-main"):$(grep -cE 'bull:|portal_|след проверки' "$SIM/redis-main")" = 1:208:0
 check_that 'база заменена один раз, после пробной' test "$(paste -sd' ' "$SIM/db.log")" = 'load trial drop load online'
 for n in 1 2 3; do
     check_that "узел $n: файлы, ключи и настройки из копии" test "$(cat "$(back "$n")/storage/new.txt")$(cat "$(back "$n")/keys/key.json")$(tail -n 1 "$(back "$n")/.env")$(cat "$(back "$n")/../front/.env")" = 'новый файл{"key":"new"}NEW_SETTING=1A=2'

@@ -8,6 +8,8 @@
 #   ssh -i <ключ> root@<прод> files    -> tar.gz бэка: keys/, storage/
 #   ssh -i <ключ> root@<прод> config   -> tar.gz: всё, чего нет в git (см. export_config)
 #   ssh -i <ключ> root@<прод> ping     -> «ok», проверка доступа
+#   ssh -i <ключ> root@<прод> redis    -> всё содержимое Redis (снимок RDB, gzip); нужно переезду, infra/ha/migrate
+#   ssh -i <ключ> root@<прод> redis-ping -> «ok <ключей> <занято байт>», если Redis отвечает
 # Ничего не пишет на диск сервера: всё идёт потоком. Секреты не печатает.
 #
 # Настройки — /etc/april-backup/backup.env (600, root):
@@ -17,6 +19,8 @@
 #   DUMP_DATABASES=                  # пусто — база из DATABASE_URL; иначе список через пробел
 #   CONFIG_PATHS=                    # свой список для config: абсолютные пути и маски через пробел;
 #                                    # чего нет — пропускается. Пусто — список из export_config
+#   REDIS_CONTAINER=mono-redis       # контейнер Redis для частей redis и redis-ping
+#   REDIS_PASSWORD=                  # только если Redis закрыт паролем
 # На узле кластера (образец — infra/ha/backup/backup.env.example):
 #   DB_SOURCE=cluster                # дамп из MySQL этого узла; DATABASE_URL не читается вовсе —
 #                                    # в .env узла там старая база. Тогда DUMP_DATABASES обязателен
@@ -32,6 +36,8 @@ PROD_DIR="${PROD_DIR:-/var/www/html/back-mono.april-app}"
 FRONT_DIR="${FRONT_DIR:-/var/www/html/next/monorepo}"
 MYSQL_CLIENT_IMAGE="${MYSQL_CLIENT_IMAGE:-mysql:8.0}"
 DB_SOURCE="${DB_SOURCE:-url}"
+REDIS_CONTAINER="${REDIS_CONTAINER:-mono-redis}"
+REDIS_PASSWORD="${REDIS_PASSWORD:-}"
 CLUSTER_MYSQL_CONTAINER="${CLUSTER_MYSQL_CONTAINER:-cluster-mysql-1}"
 CLUSTER_ENV_FILE="${CLUSTER_ENV_FILE:-/opt/april/cluster/.env}"
 # --single-transaction: без блокировок таблиц InnoDB
@@ -153,10 +159,41 @@ export_config() {
         -T "$list"
 }
 
+# ---------- Redis ----------
+# Пароль — через окружение docker (-e ИМЯ без значения), в списке процессов его нет.
+in_redis() {
+    REDISCLI_AUTH="$REDIS_PASSWORD" docker exec ${REDIS_PASSWORD:+-e REDISCLI_AUTH} "$REDIS_CONTAINER" redis-cli "$@" </dev/null
+}
+
+need_redis() {
+    [ "$(docker inspect -f '{{.State.Running}}' "$REDIS_CONTAINER" 2>/dev/null </dev/null || true)" = true ] ||
+        fail "Redis не запущен (контейнер ${REDIS_CONTAINER}): запустить только его, приложения не запускать"
+}
+
+# Снимок отдаёт сам Redis, как своей реплике. redis-cli пишет его в stdout, служебные строки — в stderr.
+export_redis() {
+    need_redis
+    in_redis --rdb - | gzip -1
+}
+
+# Ключи считаются во всех базах Redis: DBSIZE видит только одну.
+answer_redis_ping() {
+    local said
+    need_redis
+    said=$(in_redis INFO | tr -d '\r' | awk -F'[:=,]' '
+        $1 == "used_memory" { bytes = $2 }
+        $1 ~ /^db[0-9]+$/ && $2 == "keys" { keys += $3 }
+        END { if (bytes != "") printf "ok %d %s\n", keys, bytes }') || said=""
+    [ -n "$said" ] || fail "Redis не отвечает (контейнер ${REDIS_CONTAINER})"
+    echo "$said"
+}
+
 case "${SSH_ORIGINAL_COMMAND:-${1:-}}" in
     db) export_db ;;
     files) export_files ;;
     config) export_config ;;
     ping) answer_ping ;;
-    *) fail "неизвестная команда; можно: db, files, config, ping" ;;
+    redis) export_redis ;;
+    redis-ping) answer_redis_ping ;;
+    *) fail "неизвестная команда; можно: db, files, config, ping, redis, redis-ping" ;;
 esac

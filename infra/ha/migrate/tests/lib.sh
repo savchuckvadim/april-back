@@ -21,6 +21,10 @@ check_that() { # <название> <команда…>
     if "$@"; then pass "$name"; else fail "$name"; fi
 }
 not() { ! "$@"; }
+# on_node <действие…>: одно действие прямо на узле $ON_NODE; ответ в $OUT, код в $RC
+ON_NODE=1
+on_node() { RC=0; OUT=$(MIGRATE_NODE_ROOT="$SIM/node$ON_NODE" PATH="$STUBS/node:$NODE_EXTRA$PATH" bash "$NODE_STEP" "$@" 2>"$SIM/stderr" </dev/null) || RC=$?; printf '%s\n' "$OUT" >> "$SIM/all-output"; }
+said() { grep -qF "$(printf 'item\t%s\t%s\t%s' "$1" "$2" "$3")" <<<"$OUT"; } # <ok|fail> <название> <подробности>
 state_is() { [ "$(sed -n 's/^state=//p' "$SIM/state/steps/$1.state" 2>/dev/null)" = "$2" ]; }
 MARKS_STOP=(--checked 'Приложения на старом сервере остановлены и сами не запустятся' --checked 'Выкладка на старый сервер выключена')
 MARKS_SMOKE=(--checked 'Страницы и отчёты открываются, вход работает' --checked 'Последние записи старого прода на месте, новая запись сохраняется'
@@ -30,7 +34,7 @@ MARKS_SMOKE=(--checked 'Страницы и отчёты открываются,
 make_node() { # <номер>
     local r="$SIM/node$1" back
     back="$r/opt/april/back"
-    mkdir -p "$r"/{sim,etc/april,opt/april/cluster,opt/april/nginx/sites.d,opt/april/nginx/certs,var/tmp,var/log,var/lib/april-files,run/lock} \
+    mkdir -p "$r"/{sim,proc,etc/april,opt/april/cluster,opt/april/nginx/sites.d,opt/april/nginx/certs,var/tmp,var/log,var/lib/april-files,run/lock} \
         "$back"/{keys,apps/bot,storage/public/site-media/platform} "$r/opt/april/front/apps/sales"
     echo "node=$1" > "$r/etc/april/node"
     printf 'MYSQL_ROOT_PASSWORD=%s\nREDIS_PASSWORD=%s\n' "$DB_SECRET" "$DB_SECRET" > "$r/opt/april/cluster/.env"
@@ -50,6 +54,7 @@ make_node() { # <номер>
     printf 'front-sales|sales|ghcr.io/x/front-sales:aaa|running\n' > "$r/sim/front"
     echo standby > "$r/sim/role.bot"; echo standby > "$r/sim/role.event-sales"
     echo closed > "$r/sim/egress"; echo 80 > "$r/sim/free"
+    printf 'MemTotal:       12000000 kB\nMemAvailable:    8000000 kB\n' > "$r/proc/meminfo"
 }
 
 make_copy_kit() { # узел с ночной копией
@@ -96,6 +101,17 @@ make_archive() { # копия старого прода: в ней свежее,
     for part in db files config; do echo $(($(date +%s) - 36000)) > "$a/$part.time"; done
 }
 
+# Redis старого прода. Как в снимке: начинается с REDIS, без последней строки считается недописанным. Строка
+# ключа — база, срок жизни (0 — нет), задач (у очередей), имя. Больше 200 ключей — чтобы вышло три сотни
+make_old_redis() {
+    {   echo REDIS0012
+        printf '0\t0\t0\tcache:kpi:%s\n' {1..204}
+        printf '0\t3600\t0\tlock:nightly\n0\t60\t0\tсессия "владельца" и '"'1'"'\n1\t0\t0\tпортал с пробелом\n0\t0\t0\tportal-notes:1\n'
+        printf '0\t0\t3\tbull:calls:wait\n0\t0\t2\tbull:calls:delayed\n0\t0\t0\tbull:calls:1\n'
+        printf '0\t36000\t0\tportal_example.bitrix24.ru\n1\t60\t0\tportal_refresh_example.bitrix24.ru\n'
+        echo EOF; } > "$SIM/old-redis"
+}
+
 new_sim() { # чистая песочница, старый прод работает, узлы ждут
     local n
     SIM=$(mktemp -d "$BASE/sim.XXXXXX"); export SIM
@@ -103,6 +119,8 @@ new_sim() { # чистая песочница, старый прод работ�
     for n in 1 2 3; do make_node "$n"; done
     make_copy_kit
     make_archive
+    make_old_redis
+    printf '0\t0\t0\tслед проверки\n' > "$SIM/redis-main"
     printf 'deals\t100\nusers\t5\n' > "$SIM/db/online"
     echo 200 > "$SIM/old-code"; echo 0 > "$SIM/leftover-jobs"; echo 203.0.113.9 > "$SIM/dns"
     cat > "$SIM/migrate.env" <<SETTINGS
