@@ -36,7 +36,13 @@ const makeService = (tasks: { id: number | string }[] = [{ id: '351519' }]) => {
             task: { getList, update: taskUpdate },
             company: { update: companyUpdate },
         } as unknown as BitrixService,
-        { getSalesTaskGroupId: () => 41 } as unknown as PortalModel,
+        {
+            getSalesTaskGroupId: () => 41,
+            getEntityFieldByCode: (_entity: string, code: string) =>
+                code === 'manager_tmc'
+                    ? { bitrixId: 'MANAGER_TMC' }
+                    : undefined,
+        } as unknown as PortalModel,
     );
     return { service, getList, taskUpdate, companyUpdate };
 };
@@ -89,6 +95,27 @@ describe('EventReportReturnToTmcService', () => {
         );
         expect(companyUpdate).toHaveBeenCalledWith(95857, {
             ASSIGNED_BY_ID: '7',
+        });
+    });
+
+    it('сделка записана на менеджера ОП (выпуски с 06.11) — клиент уходит «Менеджеру ТМЦ»', async () => {
+        const { service, getList, companyUpdate } = makeService();
+        await service.apply(
+            makeCtx({
+                dto: { returnToTmc: { isActive: true, data: false } },
+                currentTmcDeal: {
+                    ...TMC_DEAL,
+                    ASSIGNED_BY_ID: '7',
+                    UF_CRM_MANAGER_TMC: '611',
+                },
+            }),
+        );
+        expect(getList).toHaveBeenCalledWith(
+            expect.objectContaining({ RESPONSIBLE_ID: 611 }),
+            ['ID', 'TITLE'],
+        );
+        expect(companyUpdate).toHaveBeenCalledWith(95857, {
+            ASSIGNED_BY_ID: '611',
         });
     });
 

@@ -62,7 +62,7 @@ export class EventReportDealFlowService {
             ctx,
             baseDealId,
         );
-        this.tmc.queue(ctx, presResult.newPlanPresDealId);
+        this.tmc.queue(ctx, presResult.newPlanPresDealId, baseDealId);
         // Перенос: счётчик op_move_count на текущей ХО/основной сделке
         // (todo2508-02 №6). Внутри гейт по ctx.isExpired.
         this.moveCount.queue(ctx);

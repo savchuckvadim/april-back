@@ -22,6 +22,7 @@ import {
 import { COMPANY_BACKFILL_CODES } from '../entity/event-report-company-backfill.model';
 import { CLIENT_TYPE_FIELD_CODE } from '../../../client-type/lib/client-type.const';
 import { parseDealContactItems } from '../deal/new-base-deal-client';
+import { TMC_MANAGER_FIELD_CODE } from '../deal/tmc-manager.util';
 import { isFinalWorkStatus } from '../task/report-closes-task';
 import { decideClosedLaunchBaseDeal } from './closed-launch-base-deal';
 import { dealsLinkedToBase, selectLinkedXoDeal } from './linked-xo-deal';
@@ -101,6 +102,12 @@ const DEAL_ACCUMULATED_FIELD_CODES = [
 export const DEAL_KPI_SNAPSHOT_FIELD_CODES = [CLIENT_TYPE_FIELD_CODE] as const;
 
 /**
+ * Чья заявка ТМЦ: по «Менеджеру ТМЦ» сделки отчёт находит сотрудника, которому
+ * засчитать презентацию и вернуть клиента (tmc-manager.util).
+ */
+const DEAL_TMC_FIELD_CODES = [TMC_MANAGER_FIELD_CODE] as const;
+
+/**
  * Коды pbx-полей сделки со связанными лидами (тот же набор, что в
  * pbx-duplicate/related-entities): стандартный LEAD_ID читается всегда,
  * эти — по слепку портала, когда проинсталлены.
@@ -157,6 +164,7 @@ export const buildDealListSelect = (portal: PortalModel): string[] => {
         ...COMPANY_BACKFILL_CODES,
         ...DEAL_REFINE_FIELD_CODES,
         ...DEAL_KPI_SNAPSHOT_FIELD_CODES,
+        ...DEAL_TMC_FIELD_CODES,
     ]
         .map(code => {
             const field = portal.getEntityFieldByCode('deal', code);
