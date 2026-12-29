@@ -23,6 +23,18 @@ export const attemptMarkerKey = (rpaItemId: number): string =>
 export const invalidMarkerKey = (rpaItemId: number): string =>
     `invalid:${rpaItemId}`;
 
+/** Отклонённая заявка: задача сотруднику ТМЦ уже поставлена. */
+export const rejectedMarkerKey = (rpaItemId: number): string =>
+    `rejected:${rpaItemId}`;
+
+/** Напоминание о ждущей заявке: одно на вид, стадию и дату презентации. */
+export const reminderMarkerKey = (
+    rpaItemId: number,
+    kind: string,
+    stageCode: string,
+    deadline: string,
+): string => `remind:${rpaItemId}:${kind}:${stageCode}:${deadline}`;
+
 /** Кто поставил согласование — для логов и метки. */
 export type TmcApprovalSource = 'робот' | 'подстраховка';
 

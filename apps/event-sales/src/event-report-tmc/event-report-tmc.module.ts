@@ -3,6 +3,8 @@ import { PBXModule } from '@/modules/pbx/pbx.module';
 import { QueueModule } from '@/modules/queue/queue.module';
 import { PortalAppSettingsModule } from '@lib/portal-lib/store/app-settings/portal-app-settings.module';
 import { BxDepartmentModule } from '@lib/bx-department';
+import { PbxPresentationSmartModule } from '@lib/portal-lib/pbx/pbx-presentation-smart';
+import { PortalWorkingHoursModule } from '@lib/portal-working-hours';
 import { EventReportInitService } from '../event-report/services/init/event-report-init.service';
 import { EventReportSettingsResolver } from '../event-report/services/settings/event-report-settings.resolver';
 import { EventReportActingManagerService } from '../event-report/services/acting-manager/event-report-acting-manager.service';
@@ -12,6 +14,8 @@ import { EventReportTmcUseCase } from './use-cases/event-report-tmc.use-case';
 import { TmcPresentationApprovalService } from './services/tmc-presentation-approval.service';
 import { TmcApprovalRescueService } from './services/tmc-approval-rescue.service';
 import { TmcApprovalRescueScheduler } from './services/tmc-approval-rescue.scheduler';
+import { TmcRequestWatchService } from './services/tmc-request-watch.service';
+import { TmcRequestWatchScheduler } from './services/tmc-request-watch.scheduler';
 import { EventReportTmcController } from './controllers/event-report-tmc.controller';
 import { RedisModule } from '@/core/redis/redis.module';
 
@@ -45,6 +49,9 @@ import { RedisModule } from '@/core/redis/redis.module';
         PortalAppSettingsModule,
         BxDepartmentModule,
         RedisModule,
+        // Присмотр за заявками: график портала и смарт «Презентации».
+        PortalWorkingHoursModule,
+        PbxPresentationSmartModule,
         // Статус операции отчёта — общий с админкой (@lib/event-report-flow).
         EventReportFlowModule,
     ],
@@ -58,6 +65,8 @@ import { RedisModule } from '@/core/redis/redis.module';
         TmcPresentationApprovalService,
         TmcApprovalRescueService,
         TmcApprovalRescueScheduler,
+        TmcRequestWatchService,
+        TmcRequestWatchScheduler,
     ],
     exports: [EventReportTmcUseCase],
 })

@@ -497,6 +497,14 @@ export const PORTAL_APP_SETTING_GROUPS = {
             'если робот бизнес-процесса не дозвонился до приложения.',
         links: [LINK.dealFields],
     },
+    tmc_request_watch: {
+        title: 'ТМЦ: присмотр за заявками',
+        description:
+            'Крон, который обрабатывает отклонённые заявки на презентацию, ' +
+            'напоминает о ждущих и догоняет сделки ТМЦ, отставшие от ' +
+            'презентации.',
+        links: [LINK.dealFields],
+    },
     deal_audit: {
         title: 'Аудит сделок',
         description:
@@ -635,6 +643,7 @@ const GROUP_RULES: Record<EnumPortalAppCode, readonly GroupRule[]> = {
         { group: 'pozvon', prefixes: ['xo_start_pozvon_'] },
         { group: 'xo_start', prefixes: ['xo_start_'] },
         { group: 'tmc_approval_rescue', prefixes: ['tmc_approval_rescue_'] },
+        { group: 'tmc_request_watch', prefixes: ['tmc_request_watch_'] },
         { group: 'lead_sla', prefixes: ['lead_intake_sla_'] },
         { group: 'lead_rescue', prefixes: ['lead_intake_rescue_'] },
         { group: 'lead_repeat', prefixes: ['lead_intake_repeat_'] },

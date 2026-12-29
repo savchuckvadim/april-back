@@ -2226,6 +2226,49 @@ export const PORTAL_APP_SETTINGS_SCHEMA = {
             type: 'number',
             default: 20,
         }),
+        // --- Присмотр за заявками ТМЦ (крон tmc-request-watch)
+        tmcRequestWatchEnabled: setting({
+            code: 'tmc_request_watch_enabled',
+            name: 'Присмотр за заявками ТМЦ',
+            description:
+                'Крон раз в полчаса смотрит заявки РПА «Заявка на ' +
+                'презентацию». Отклонённая — сделка ТМЦ уходит в «Перенос», ' +
+                'сотруднику ТМЦ ставится задача на звонок с причиной. Ждёт ' +
+                'больше рабочего дня или до презентации меньше трёх часов — ' +
+                'напоминание тому, кто согласует, и сотруднику ТМЦ. ' +
+                'Презентация у менеджера закончилась, а сделка ТМЦ осталась ' +
+                'в «Презентация назначена» — переводится в итоговую стадию.',
+            type: 'boolean',
+            default: false,
+        }),
+        tmcRequestWatchDryRun: setting({
+            code: 'tmc_request_watch_dry_run',
+            name: 'Присмотр за заявками ТМЦ: холостой ход',
+            description:
+                'Заявки и сделки находим и пишем в лог, на портале ничего ' +
+                'не меняем и никому не пишем. Выключить после проверки ' +
+                'первых дней.',
+            type: 'boolean',
+            default: true,
+        }),
+        tmcRequestWatchLookbackHours: setting({
+            code: 'tmc_request_watch_lookback_hours',
+            name: 'Присмотр за заявками ТМЦ: окно отклонённых, часов',
+            description:
+                'Насколько давно заявку отклонили, чтобы крон её ещё ' +
+                'обработал. Более старые не трогаем.',
+            type: 'number',
+            default: 72,
+        }),
+        tmcRequestWatchMaxPerRun: setting({
+            code: 'tmc_request_watch_max_per_run',
+            name: 'Присмотр за заявками ТМЦ: лимит за прогон',
+            description:
+                'Максимум действий каждого вида за один тик крона: ' +
+                'отклонений, напоминаний и сделок по отдельности.',
+            type: 'number',
+            default: 20,
+        }),
         withNoCall: setting({
             code: 'with_no_call',
             name: 'Недозвон',
