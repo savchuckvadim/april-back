@@ -5,8 +5,9 @@ import { DealFlowResult } from '../services/deal/event-report-deal-flow.service'
 /**
  * KPI в режиме «Менеджер ТМЦ» — как в легаси-сервисе ТМЦ: отчёт по
  * презентационной задаче не пишется вовсе (презентацию считает менеджер
- * ОП), записей о проведении и уникальных презентаций у ТМЦ нет; план и
- * обычный отчёт — как у всех, с привязкой к ТМЦ-сделке.
+ * ОП), записей о проведении у ТМЦ нет; план и обычный отчёт — как у всех, с
+ * привязкой к ТМЦ-сделке, а план презентации — ещё и уникальная заявка.
+ * Проведённую по заявке презентацию отчёт менеджера ОП засчитывает и ТМЦ.
  */
 const NOW = new Date('2026-11-02T09:00:00.000Z');
 
@@ -63,10 +64,16 @@ const deals: DealFlowResult = {
     newUnplannedPresDealId: null,
 };
 
+const portal = { getEntityFieldByCode: () => undefined } as never;
+
+const build = (ctx: EventReportContext) =>
+    new EventReportKpiPayloadBuilder(portal, ctx, deals).buildAll();
+
 const scenarios = (ctx: EventReportContext): string[] =>
-    new EventReportKpiPayloadBuilder({} as never, ctx, deals)
-        .buildAll()
-        .map(payload => payload.scenario ?? '');
+    build(ctx).map(payload => payload.scenario ?? '');
+
+const uniqueKeys = (ctx: EventReportContext): string[] =>
+    build(ctx).flatMap(row => (row.dedup ? [row.dedup.key] : []));
 
 describe('KPI в режиме ТМЦ', () => {
     it('отчёт по презентационной задаче ТМЦ — ни отчётной, ни презентационных записей, только план', () => {
@@ -136,5 +143,108 @@ describe('KPI в режиме ТМЦ', () => {
             },
         });
         expect(scenarios(ctx)).toEqual([]);
+    });
+
+    it('подана заявка на презентацию — уникальный план с id сделки ТМЦ', () => {
+        const ctx = makeCtx({
+            currentTask: { id: 1, eventType: 'warm', name: 'Звонок' },
+            report: {
+                resultStatus: 'result',
+                contact: { ID: 77 },
+                workStatus: { current: { code: 'inJob' } },
+            },
+            plan: {
+                isPlanned: true,
+                isActive: true,
+                type: {
+                    current: { code: 'presentation', name: 'Презентация' },
+                },
+                name: 'Показать систему',
+                deadline: '2026-11-05T12:00:00',
+                responsibility: { ID: 611 },
+                createdBy: { ID: 611 },
+            },
+            presentation: { isPresentationDone: false },
+        });
+
+        expect(uniqueKeys(ctx)).toEqual(['431_500_plan', '431_500_ 77_plan']);
+    });
+});
+
+describe('Презентация по заявке ТМЦ: отчёт менеджера ОП', () => {
+    const heldCtx = (
+        over: Record<string, unknown> = {},
+        tmcDeal: Record<string, unknown> | null = {
+            ID: '900',
+            ASSIGNED_BY_ID: '611',
+        },
+    ): EventReportContext => {
+        const ctx = makeCtx({
+            departament: { mode: { id: 1, code: 'sales', name: 'ОП' } },
+            report: {
+                resultStatus: 'result',
+                description: 'Показали',
+                contact: { ID: 77 },
+                workStatus: { current: { code: 'inJob' } },
+            },
+            ...over,
+        });
+        Object.defineProperty(ctx, 'currentTmcFromPresentation', {
+            value: tmcDeal,
+        });
+        return ctx;
+    };
+    const tmcRows = (ctx: EventReportContext) =>
+        build(ctx).filter(row => row.values.responsible === 611);
+
+    it('ТМЦ получает копию: обычную и уникальные с хвостом сотрудника', () => {
+        const rows = tmcRows(heldCtx());
+
+        expect(rows.map(row => row.dedup?.key ?? 'обычная')).toEqual([
+            'обычная',
+            '431_500_done_611',
+            '431_500_ 77_done_611',
+        ]);
+        for (const row of rows) {
+            expect(row.values).toMatchObject({ author: 611, su: 251 });
+            expect(row.values.manager_comment).toContain(
+                'Презентация по заявке ТМЦ: Показали',
+            );
+        }
+    });
+
+    it('строки самого менеджера ОП не меняются', () => {
+        const strip = (rows: ReturnType<typeof build>) =>
+            rows.filter(row => row.values.responsible !== 611);
+
+        expect(strip(build(heldCtx()))).toEqual(build(heldCtx({}, null)));
+    });
+
+    it('презентация не состоялась — ТМЦ ничего не засчитано', () => {
+        const ctx = heldCtx({
+            report: {
+                resultStatus: 'noresult',
+                workStatus: { current: { code: 'inJob' } },
+            },
+        });
+        expect(tmcRows(ctx)).toEqual([]);
+    });
+
+    it('в сделке ТМЦ назван сам менеджер ОП — чужого не засчитываем', () => {
+        const ctx = heldCtx({}, { ID: '900', ASSIGNED_BY_ID: '251' });
+        expect(build(ctx)).toEqual(build(heldCtx({}, null)));
+    });
+});
+
+describe('Отметка «презентация проведена» в режиме ТМЦ', () => {
+    it('не действует: форма ставит её сама, а проводит менеджер ОП', () => {
+        expect(makeCtx().isPresentationDone).toBe(false);
+    });
+
+    it('в режиме отдела продаж действует', () => {
+        const ctx = makeCtx({
+            departament: { mode: { id: 1, code: 'sales', name: 'ОП' } },
+        });
+        expect(ctx.isPresentationDone).toBe(true);
     });
 });

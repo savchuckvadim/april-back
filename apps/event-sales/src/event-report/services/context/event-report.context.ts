@@ -649,8 +649,14 @@ export class EventReportContext {
      *
      * На непрезентационной задаче отметка по-прежнему значит спонтанную
      * презентацию — её результат отчёта не задевает.
+     *
+     * В режиме ТМЦ проведённых презентаций не бывает: сотрудник ТМЦ подаёт
+     * заявку, проводит менеджер ОП. Форма же отмечает «проведена» сама при
+     * результативном отчёте по задаче-презентации — и у клиента рос счётчик
+     * презентаций, менялась дата последней (29.12.2026).
      */
     get isPresentationDone(): boolean {
+        if (this.isTmcMode) return false;
         if (!this.dto.presentation?.isPresentationDone) return false;
         const isFailedPresentationTask =
             this.reportEventType === 'presentation' &&

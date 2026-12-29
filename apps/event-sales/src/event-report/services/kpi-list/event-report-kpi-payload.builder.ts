@@ -21,6 +21,7 @@ import { EEventReportEntityType } from '../init/event-report-init.types';
 import { DealFlowResult } from '../deal/event-report-deal-flow.service';
 import { toBatchSafeText } from '@lib/bitrix/consts/batch.consts';
 import { kpiRecordTags, uniqueRecordTags } from './event-report-kpi-signs';
+import { tmcRequestPayloads } from './event-report-kpi-tmc-request';
 
 import { EnumWorkStatusCode } from '../../types/report-types';
 
@@ -334,12 +335,14 @@ export class EventReportKpiPayloadBuilder {
         const final = this.buildFinal();
         if (final) payloads.push(final);
 
+        const unique = this.buildPresentationUniq({
+            unplannedPresPlan,
+            presDone,
+            plan,
+        });
         payloads.push(
-            ...this.buildPresentationUniq({
-                unplannedPresPlan,
-                presDone,
-                plan,
-            }),
+            ...unique,
+            ...tmcRequestPayloads(this.portal, this.ctx, presDone, unique),
         );
 
         return payloads;
@@ -431,9 +434,6 @@ export class EventReportKpiPayloadBuilder {
     private buildPresentationDone(): KpiEventPayload | null {
         const ctx = this.ctx;
         if (!ctx.isPresentationDone || ctx.isExpired) return null;
-        // См. buildUnplannedPresentationPlan: в режиме ТМЦ проведённых
-        // презентаций не бывает.
-        if (ctx.isTmcMode) return null;
         const contactId = this.scenarioContactId('presentation_done');
         return this.assemble({
             scenario: 'presentation_done',
@@ -581,8 +581,11 @@ export class EventReportKpiPayloadBuilder {
      *    company/deal/contact), поэтому лид-only события уникальных записей
      *    не порождают;
      *  - легаси-вариант `_done_{responsible}` (ТМЦ-ответственный ≠ su,
-     *    :840) у нас недостижим: сценарий «презентация от имени ТМЦ» на
-     *    Nest ещё не перенесён.
+     *    :840) — копия проведённой презентации на сотрудника ТМЦ, её
+     *    добавляет tmcRequestPayloads;
+     *  - режим ТМЦ: план презентации — поданная заявка, и уникальный план
+     *    пишется с id сделки ТМЦ, как в старой версии. Проведённых
+     *    презентаций у ТМЦ нет — uniq-done там не бывает.
      *
      * Уникальность — insert-once по коду: легаси добивался того же отказом
      * Битрикса создать дубль кода.
@@ -594,9 +597,6 @@ export class EventReportKpiPayloadBuilder {
     }): KpiEventPayload[] {
         const ctx = this.ctx;
         const out: KpiEventPayload[] = [];
-        // Уникальные презентации — метрика отдела продаж; план презентации
-        // в режиме ТМЦ — заявка, а не презентация (легаси ТМЦ uniq не писал).
-        if (ctx.isTmcMode) return out;
 
         // Легаси-предусловие: ключ строится из компании и базовой сделки.
         const companyId =
