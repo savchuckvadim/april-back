@@ -10,10 +10,11 @@ import {
 } from 'class-validator';
 import { ComplectDto } from '../complect/complect.dto';
 import { OfferAlternativeSetComplectsDto } from '../complect/offer-alternative-set-complects.dto';
-import { OfferComplectSectionDto } from '../complect/offer-complect-section.dto';
+import { ContractGarantSectionDto } from '../complect/contract-garant-section.dto';
 import { OfferComplectsModeEnum } from '../complect/offer-complects-mode.type';
 import { ProductRowDto } from '../product-row/product-row.dto';
 import { ProductRowSetDto } from '../product-row-set/product-row-set.dto';
+import { RegionsDto } from '../region.dto';
 import { ContractSpecificationDto } from '../specification/specification.dto';
 import { ContractSpecificationLtDto } from '../../../contract/specification-form/dto/contract-specification-form.dto';
 import { ContractDto } from '../../../dto/contract.dto';
@@ -71,15 +72,15 @@ export class DocumentVariantDto {
     complect: ComplectDto[];
 
     @ApiPropertyOptional({
-        type: [OfferComplectSectionDto],
+        type: [ContractGarantSectionDto],
         description:
-            'Комплекты варианта со своим наполнением: название, подпись поставки и группы инфоблоков каждого комплекта. По ним КП печатает наполнение по комплектам (complectsMode: separate); Word-шаблон получает их в данных ComplectSections. Без поля наполнение печатается одним объединённым списком из `complect`',
+            'Комплекты варианта со своим наполнением: название, подпись поставки и группы инфоблоков каждого комплекта. По ним КП печатает наполнение по комплектам (complectsMode: separate); Word-шаблон получает их в данных ComplectSections. Договор «одним договором» печатает по ним блоки спецификации по Гарантам: необязательный `rowIndex` раздела указывает строку Гаранта в `rows` варианта. Без поля наполнение печатается одним объединённым списком из `complect`',
     })
     @IsOptional()
     @IsArray()
     @ValidateNested({ each: true })
-    @Type(() => OfferComplectSectionDto)
-    complects?: OfferComplectSectionDto[];
+    @Type(() => ContractGarantSectionDto)
+    complects?: ContractGarantSectionDto[];
 
     @ApiPropertyOptional({
         enum: OfferComplectsModeEnum,
@@ -152,4 +153,14 @@ export class DocumentVariantDto {
     @ValidateNested()
     @Type(() => ContractSpecificationLtDto)
     lt?: ContractSpecificationLtDto;
+
+    @ApiPropertyOptional({
+        description:
+            'Регионы варианта — так они печатаются в списках инфоблоков договора. Без поля берутся регионы верхнего уровня запроса',
+        type: RegionsDto,
+    })
+    @IsOptional()
+    @ValidateNested()
+    @Type(() => RegionsDto)
+    regions?: RegionsDto;
 }

@@ -25,6 +25,7 @@ const block = (
 const LT = { code: 'lt', type: 'lt' };
 const FREE = { code: 'freeBlocks', type: 'free' };
 const STAR = { code: 'star', type: 'star' };
+const CONSALTING = { code: 'consalting', type: 'consalting' };
 
 describe('init: умолчания комплекта', () => {
     const codesOf = async (infoblocks: unknown[]) => {
@@ -64,6 +65,17 @@ describe('init: умолчания комплекта', () => {
             block('ltsemi', 50, LT),
         ]);
         expect(codes.lt).toEqual(['ltsemi', 'ltconstructor']);
+    });
+
+    it('консалтинг комплекта идёт отдельным списком, вместе с горячей линией', async () => {
+        const codes = await codesOf([
+            block('sovex', 81, CONSALTING),
+            block('hotline', 80, CONSALTING),
+            block('praim', 40, FREE),
+        ]);
+        expect(codes.consalting).toEqual(['hotline', 'sovex']);
+        expect(codes.filling).toEqual([]);
+        expect(codes.freeBlocks).toEqual(['praim']);
     });
 
     it('у комплекта без LT — пустой список', async () => {

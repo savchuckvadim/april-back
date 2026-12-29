@@ -19,13 +19,15 @@ import {
     RegionDto,
     RegionsDto,
     ComplectDto,
+    ContractGarantSectionDto,
+    DocumentVariantDto,
 } from '@app/konstructor/document-generate';
 //
 import { ClientTypeEnum } from '../../../document-generate/type/client.type';
 import { BxRqDto } from '../../../document-generate/dto/bx-rq/bx-rq.dto';
 import { ContractSpecificationDto } from '../../../document-generate/dto/specification/specification.dto';
 import { CONTRACT_LTYPE } from '../../../document-generate/type/contract.type';
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { ContractDto } from '../../../dto/contract.dto';
 import { SalesFlowProperty } from '../../../modules/sales-document-flow/dto/sales-flow-fields';
 
@@ -254,4 +256,26 @@ export class ContractGenerateDto {
 
     @SalesFlowProperty()
     salesFlow?: boolean;
+
+    @ApiPropertyOptional({
+        description:
+            'Разделы договора по Гарантам общего набора: у каждого Гаранта свой блок спецификации (название, наполнение, Legal Tech, другие сервисы, правовая поддержка, вид размещения, примечание и число доступов). `rowIndex` раздела указывает строку Гаранта в `rows`. Без поля договор печатает одного Гаранта из общей спецификации. Шаблон получает блоки в цикле `{#garants}`',
+        type: [ContractGarantSectionDto],
+    })
+    @IsOptional()
+    @IsArray()
+    @ValidateNested({ each: true })
+    @Type(() => ContractGarantSectionDto)
+    complects?: ContractGarantSectionDto[];
+
+    @ApiPropertyOptional({
+        description:
+            'Варианты комплекта для режима «все варианты одним договором»: два и больше. У каждого варианта своя спецификация (№1, №2…), стоимость договора общая — сумма вариантов. Срок и вид поставки у вариантов должны совпадать, иначе ответ 400. Строки, наполнение, итог, спецификация, разделы по Гарантам (`complects`) и регионы берутся у каждого варианта свои; верхние `rows`, `total`, `complect` и `complects` в этом режиме не печатаются. Один вариант и пустой список равнозначны запросу без поля. Требуется шаблон с циклом `{#specifications}`, иначе ответ 400',
+        type: [DocumentVariantDto],
+    })
+    @IsOptional()
+    @IsArray()
+    @ValidateNested({ each: true })
+    @Type(() => DocumentVariantDto)
+    variants?: DocumentVariantDto[];
 }
