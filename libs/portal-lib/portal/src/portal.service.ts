@@ -1,11 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { RedisService } from 'src/core/redis/redis.service';
-import { IPortal, IPortalResponse } from './interfaces/portal.interface';
+import { IPortal } from './interfaces/portal.interface';
 import { Redis } from 'ioredis';
 import { APIOnlineClient } from '@lib/online';
-import { PortalModelFactory } from './factory/potal-model.factory';
-import { PortalModel } from './services/portal.model';
-import { getErrorString, TimedCache } from '@lib/shared';
+import { TimedCache } from '@lib/shared';
 
 @Injectable()
 export class PortalService {
@@ -23,7 +21,6 @@ export class PortalService {
     constructor(
         private readonly redisService: RedisService,
         private readonly apiOnlineClient: APIOnlineClient,
-        private readonly modelFactory: PortalModelFactory,
     ) {
         this.logger.log('PortalService initialized');
         this.redis = this.redisService.getClient();
@@ -55,6 +52,11 @@ export class PortalService {
         this.logger.log(
             `Слепок портала ${domain} не найден в кэше — запрашиваем online-API`,
         );
+        return this.loadAndCache(domain);
+    }
+
+    /** Запрос слепка в online-API; удачный ответ заменяет запись в Redis. */
+    private async loadAndCache(domain: string): Promise<IPortal> {
         const response = await this.apiOnlineClient.request(
             'post',
             'getportal',
@@ -64,7 +66,7 @@ export class PortalService {
         if (response.resultCode === 0) {
             const portal = response.data as IPortal;
             await this.redis.set(
-                cacheKey,
+                `portal_${domain}`,
                 JSON.stringify(portal),
                 'EX',
                 this.CACHE_TTL,
@@ -72,8 +74,9 @@ export class PortalService {
             return portal;
         }
         this.logger.error(`Error getting portal: ${response.message}`);
-        throw new Error(response.message as string);
+        throw new Error(response.message);
     }
+
     /**
      * Забыть слепок портала в памяти ЭТОГО процесса (без запроса и без
      * кулдауна). Нужен после установки полей: Redis-кэш установщик уже
@@ -84,7 +87,9 @@ export class PortalService {
     }
 
     /**
-     * Принудительно перечитывает слепок портала из online-API, сбросив кэш.
+     * Принудительно перечитывает слепок портала из online-API мимо кэша.
+     * Прежний слепок остаётся в Redis, пока не пришёл новый: сбой online-API
+     * не должен оставлять портал без карты.
      *
      * Зачем: слепок живёт 10 часов, а pbx-сущности (поля, стадии) ставят на
      * портал в любой момент. До истечения TTL приложения считают их
@@ -112,49 +117,10 @@ export class PortalService {
         }
 
         this.logger.log(`Принудительное обновление слепка портала ${domain}`);
+        const portal = await this.loadAndCache(domain);
+        // Копию в памяти убираем после записи: пока шёл запрос, её мог
+        // заполнить прежний слепок.
         this.rawPortalCache.delete(domain);
-        await this.redis.del(`portal_${domain}`);
-        return this.getPortalByDomain(domain);
+        return portal;
     }
-
-    async getModelByDomain(domain: string): Promise<PortalModel> {
-        Logger.log('getModelByDomain: ' + domain);
-        const portal = await this.getPortalByDomain(domain);
-        Logger.log('getModelByDomain: ' + portal?.id);
-        return this.modelFactory.create(portal);
-    }
-    /** Адрес вебхука портала. В лог не пишется: это ключ доступа. */
-    async getHook(domain: string): Promise<string> {
-        const portal = await this.getPortalByDomain(domain);
-        return `https://${domain}/${portal.C_REST_WEB_HOOK_URL}`;
-    }
-
-    async getPortalData(domain: string): Promise<IPortalResponse> {
-        this.logger.log(`Getting portal data for domain: ${domain}`);
-        try {
-            const portal = await this.getPortalByDomain(domain);
-            this.logger.log('Portal data retrieved successfully');
-            return {
-                success: true,
-                data: portal,
-            };
-        } catch (error) {
-            const err = getErrorString(error);
-            this.logger.error(`Error getting portal data: ${err}`);
-            return {
-                success: false,
-                error: err,
-            };
-        }
-    }
-
-    // async updatePortalData(domain: string, data: IPortal): Promise<IPortalResponse> {
-    //     this.logger.log(`Updating portal data for domain: ${domain}`);
-    //     await this.redis.set(domain, JSON.stringify(data), 'EX', this.CACHE_TTL);
-    //     this.logger.log('Portal data updated successfully');
-    //     return {
-    //         success: true,
-    //         data: data as IPortal
-    //     };
-    // }
 }

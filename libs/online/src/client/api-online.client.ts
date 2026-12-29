@@ -3,6 +3,25 @@ import { HttpService } from '@nestjs/axios';
 import { ConfigService } from '@nestjs/config';
 import { firstValueFrom } from 'rxjs';
 
+/**
+ * Дольше не ждём: без потолка зависший online-API держал бы каждый запрос
+ * портала. Обычный ответ со слепком приходит примерно за секунду.
+ */
+const REQUEST_TIMEOUT_MS = 30_000;
+
+/** Тело ответа online-API: код результата и данные под именем из запроса. */
+type OnlineApiBody = Record<string, unknown> & { resultCode?: number };
+
+/** Итог запроса: `resultCode` 0 — данные получены, 1 — причина в `message`. */
+export interface OnlineApiResult {
+    resultCode: number;
+    message: string;
+    data?: unknown;
+}
+
+const bigIntToString = (_key: string, value: unknown): unknown =>
+    typeof value === 'bigint' ? value.toString() : value;
+
 @Injectable()
 export class APIOnlineClient {
     private readonly logger = new Logger(APIOnlineClient.name);
@@ -22,75 +41,47 @@ export class APIOnlineClient {
     async request(
         method: 'get' | 'post' | 'put',
         endpoint: string,
-        data: any,
+        data: unknown,
         dataName: string,
-    ) {
+    ): Promise<OnlineApiResult> {
+        const url = `${this.baseUrl}/${endpoint}`;
         try {
-            this.logger.log(`Request API ONLINE`);
-            this.logger.log(
-                `Making ${method.toUpperCase()} request to ${endpoint}`,
-            );
-            this.logger.log(`full endpoint: ${this.baseUrl}/${endpoint}`);
+            this.logger.log(`Making ${method.toUpperCase()} request to ${url}`);
             this.logger.log(`data: ${JSON.stringify(data)}`);
 
             const response = await firstValueFrom(
-                this.httpService[method](`${this.baseUrl}/${endpoint}`, data, {
+                this.httpService.request<OnlineApiBody>({
+                    method,
+                    url,
+                    data,
+                    timeout: REQUEST_TIMEOUT_MS,
                     headers: {
                         'X-Requested-With': 'XMLHttpRequest',
                         'X-API-KEY': this.apiKey,
                     },
                 }),
             );
-
-            if (response.status >= 200 && response.status < 300) {
-                const responseData = response.data;
-                this.logger.log(`Response status: ${response.status}`);
-                // this.logger.log(`Response data: ${JSON.stringify(responseData)}`);
-
-                if (responseData.resultCode === 0 && responseData[dataName]) {
-                    this.logger.log(`Successfully retrieved ${dataName}`);
-                    return {
-                        resultCode: 0,
-                        message: 'success',
-                        data: responseData[dataName],
-                    };
-                } else {
-                    this.logger.error(`${dataName} was not found in response`);
-                    this.logger.error(
-                        `Response data: ${JSON.stringify(responseData, this.bigIntReplacer)}`,
-                    );
-                    return {
-                        resultCode: 1,
-                        message: 'Invalid data',
-                        data: responseData,
-                    };
-                }
-            } else {
-                this.logger.error(`Error in API request: ${response.status}`);
-                this.logger.error(
-                    `Response data: ${JSON.stringify(response.data, this.bigIntReplacer)}`,
-                );
-                return {
-                    resultCode: 1,
-                    message: 'Error in API request',
-                    data: response.data,
-                };
-            }
+            this.logger.log(`Response status: ${response.status}`);
+            return this.unwrap(response.data, dataName);
         } catch (error) {
-            this.logger.error('Exception caught in API request');
-            this.logger.error(`Error message: ${error.message}`);
-            this.logger.error(`Stack trace: ${error.stack}`);
-            return {
-                resultCode: 1,
-                message: error.message,
-            };
+            const { message, stack } =
+                error instanceof Error ? error : new Error(String(error));
+            this.logger.error(`Exception caught in API request: ${message}`);
+            this.logger.error(`Stack trace: ${stack}`);
+            return { resultCode: 1, message };
         }
     }
 
-    private bigIntReplacer(key: string, value: any): any {
-        if (typeof value === 'bigint') {
-            return value.toString();
+    /** Данные под нужным именем; без них ответ считается неудачным. */
+    private unwrap(body: OnlineApiBody, dataName: string): OnlineApiResult {
+        if (body.resultCode === 0 && body[dataName]) {
+            this.logger.log(`Successfully retrieved ${dataName}`);
+            return { resultCode: 0, message: 'success', data: body[dataName] };
         }
-        return value;
+        this.logger.error(`${dataName} was not found in response`);
+        this.logger.error(
+            `Response data: ${JSON.stringify(body, bigIntToString)}`,
+        );
+        return { resultCode: 1, message: 'Invalid data', data: body };
     }
 }

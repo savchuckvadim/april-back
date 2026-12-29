@@ -5,7 +5,7 @@ import { AiAnalyticsSettingsStore } from '../store/ai-analytics-settings.store';
 const DOMAIN = 'april.bitrix24.ru';
 
 /** Стор с моками сервиса настроек и справочника порталов. */
-function makeStore(portal: { id?: number } | null = { id: 42 }) {
+function makeStore(portal: { id?: string } | null = { id: '42' }) {
     const appSettings = { save: jest.fn().mockResolvedValue({}) };
     const portals = { getPortalByDomain: jest.fn().mockResolvedValue(portal) };
     return {

@@ -53,14 +53,18 @@ describe('BackendPortalBuilderService', () => {
         expect(portal.key).toBe('');
     });
 
-    it('legacy-колонки C_REST_* отдаёт как хранятся (Laravel-шифр)', async () => {
-        const { service } = createService(aggregateFixture(portalRow()));
+    it('шифр Laravel из колонок C_REST_* наружу не выходит: вебхук — nestKey', async () => {
+        const { service } = createService(
+            aggregateFixture(portalRow()),
+            ' rest/1/abc ',
+        );
 
         const portal = await service.buildByDomain('test.bitrix24.ru');
 
-        expect(portal.C_REST_CLIENT_ID).toBe('enc-client-id');
-        expect(portal.C_REST_CLIENT_SECRET).toBe('enc-secret');
-        expect(portal.C_REST_WEB_HOOK_URL).toBe('enc-hook');
+        expect(portal.key).toBe('rest/1/abc');
+        expect(portal.C_REST_WEB_HOOK_URL).toBe('rest/1/abc');
+        expect(portal.C_REST_CLIENT_ID).toBe('');
+        expect(portal.C_REST_CLIENT_SECRET).toBe('');
         expect(portal.domain).toBe('test.bitrix24.ru');
     });
 

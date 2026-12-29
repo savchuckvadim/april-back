@@ -1,6 +1,6 @@
 /**
  * Вторая половина ядра: провайдеры без состояния, которым нужен Битрикс
- * (PBXService либо PortalService из PBXModule). Отделены от
+ * (PBXService из PBXModule). Отделены от
  * `AiAnalyticsCoreModule` намеренно — см. его шапку: срезы плана дня и
  * резюме не должны тянуть PBXModule даже транзитивно, а поддерево PBXModule
  * несёт чужие контроллеры.
@@ -27,6 +27,7 @@ import { PBXModule } from 'src/modules/pbx/pbx.module';
 import { AiModule } from '@lib/call-lib';
 import { PbxAicallSmartModule } from '@lib/portal-lib/pbx/pbx-aicall-smart';
 import { PortalAppSettingsModule } from '@lib/portal-lib/store/app-settings';
+import { PortalStoreModule } from '@lib/portal-lib/store/portal-store.module';
 import { ClosedSalesDaysLoader } from '../domain/loaders/closed-sales-days.loader';
 import { FinanceLoader } from '../domain/loaders/finance.loader';
 import { KpiLoader } from '../domain/loaders/kpi.loader';
@@ -66,6 +67,8 @@ export const AI_ANALYTICS_CORE_PBX_PROVIDERS: Type<unknown>[] = [
         PBXModule,
         AiModule,
         PortalAppSettingsModule,
+        // id портала по домену для AiAnalyticsSettingsStore
+        PortalStoreModule,
         PbxAicallSmartModule,
         AiAnalyticsCoreModule,
         RuWorkCalendarModule,

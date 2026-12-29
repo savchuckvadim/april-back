@@ -3,6 +3,7 @@ import { PortalService } from '@lib/portal-lib/portal/portal.service';
 import { IPortal } from '@lib/portal-lib/portal/interfaces/portal.interface';
 import { TimedCache } from '@lib/shared';
 import { fillPortalGapsFromInternal } from './portal-gap-fill';
+import { PortalSourceResolver } from './portal-source.resolver';
 
 /**
  * Сколько помним, что внешнего слепка у домена нет (портал создан установкой
@@ -19,7 +20,8 @@ const NO_EXTERNAL_TTL_MS = 10 * 60_000;
  * же модель, что и на вебхуке, иначе кроны и хуки молча теряют стадии и
  * поля. Порядок:
  *  1. внешний слепок + локальная сборка — ровно как на пути вебхука;
- *  2. внешнего нет — локальная сборка из БД;
+ *  2. внешнего нет или портал переведён на свою сборку (`portal_source`) —
+ *     локальная сборка из БД;
  *  3. нет и её — пустой портал с id из локальной таблицы (как раньше).
  * Не `@Injectable` — создаётся сервисом PBX, как резолвер режима.
  */
@@ -28,6 +30,7 @@ export class MarketplacePortalResolver {
 
     constructor(
         private readonly portals: PortalService,
+        private readonly sources: PortalSourceResolver,
         private readonly logger: Logger,
     ) {}
 
@@ -36,7 +39,7 @@ export class MarketplacePortalResolver {
         internal: IPortal | undefined,
         portalId: number | undefined,
     ): Promise<IPortal> {
-        const external = await this.external(domain);
+        const external = await this.external(domain, internal);
         if (external) {
             return fillPortalGapsFromInternal(external, internal).portal;
         }
@@ -46,8 +49,12 @@ export class MarketplacePortalResolver {
         return emptyMarketplacePortal(domain, portalId);
     }
 
-    private async external(domain: string): Promise<IPortal | undefined> {
+    private async external(
+        domain: string,
+        internal: IPortal | undefined,
+    ): Promise<IPortal | undefined> {
         if (this.noExternal.peek(domain)) return undefined;
+        if (internal && (await this.sources.isOwn(domain))) return undefined;
         try {
             return await this.portals.getPortalByDomain(domain);
         } catch (error) {

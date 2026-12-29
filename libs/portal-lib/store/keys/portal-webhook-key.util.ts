@@ -15,6 +15,14 @@ export function isBitrixWebhookKey(
     return typeof value === 'string' && WEBHOOK_PATH_RE.test(value.trim());
 }
 
+const withoutSlashes = (key: string): string =>
+    key.trim().replace(/^\/+/, '').replace(/\/+$/, '');
+
+/** Один ли это вебхук: слеши по краям значения не меняют. */
+export function isSameBitrixWebhook(left: string, right: string): boolean {
+    return withoutSlashes(left) === withoutSlashes(right);
+}
+
 /** Итог разбора введённого вебхука. */
 export type BitrixWebhookParse =
     | { ok: true; key: string }

@@ -57,6 +57,7 @@ export interface IField {
     bitrixfielditems?: IFieldItem[]; // Record<string, any>;
     items: IFieldItem[];
 }
+/** Код поля: известные — с подсказкой в редакторе, допустим любой другой. */
 export type IFieldCode =
     | 'ork_current_contract_fin_date'
     | 'supply_date'
@@ -64,7 +65,7 @@ export type IFieldCode =
     | 'sales_kpi_event_type'
     | 'contract_start'
     | 'contract_end'
-    | string;
+    | (string & {});
 export interface IPCategory {
     id: number;
     type: string;
@@ -216,12 +217,6 @@ export interface IPBXList {
     name: string;
     fields?: IField[];
     bitrixfields?: IField[];
-}
-
-export interface IPortalResponse {
-    success: boolean;
-    data?: IPortal;
-    error?: string;
 }
 
 export interface IPDepartment {

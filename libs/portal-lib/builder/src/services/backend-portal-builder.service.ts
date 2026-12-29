@@ -9,15 +9,17 @@ import { mapPortalMeasure, mapPresetRq } from '../mappers/portal-parts.mapper';
 import { toNumber } from '../mappers/laravel-serialize.util';
 
 /**
- * Локальная сборка backend-модели IPortal — задел для отказа от HTTP-запроса
- * к внешнему Laravel (PortalService.getPortalByDomain). Существующий
- * HTTP-путь не трогает, потребители переключаются отдельно.
+ * Локальная сборка backend-модели IPortal — замена слепку Laravel
+ * (PortalService.getPortalByDomain). Какой из двух берут серверы, решает
+ * настройка портала `portal_source` (PBXService).
  *
  * Ключи:
- * - `key` — расшифрованный nestKey (новый ключ nest в таблице portals);
- * - `apiKey` и `C_REST_*` — legacy-колонки, зашифрованы Laravel Crypt
- *   (APP_KEY Laravel), nest их расшифровать не может — отдаём как хранятся.
- *   PBXService реально использует только `domain` + `key`.
+ * - `key` — расшифрованный nestKey (вебхук портала в Nest);
+ * - `C_REST_WEB_HOOK_URL` — тот же вебхук. В одноимённой колонке лежит шифр
+ *   Laravel, прочитать его Nest не может, а поле читает клиент структуры
+ *   компании (libs/bx-department) — ему нужен рабочий вебхук;
+ * - `C_REST_CLIENT_ID` и `C_REST_CLIENT_SECRET` — тоже шифр Laravel и никем не
+ *   используются: пустые.
  */
 @Injectable()
 export class BackendPortalBuilderService {
@@ -41,7 +43,7 @@ export class BackendPortalBuilderService {
 
         const { portal } = aggregate;
         const id = toNumber(portal.id);
-        const key = (await this.portalKeys.get(id, 'nestKey')) ?? '';
+        const key = ((await this.portalKeys.get(id, 'nestKey')) ?? '').trim();
         const parts = buildPortalParts(aggregate);
 
         return {
@@ -49,9 +51,9 @@ export class BackendPortalBuilderService {
             domain: portal.domain ?? '',
             key,
             apiKey: '',
-            C_REST_WEB_HOOK_URL: portal.C_REST_WEB_HOOK_URL ?? '',
-            C_REST_CLIENT_SECRET: portal.C_REST_CLIENT_SECRET ?? '',
-            C_REST_CLIENT_ID: portal.C_REST_CLIENT_ID ?? '',
+            C_REST_WEB_HOOK_URL: key,
+            C_REST_CLIENT_SECRET: '',
+            C_REST_CLIENT_ID: '',
             createdAt: portal.created_at ?? undefined,
             updatedAt: portal.updated_at ?? undefined,
             lists: parts.lists,

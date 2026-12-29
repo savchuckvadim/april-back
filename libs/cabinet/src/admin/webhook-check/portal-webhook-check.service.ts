@@ -3,6 +3,7 @@ import { PortalService } from '@lib/portal-lib/portal/portal.service';
 import { PortalKeysService } from '@lib/portal-lib/store/keys/portal-keys.service';
 import {
     isBitrixWebhookKey,
+    isSameBitrixWebhook,
     maskBitrixWebhook,
 } from '@lib/portal-lib/store/keys/portal-webhook-key.util';
 import {
@@ -99,8 +100,5 @@ function compareLegacy(
     if (legacyKey === undefined) return 'unknown';
     if (!legacyKey) return 'missing';
     if (!nestKey) return 'different';
-    return normalize(nestKey) === normalize(legacyKey) ? 'same' : 'different';
+    return isSameBitrixWebhook(nestKey, legacyKey) ? 'same' : 'different';
 }
-
-const normalize = (key: string): string =>
-    key.trim().replace(/^\/+/, '').replace(/\/+$/, '');

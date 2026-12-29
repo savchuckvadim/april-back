@@ -20,6 +20,7 @@ export * from './lib/digest-refresh.const';
 export * from './lib/konstructor-alert-level.const';
 export * from './lib/report-sheet.const';
 export * from './lib/transcription-chunking.const';
+export * from './lib/portal-source.const';
 export * from './portal-app-settings.repository';
 export {
     adminOnlySettingKeys,
