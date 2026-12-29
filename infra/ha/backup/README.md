@@ -35,7 +35,9 @@ install -m 700 /opt/april/back/infra/backup/server/backup-export.sh /opt/april-b
 install -m 600 /opt/april/back/infra/ha/backup/backup.env.example /etc/april-backup/backup.env
 ```
 
-Вторую команду повторять после каждой правки `backup-export.sh`. Проверка, в архив ничего не пишет:
+Вторую команду повторять после каждой правки `backup-export.sh`: разложили на узел новую версию репозитория —
+переложить и эту копию, иначе «Готовность узлов» переезда ответит «не разложены» (она сравнивает файлы).
+Проверка, в архив ничего не пишет:
 
 ```bash
 E=/opt/april-backup/backup-export.sh

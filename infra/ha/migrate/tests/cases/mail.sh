@@ -2,9 +2,6 @@
 # Почта: какой сервер действует и отвечает ли он — с узла и из приложений
 new_sim
 node1="$SIM/node1"
-# on_node <действие…>: ответ первого узла в $OUT, код в $RC
-on_node() { RC=0; OUT=$(MIGRATE_NODE_ROOT="$node1" PATH="$STUBS/node:$NODE_EXTRA$PATH" bash "$NODE_STEP" "$@" 2>"$SIM/stderr" </dev/null) || RC=$?; printf '%s\n' "$OUT" >> "$SIM/all-output"; }
-said() { grep -qF "$(printf 'item\t%s\t%s\t%s' "$1" "$2" "$3")" <<<"$OUT"; } # <ok|fail> <название> <подробности>
 admin_mail() { printf '%s\t%s\n' "$@" > "$SIM/mail-settings"; }                # <ключ> <значение>…
 
 on_node check-mail node

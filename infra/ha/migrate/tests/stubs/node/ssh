@@ -1,4 +1,12 @@
 #!/usr/bin/env bash
-# С узла по ssh ходят только на старый сервер — за копией
+# С узла по ssh ходят только на старый сервер — за копией. Части Redis отдаёт настоящий скрипт выгрузки
+# из этого же репозитория, поддельный у него только docker
 if [ -e "$SIM/old-host-down" ]; then exit 255; fi
-echo ok
+part="${*: -1}"
+case "$part" in
+    redis|redis-ping)
+        if [ -e "$SIM/old-export-outdated" ]; then echo 'backup-export: неизвестная команда; можно: db, files, config, ping' >&2; exit 1; fi
+        if [ "$part" = redis ] && [ -e "$SIM/redis-part" ]; then cat "$SIM/redis-part"; exit 0; fi
+        SSH_ORIGINAL_COMMAND="$part" BACKUP_ENV="$SIM/no-backup.env" PATH="$STUBS/old:$PATH" bash "$STUBS/../../../../backup/server/backup-export.sh" ;;
+    *) echo ok ;;
+esac

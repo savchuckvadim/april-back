@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Старый прод ($SIM/old-code), приложения узла, его nginx и Syncthing
-R="$MIGRATE_NODE_ROOT"; format=""; resolve=""; url=""; post=no
+R="$MIGRATE_NODE_ROOT"; format=""; resolve=""; url=""; post=no; all="$*"
 while [ $# -gt 0 ]; do
     case "$1" in
         -w) format="$2"; shift ;;
@@ -13,6 +13,9 @@ done
 say() { [ -z "$format" ] || printf '%s' "${format//%\{http_code\}/$1}" | sed "s/%{size_download}/${2:-0}/"; }
 case "$url" in
     https://control.example/) say 200 ;;
+    http*://portal-map.example*) # источник карты порталов: жив и после остановки старого прода, без ключа отказывает
+        printf '%s\n' "$all" >> "$R/sim/curl.log"
+        code=$(cat "$R/sim/portal-code" 2>/dev/null || echo 401); say "$code"; [ "$code" != 000 ] || exit 7 ;;
     http://127.0.0.1:8384/rest/db/scan*)
         # «Syncthing»: побеждает новое, а новое в этой истории появляется только на узле с копией
         [ "$R" != "$SIM/node2" ] || for other in "$SIM"/node?; do [ "$other" = "$R" ] || cp -a "$R/opt/april/back/storage/." "$other/opt/april/back/storage/"; done ;;

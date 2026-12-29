@@ -98,18 +98,43 @@ check_proven_copy() {
         return 1
     fi
     on_nodes "$COPY_NODE" 'Проверить копию' check-proven "$(stopped_at)"
-    check_copy_age
+    check_copy_age copy_time 'Копия не устарела'
 }
-check_copy_age() {
+check_copy_age() { # <значение узла с временем копии> <название строки>
     local taken age
-    taken=$(node_val "$COPY_NODE" copy_time)
-    [ -n "$taken" ] || return 0 # копии нет — об этом уже сказал check-proven
+    taken=$(node_val "$COPY_NODE" "$1")
+    [ -n "$taken" ] || return 0 # копии нет — об этом уже сказала проверка на узле
     age=$(($(now_epoch) - taken))
     if [ "$age" -le $((COPY_MAX_AGE_HOURS * 3600)) ]; then
-        add_ok 'Копия не устарела'
+        add_ok "$2"
     else
-        add_bad 'Копия не устарела' "ей $((age / 3600)) ч, предел $COPY_MAX_AGE_HOURS: за это время старый прод могли включать — снять заново"
+        add_bad "$2" "ей $((age / 3600)) ч, предел $COPY_MAX_AGE_HOURS: за это время старый прод могли включать — снять заново"
     fi
+}
+
+# ---------- Redis старого прода ----------
+# Перенос выключен в настройках переезда: строка в списке — и больше ничего про Redis не делаем
+redis_off() {
+    [ "$REDIS_COPY" = no ] || return 1
+    add_ok 'Redis старого прода не переносится' 'выключено в настройках переезда'
+}
+check_redis_source() {
+    ! redis_off || return 0
+    on_nodes "$COPY_NODE" 'Проверить, что Redis старого прода можно скопировать' check-redis-source
+}
+check_proven_redis() {
+    ! redis_off || return 0
+    if [ -z "$(fact stopped_epoch)" ]; then
+        add_bad 'Копия Redis снята после остановки старого прода' 'остановка старого прода ещё не подтверждена'
+        return 1
+    fi
+    on_nodes "$COPY_NODE" 'Проверить копию Redis' check-redis-proven "$(stopped_at)"
+    check_copy_age redis_taken 'Копия Redis не устарела'
+}
+check_loaded_redis() {
+    ! redis_off || return 0
+    on_nodes "$COPY_NODE" 'Проверить загрузку Redis' check-redis-loaded "$(stopped_at)" || return 1
+    on_all 'Сверить Redis узла с копией' check-redis-keys "$(node_val "$COPY_NODE" redis_copy)" "$(node_val "$COPY_NODE" redis_volatile)"
 }
 
 # Узлы, которые владелец отметил выключенными (только на пути назад)
@@ -200,6 +225,17 @@ check_mail_on_nodes() { # <node|apps>
         return 0
     fi
     on_all 'Проверить почту' check-mail "$1"
+}
+
+# ---------- источник карты порталов ----------
+# Старый сайт, у которого приложения берут карты порталов. Когда все порталы соберут карту сами, его остановят —
+# тогда проверку выключают в настройках переезда, и это видно в списке.
+check_portal_on_nodes() { # <node|apps>
+    if [ "$PORTAL_CHECK" = no ]; then
+        add_ok 'Источник карты порталов не проверяется' 'выключено в настройках переезда'
+        return 0
+    fi
+    on_all 'Проверить источник карты порталов' check-portal "$1"
 }
 
 # ---------- DNS ----------

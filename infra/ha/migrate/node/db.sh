@@ -88,11 +88,14 @@ act_check_loaded() {
 }
 
 # ---------- Redis ----------
-redis_shell() { REDISCLI_AUTH=$(env_of "$CLUSTER_ENV" REDIS_PASSWORD) docker exec -i -e REDISCLI_AUTH cluster-redis-1 redis-cli "$@" </dev/null; }
+# Redis этого узла; с «-h адрес» — другого. redis_talk берёт команды из stdin, все — одним соединением
+redis_talk() { REDISCLI_AUTH=$(env_of "$CLUSTER_ENV" REDIS_PASSWORD) docker exec -i -e REDISCLI_AUTH cluster-redis-1 redis-cli "$@"; }
+redis_shell() { redis_talk "$@" </dev/null; }
+redis_main_address() { docker exec cluster-sentinel-1 redis-cli -p 26379 sentinel get-master-addr-by-name april </dev/null 2>/dev/null | tr -d '\r' | head -n 1 || true; }
 
 check_redis() {
     local master info
-    master=$(docker exec cluster-sentinel-1 redis-cli -p 26379 sentinel get-master-addr-by-name april </dev/null 2>/dev/null | tr -d '\r' | head -n 1 || true)
+    master=$(redis_main_address)
     info=$(redis_shell info replication 2>/dev/null | tr -d '\r' || true)
     val redis_master "${master:--}"
     case "$info" in

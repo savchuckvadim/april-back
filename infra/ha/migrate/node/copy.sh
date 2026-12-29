@@ -47,14 +47,18 @@ check_own_copy_ready() {
     fi
 }
 
+# Часть копии прямо со старого сервера: ping, redis-ping, redis
+ask_old_server() { # <часть>
+    ssh -i "$(env_of "$MIRROR_ENV" PROD_SSH_KEY)" -o BatchMode=yes -o ConnectTimeout=20 \
+        -o ServerAliveInterval=15 -o ServerAliveCountMax=4 "$(env_of "$MIRROR_ENV" PROD_SSH)" "$1" </dev/null
+}
+
 # Можно ли прямо сейчас забрать копию со старого сервера
 check_fetch() {
-    local source key
     check_copy_ready
     if copy_busy; then bad 'Ночное задание не мешает' 'копия снимается прямо сейчас — подождать конца'; else ok 'Ночное задание не мешает'; fi
     if [ "$(free_gb)" -ge 25 ]; then ok 'Место под копию' "свободно $(free_gb) ГБ"; else bad 'Место под копию' "свободно $(free_gb) ГБ, нужно 25"; fi
-    source=$(env_of "$MIRROR_ENV" PROD_SSH); key=$(env_of "$MIRROR_ENV" PROD_SSH_KEY)
-    if [ "$source" != local ] && [ "$(ssh -i "$key" -o BatchMode=yes -o ConnectTimeout=20 "$source" ping 2>/dev/null </dev/null || true)" = ok ]; then
+    if [ "$(env_of "$MIRROR_ENV" PROD_SSH)" != local ] && [ "$(ask_old_server ping 2>/dev/null || true)" = ok ]; then
         ok 'Старый сервер отдаёт копию'
     else
         bad 'Старый сервер отдаёт копию' 'не отвечает: сервер должен быть включён, остановлены только приложения'

@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# docker старого сервера: один контейнер — Redis. Содержимое — $SIM/old-redis (вид файла — в lib.sh)
+printf '%s\n' "$*" >> "$SIM/old-docker.log"
+case "$*" in
+    inspect*mono-redis) if [ -e "$SIM/old-redis-stopped" ]; then echo false; else echo true; fi ;;
+    'exec mono-redis redis-cli INFO')
+        printf '# Memory\r\nused_memory:%s\r\nused_memory_human:50M\r\n\r\n# Keyspace\r\n' "$(cat "$SIM/redis-memory" 2>/dev/null || echo 52428800)"
+        sed '1d;$d' "$SIM/old-redis" | cut -f1 | sort | uniq -c | awk '{ printf "db%s:keys=%s,expires=0,avg_ttl=0\r\n", $2, $1 }' ;;
+    'exec mono-redis redis-cli --rdb -')
+        echo "SYNC sent to master, writing bytes to '-'" >&2
+        cat "$SIM/old-redis"
+        if [ -e "$SIM/old-redis-breaks" ]; then echo 'I/O error reading RDB payload from socket' >&2; exit 1; fi ;;
+    *) echo "неизвестная команда docker: $*" >&2; exit 1 ;;
+esac

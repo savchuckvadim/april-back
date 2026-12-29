@@ -31,7 +31,7 @@ for id in ready final-copy load-data activate after back-standby back-copy; do
     expect "пробный запуск: $id" 0 'goodItems() && j.summary.includes("ничего не изменено")'
 done
 m run load-data --dry-run --text
-check_that 'пробный запуск таблицей показывает команды' grep -q 'job-start db-load' <<<"$OUT"
+check_that 'пробный запуск таблицей показывает команды' test "$(grep -cE 'job-start (db|redis)-load' <<<"$OUT")" = 2
 m run old-prod-stop --dry-run;          expect 'ручной шаг в пробном запуске — отказ' 2 'j.error.includes("делает человек")'
 check_that 'пробный запуск не ходит на узлы' not test -e "$SIM/ssh.log"
 check_that 'пробный запуск не оставляет следов' not test -e "$SIM/state/steps"

@@ -12,7 +12,7 @@
 # назвать только живые: TUNNEL_HOSTS="april-firstvds april-beget" tunnel.sh spare
 set -euo pipefail
 
-read -ra HOSTS <<<"${TUNNEL_HOSTS:-april-firstvds april-beget april-estt april-panel}"
+read -ra HOSTS <<<"${TUNNEL_HOSTS:-april-firstvds april-beget april-regcloud april-panel}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # Где лежат собранные программы (build.sh) и общая маскировка — отсюда они уходят на остальные серверы
 SOURCE="${TUNNEL_SOURCE:-april-panel}"

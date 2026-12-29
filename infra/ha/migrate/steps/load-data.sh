@@ -1,6 +1,6 @@
 # shellcheck shell=bash disable=SC2034
 STEP_TITLE='Загрузить базу и файлы на узлы'
-STEP_WHAT='Приложения на узлах останавливаются, база узлов заменяется свежей копией, раскладываются файлы, ключи и настройки. Затем число строк в каждой таблице сверяется с копией на всех трёх узлах.'
+STEP_WHAT='Приложения на узлах останавливаются, база узлов заменяется свежей копией, содержимое Redis узлов — содержимым Redis старого прода без очередей и кэша карт порталов, раскладываются файлы, ключи и настройки. Затем число строк в каждой таблице и число ключей Redis сверяются с копией на всех трёх узлах.'
 STEP_UNDO='Отменять не нужно: узлы ещё не рабочие, шаг можно повторить. Старый прод не тронут.'
 STEP_REPLACES_DATA=yes
 
@@ -8,6 +8,7 @@ step_check() {
     check_old_silent
     on_all 'Проверить узел' check-load "$MIN_FREE_GB"
     check_proven_copy
+    check_proven_redis
 }
 step_run() {
     local others="" n
@@ -18,6 +19,11 @@ step_run() {
     # Последний взгляд перед заменой базы: проверка в начале шага была несколько минут назад
     dry || check_old_silent
     jobs_on "$COPY_NODE" 'Заменить базу узлов свежей копией (через главный узел)' 90 db-load "$(stopped_at)" "$PRIMARY"
+    if ! redis_off; then
+        # Загрузка базы шла долго: запущенное за это время приложение писало бы в Redis рядом с копией
+        on_all 'Убедиться, что приложения всё ещё стоят' check-stopped
+        jobs_on "$COPY_NODE" 'Заменить содержимое Redis узлов копией (через главный Redis)' 30 redis-load "$(stopped_at)"
+    fi
     send_between "$COPY_NODE" "$(work_nodes)" 'Разложить настройки приложений' settings-export settings-import
     jobs_on "$COPY_NODE" 'Разложить файлы' 60 files-place
     send_between "$COPY_NODE" "${others# }" 'Разложить ключи приложений' keys-export keys-import
@@ -34,6 +40,7 @@ step_verify() {
     phase 'Сверить строки каждой таблицы с копией'
     compare_rows
     on_all 'Проверить загруженную базу' check-loaded
+    check_loaded_redis
     compare_settings
     on_all 'Проверить общую папку файлов' check-files
     same_everywhere files_sum 'На всех узлах одни и те же файлы'

@@ -14,11 +14,14 @@ HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 . "$HERE/lib/common.sh"
 . "$HERE/node/common.sh"
 . "$HERE/node/db.sh"
+. "$HERE/node/redis-move.sh"
+. "$HERE/node/redis.sh"
 . "$HERE/node/apps.sh"
 . "$HERE/node/files.sh"
 . "$HERE/node/copy.sh"
 . "$HERE/node/web.sh"
 . "$HERE/node/mail.sh"
+. "$HERE/node/portal.sh"
 . "$HERE/node/jobs.sh"
 
 if [ -n "${SSH_ORIGINAL_COMMAND:-}" ]; then
@@ -61,8 +64,8 @@ takes() {
         i=$((i + 1))
     done
 }
-TIME='[0-9]{9,11}'; NUM='[0-9]{1,5}'; NODE_IP='10\.10\.0\.[1-9]'; NAMES='[a-z0-9.,-]+'; RUN='[0-9A-Za-z-]{1,40}'
-JOB='copy-fetch|copy-prove|db-load|files-place|apps-start|copy-own|back-export'
+TIME='[0-9]{9,11}'; NUM='[0-9]{1,5}'; COUNT='[0-9]{1,9}'; NODE_IP='10\.10\.0\.[1-9]'; NAMES='[a-z0-9.,-]+'; RUN='[0-9A-Za-z-]{1,40}'
+JOB='copy-fetch|copy-prove|redis-fetch|redis-prove|db-load|redis-load|files-place|apps-start|copy-own|back-export'
 changes() { # действие меняет узел
     [ "$(id -u)" = 0 ] || [ -n "$ROOT" ] || refuse 'Права на узле' 'нужен вход администратором'
     mkdir -p "$STATE"
@@ -86,6 +89,7 @@ case "$ACTION" in
     check-active)  takes; check_apps active; check_egress open; check_fronts; check_db; check_redis; check_files ;;
     check-sites)   takes; check_sites ;;
     check-mail)    takes 'node|apps'; check_mail "${ARGS[0]}" ;;
+    check-portal)  takes 'node|apps'; check_portal_source "${ARGS[0]}" ;;
     check-link)    takes; ok 'Узел на связи' ;;
     check-idle)    takes; check_idle any ;;
     check-stopped) takes; check_idle any; check_apps_stopped ;;
@@ -95,6 +99,10 @@ case "$ACTION" in
     check-copy)    takes; check_copy_ready; check_own_copy_ready ;;
     check-fetch)   takes; check_fetch ;;
     check-proven)  takes "$TIME"; check_copy_proven "${ARGS[0]}" ;;
+    check-redis-source) takes; check_redis_source ;;
+    check-redis-proven) takes "$TIME"; check_redis_proven "${ARGS[0]}" ;;
+    check-redis-loaded) takes "$TIME"; check_redis_loaded "${ARGS[0]}" ;;
+    check-redis-keys) takes "$COUNT" "$COUNT"; check_redis_keys "${ARGS[@]}" ;;
     check-own-copy) takes; check_own_copy_ready
                    if copy_busy; then bad 'Ночное задание не мешает' 'копия снимается прямо сейчас — подождать конца'; else ok 'Ночное задание не мешает'; fi ;;
     check-first-copy) takes; check_first_copy ;;
@@ -122,7 +130,7 @@ case "$ACTION" in
     copy-source)   takes 'own|old'; changes; act_copy_source "${ARGS[0]}" ;;
     job-start)
         case "${ARGS[0]:-}" in
-            copy-prove) takes "$JOB" "$RUN" "$TIME" ;;
+            copy-prove|redis-prove|redis-load) takes "$JOB" "$RUN" "$TIME" ;;
             db-load)    takes "$JOB" "$RUN" "$TIME" "$NODE_IP" ;;
             *)          takes "$JOB" "$RUN" ;;
         esac
