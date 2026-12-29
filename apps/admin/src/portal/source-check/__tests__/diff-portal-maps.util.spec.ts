@@ -57,6 +57,28 @@ describe('сверка карт портала', () => {
         ]);
     });
 
+    it('другое название смарта — changed: им называют элемент', () => {
+        const withTitle = (title: string) =>
+            portalMap({
+                smarts: [
+                    {
+                        type: 'service_offer',
+                        group: 'sales',
+                        entityTypeId: 1042,
+                        title,
+                        name: 'service_offer',
+                    },
+                ],
+            });
+
+        expect(
+            kinds(
+                withTitle('Предложение на будущий период'),
+                withTitle('Предложение'),
+            ),
+        ).toEqual([['changed', 'smarts.service_offer.sales.title']]);
+    });
+
     it('раздел есть только в своей сборке — missing_laravel', () => {
         const laravel = portalMap({ rpas: [] });
 

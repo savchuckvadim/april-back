@@ -17,6 +17,8 @@ const PROCESS_KEYS = [
     'forFilterId',
     'forFilter',
 ] as const;
+/** Названия смарта: заголовок элемента, когда своего не прислали. */
+const SMART_TITLE_KEYS = ['title', 'name'] as const;
 const PRESET_KEYS = [
     'bitrix_id',
     'xml_id',
@@ -52,7 +54,7 @@ class PortalMapFlattener {
             const path = ['smarts', smart.type, smart.group];
             // Код ищет смарт и просто по типу — берёт первый.
             this.put(['smarts', smart.type, '#1'], smart.entityTypeId);
-            this.pick(path, smart, PROCESS_KEYS);
+            this.pick(path, smart, [...PROCESS_KEYS, ...SMART_TITLE_KEYS]);
             this.entity(path, smart);
         });
         portal.rpas?.forEach(rpa => {
@@ -144,8 +146,8 @@ class PortalMapFlattener {
  *
  * В список попадает только то, что читает код: номера полей, вариантов,
  * воронок, стадий, смартов, RPA, списков, единиц измерения, реквизитов,
- * отдела и групп задач. Повтор кода внутри раздела пропускается: код берёт
- * первое совпадение, значит, и сверять надо его.
+ * отдела и групп задач, а ещё названия смартов. Повтор кода внутри раздела
+ * пропускается: код берёт первое совпадение, значит, и сверять надо его.
  */
 export const flattenPortalMap = (
     portal: IPortal,
