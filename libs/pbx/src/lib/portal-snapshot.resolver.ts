@@ -27,6 +27,7 @@ const NOT_READY_LOG_TTL_MS = 10 * 60_000;
  *  - `own` — своя сборка, Laravel не вызывается. Не годится — слепок Laravel
  *    и напоминание в журнале.
  *
+ * Карта на входе и на выходе общая для всех вызовов, здесь её только читают.
  * Не `@Injectable` — создаётся сервисом PBX, как остальные резолверы.
  */
 export class PortalSnapshotResolver {
@@ -56,7 +57,7 @@ export class PortalSnapshotResolver {
         try {
             return this.withGapsFilled(
                 domain,
-                await this.portals.getPortalByDomain(domain),
+                await this.portals.getSharedPortal(domain),
                 internal,
             );
         } catch (error) {

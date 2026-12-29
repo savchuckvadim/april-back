@@ -3,7 +3,7 @@ import { RedisService } from 'src/core/redis/redis.service';
 import { IPortal } from './interfaces/portal.interface';
 import { Redis } from 'ioredis';
 import { APIOnlineClient } from '@lib/online';
-import { TimedCache } from '@lib/shared';
+import { copyPlainData, TimedCache } from '@lib/shared';
 
 @Injectable()
 export class PortalService {
@@ -11,11 +11,11 @@ export class PortalService {
     private readonly CACHE_TTL = 36000;
     /** Минимальный интервал между принудительными обновлениями слепка. */
     private static readonly REFRESH_COOLDOWN_SEC = 300;
-    /** Сколько сырой слепок живёт в памяти процесса. */
-    private static readonly RAW_PORTAL_TTL_MS = 30_000;
+    /** Сколько разобранный слепок живёт в памяти процесса. */
+    private static readonly SHARED_PORTAL_TTL_MS = 30_000;
     private readonly redis: Redis;
-    private readonly rawPortalCache = new TimedCache<string>(
-        PortalService.RAW_PORTAL_TTL_MS,
+    private readonly sharedPortals = new TimedCache<IPortal>(
+        PortalService.SHARED_PORTAL_TTL_MS,
     );
 
     constructor(
@@ -26,6 +26,11 @@ export class PortalService {
         this.redis = this.redisService.getClient();
     }
 
+    /** Своя копия слепка: вызывающий может менять её, не задевая остальных. */
+    async getPortalByDomain(domain: string): Promise<IPortal> {
+        return copyPlainData(await this.getSharedPortal(domain));
+    }
+
     /**
      * Слепок портала: память процесса → Redis → online-API.
      *
@@ -33,21 +38,18 @@ export class PortalService {
      * на каждое чтение слепка — то есть на каждый init, десятки раз на одно
      * открытие сделки, и уезжал в общие логи (разбор 05.10.2026).
      *
-     * Сырой JSON слепка (около мегабайта) держится в памяти процесса
-     * полминуты: без этого он тянулся из Redis на каждый init. Разбирается
-     * JSON на каждый вызов заново — вызывающий получает СВОЙ объект и может
-     * его менять, не задевая остальных.
+     * Слепок весит около мегабайта, поэтому полминуты держится в памяти уже
+     * разобранным: до 29.12.2026 текст из Redis разбирали на каждый init.
+     *
+     * Объект ОДИН на всех, его только читают. Нужна карта, которую можно
+     * менять, — `getPortalByDomain`.
      */
-    async getPortalByDomain(domain: string): Promise<IPortal> {
-        const cacheKey = `portal_${domain}`;
-        const cached = await this.rawPortalCache.get(domain, async () => {
-            const raw = await this.redis.get(cacheKey);
-            return raw ?? undefined;
+    async getSharedPortal(domain: string): Promise<IPortal> {
+        const cached = await this.sharedPortals.get(domain, async () => {
+            const raw = await this.redis.get(`portal_${domain}`);
+            return raw ? (JSON.parse(raw) as IPortal) : undefined;
         });
-
-        if (cached) {
-            return JSON.parse(cached) as IPortal;
-        }
+        if (cached) return cached;
 
         this.logger.log(
             `Слепок портала ${domain} не найден в кэше — запрашиваем online-API`,
@@ -83,7 +85,7 @@ export class PortalService {
      * сбросил, а полуминутная копия в памяти отдала бы прежнюю модель.
      */
     forgetLocal(domain: string): void {
-        this.rawPortalCache.delete(domain);
+        this.sharedPortals.delete(domain);
     }
 
     /**
@@ -120,7 +122,7 @@ export class PortalService {
         const portal = await this.loadAndCache(domain);
         // Копию в памяти убираем после записи: пока шёл запрос, её мог
         // заполнить прежний слепок.
-        this.rawPortalCache.delete(domain);
+        this.sharedPortals.delete(domain);
         return portal;
     }
 }

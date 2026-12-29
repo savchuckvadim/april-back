@@ -56,7 +56,7 @@ export class MarketplacePortalResolver {
         if (this.noExternal.peek(domain)) return undefined;
         if (internal && (await this.sources.isOwn(domain))) return undefined;
         try {
-            return await this.portals.getPortalByDomain(domain);
+            return await this.portals.getSharedPortal(domain);
         } catch (error) {
             this.noExternal.set(domain, true);
             this.logger.warn(

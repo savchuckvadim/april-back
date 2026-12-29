@@ -6,6 +6,7 @@ import {
     PBX_INIT_TOTAL,
     countInit,
     timeInitStep,
+    timeInitStepSync,
 } from '../lib/pbx-init-metrics';
 
 /** Значение метрики по набору меток из реестра prom-client. */
@@ -34,13 +35,21 @@ const stepCount = (step: string): Promise<number> =>
 
 describe('метрики pbx.init', () => {
     it('шаг отдаёт результат работы и записывает замер', async () => {
-        const before = await stepCount(PBX_INIT_STEP.portalModel);
+        const before = await stepCount(PBX_INIT_STEP.internalPortal);
 
         await expect(
-            timeInitStep(PBX_INIT_STEP.portalModel, () => 42),
+            timeInitStep(PBX_INIT_STEP.internalPortal, () => 42),
         ).resolves.toBe(42);
 
-        expect(await stepCount(PBX_INIT_STEP.portalModel)).toBe(before + 1);
+        expect(await stepCount(PBX_INIT_STEP.internalPortal)).toBe(before + 1);
+    });
+
+    it('шаг без ожидания отдаёт результат сразу и тоже замеряется', async () => {
+        const before = await stepCount(PBX_INIT_STEP.portalCopy);
+
+        expect(timeInitStepSync(PBX_INIT_STEP.portalCopy, () => 42)).toBe(42);
+
+        expect(await stepCount(PBX_INIT_STEP.portalCopy)).toBe(before + 1);
     });
 
     it('упавший шаг тоже замеряется, ошибка уходит вызывающему', async () => {

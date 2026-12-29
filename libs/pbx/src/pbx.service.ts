@@ -11,6 +11,7 @@ import {
     BitrixServiceFactory,
     BxAuthType,
 } from '@/modules/bitrix/bitrix-service.factory';
+import type { BitrixService } from '@/modules/bitrix/bitrix.service';
 import { TimedCache } from '@lib/shared';
 import { knownPortals } from '@lib/metrics/portal-requests/known-portals';
 import { PortalAppSettingsService } from '@lib/portal-lib/store/app-settings';
@@ -20,6 +21,7 @@ import { MarketplacePortalResolver } from './lib/marketplace-portal.resolver';
 import { PortalSnapshotResolver } from './lib/portal-snapshot.resolver';
 import { PortalSourceResolver } from './lib/portal-source.resolver';
 import { PBX_INIT_STEP, countInit, timeInitStep } from './lib/pbx-init-metrics';
+import { PbxInitResult, pbxInitResult } from './lib/pbx-init-result';
 
 /**
  * Сколько локальная сборка портала живёт в памяти процесса. Константа, без
@@ -43,6 +45,10 @@ const INTERNAL_PORTAL_TTL_MS = 60_000;
  *
  * Инстанс bitrix создаётся per-call и НЕ оседает в this (batch-команды
  * копятся в том инстансе, который вернул init — см. правила проекта).
+ *
+ * Карта портала в памяти процесса одна, init её не копирует. Своя копия
+ * снимается, когда вызвавший первый раз читает `portal`, `PortalModel` или
+ * `internalPortal` (pbxInitResult).
  *
  * init() дополнительно отдаёт `internalPortal` — локально собранную из БД
  * модель IPortal (backend-builder). У портала с `portal_source = own` она же
@@ -125,7 +131,10 @@ export class PBXService {
         INTERNAL_PORTAL_TTL_MS,
     );
 
-    async init(domain: string, authType: BxAuthType = BxAuthType.HOOK) {
+    async init(
+        domain: string,
+        authType: BxAuthType = BxAuthType.HOOK,
+    ): Promise<PbxInitResult> {
         countInit(domain);
         return timeInitStep(PBX_INIT_STEP.total, () =>
             this.initSteps(domain, authType),
@@ -141,7 +150,7 @@ export class PBXService {
      * приложения их не видит (april-dev, 27.10.2026: OAuth-путь отдал
      * NO_AUTH_FOUND на imopenlines.v2.Session.list).
      */
-    async initWebhook(domain: string) {
+    async initWebhook(domain: string): Promise<PbxInitResult> {
         countInit(domain);
         return timeInitStep(PBX_INIT_STEP.total, () =>
             this.initSteps(domain, BxAuthType.HOOK, false),
@@ -154,7 +163,7 @@ export class PBXService {
      * вызовы должны идти именно тем путём, на который переключаем.
      * @throws без MarketplaceCoreModule, без установки или живого токена
      */
-    async initApp(domain: string) {
+    async initApp(domain: string): Promise<PbxInitResult> {
         if (!this.marketplaceToken) {
             throw new Error('OAuth-путь недоступен: нет MarketplaceCoreModule');
         }
@@ -168,7 +177,7 @@ export class PBXService {
         domain: string,
         authType: BxAuthType,
         allowMarketplace = true,
-    ) {
+    ): Promise<PbxInitResult> {
         const internalPortal = await timeInitStep(
             PBX_INIT_STEP.internalPortal,
             () => this.getInternalPortal(domain),
@@ -186,9 +195,6 @@ export class PBXService {
         const portal = await timeInitStep(PBX_INIT_STEP.externalPortal, () =>
             this.snapshots.resolve(domain, internalPortal),
         );
-        const PortalModel = await timeInitStep(PBX_INIT_STEP.portalModel, () =>
-            this.modelFactory.create(portal),
-        );
 
         const bitrix = await timeInitStep(
             PBX_INIT_STEP.bitrixClient,
@@ -203,13 +209,23 @@ export class PBXService {
                 ),
         ); // ← полноценный BitrixService
 
+        return this.finishInit(domain, bitrix, portal, internalPortal);
+    }
+
+    /** Портал знаком метрикам, карта копируется при первом чтении. */
+    private finishInit(
+        domain: string,
+        bitrix: BitrixService,
+        portal: IPortal,
+        internalPortal: IPortal | undefined,
+    ): PbxInitResult {
         knownPortals.admit(domain);
-        return {
+        return pbxInitResult({
             bitrix,
             portal,
-            PortalModel,
             internalPortal,
-        };
+            createModel: own => this.modelFactory.create(own),
+        });
     }
 
     /**
@@ -220,7 +236,10 @@ export class PBXService {
      * слепок кэшируется на 10 часов, и без сброса записи молча теряются.
      * У самого сброса есть кулдаун (PortalService), поэтому вызов безопасен.
      */
-    async initFresh(domain: string, authType: BxAuthType = BxAuthType.HOOK) {
+    async initFresh(
+        domain: string,
+        authType: BxAuthType = BxAuthType.HOOK,
+    ): Promise<PbxInitResult> {
         // Потребитель считает модель неполной — локальная сборка тоже
         // перечитывается из БД, а не берётся из минутного кэша.
         this.internalPortalCache.delete(domain);
@@ -239,32 +258,14 @@ export class PBXService {
     }
 
     /**
-     * Локальная модель портала: из минутного кэша или сборкой из БД.
-     *
-     * Каждый вызов получает СВОЮ копию: потребители достраивают и правят
-     * модель под себя, и общий объект протекал бы между запросами и
-     * порталами. Копия стоит миллисекунды, сборка — десятки запросов в БД.
+     * Локальная модель портала: из минутного кэша или сборкой из БД. Объект
+     * общий для всех вызовов — только читать; копию для потребителя снимает
+     * pbxInitResult.
      */
-    private async getInternalPortal(
-        domain: string,
-    ): Promise<IPortal | undefined> {
-        const cached = await this.internalPortalCache.get(domain, () =>
+    private getInternalPortal(domain: string): Promise<IPortal | undefined> {
+        return this.internalPortalCache.get(domain, () =>
             this.buildInternalPortal(domain),
         );
-        if (cached === undefined) return undefined;
-        try {
-            return structuredClone(cached);
-        } catch (error) {
-            // Модель с неклонируемым содержимым — редкость, но ронять init
-            // из-за кэша нельзя: отдаём сборку как есть и больше не храним.
-            this.internalPortalCache.delete(domain);
-            this.logger.warn(
-                `internal-portal ${domain}: копия не снялась (${
-                    error instanceof Error ? error.message : String(error)
-                }) — кэш для домена сброшен`,
-            );
-            return cached;
-        }
     }
 
     /** Локальная модель портала из БД (best-effort — нет данных/ошибка → undefined). */
@@ -313,7 +314,10 @@ export class PBXService {
     }
 
     /** OAuth-путь: запросы токеном приложения, модель портала — как на вебхуке */
-    private async initMarketplace(domain: string, internalPortal?: IPortal) {
+    private async initMarketplace(
+        domain: string,
+        internalPortal?: IPortal,
+    ): Promise<PbxInitResult> {
         const accessToken = await this.marketplaceToken!.getFreshAccessToken({
             domain,
         });
@@ -336,9 +340,7 @@ export class PBXService {
                 ? Number(install.portals.id)
                 : undefined,
         );
-        const PortalModel = this.modelFactory.create(portal);
 
-        knownPortals.admit(domain);
-        return { bitrix, portal, PortalModel, internalPortal };
+        return this.finishInit(domain, bitrix, portal, internalPortal);
     }
 }
