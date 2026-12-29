@@ -270,4 +270,71 @@ describe('PresElementWriterService — заявка ТМЦ', () => {
 
         expect(listAllCalls).toHaveLength(0);
     });
+
+    it('повторная заявка по той же сделке ТМЦ меняет ждущую: дата новая, лента сохранена', async () => {
+        const { writer, run, added, updated } = makeHarness([
+            {
+                id: 900,
+                stageId: 'DT1040_11:APPROVE',
+                ufCrm8TmcDeal: 777,
+                ufCrm8Comments: ['01.11.2026 09:00:00 ТМЦ: заявка'],
+            },
+        ]);
+
+        const result = await writer.createRequested(
+            run(job({ planDeadline: '20.11.2026 12:00:00' })),
+        );
+
+        expect(result).toEqual({ action: 'requested', elementId: 900 });
+        expect(added).toHaveLength(0);
+        const { fields } = updated[0];
+        expect(fields).toMatchObject({
+            ufCrm8PlanDate: '20.11.2026 12:00:00',
+            ufCrm8Comments: [
+                expect.stringContaining('ТМЦ: Директор ждёт показ'),
+                '01.11.2026 09:00:00 ТМЦ: заявка',
+            ],
+        });
+        // Согласование уже идёт — стадия и название остаются.
+        expect(fields).not.toHaveProperty('stageId');
+        expect(fields).not.toHaveProperty('title');
+    });
+});
+
+describe('PresElementWriterService — отчёт и ждущая заявка того же клиента', () => {
+    const report = (over: Partial<PresentationFlowJobData> = {}) =>
+        job({
+            kind: 'report',
+            outcome: 'done',
+            tmcDealId: null,
+            reportComment: 'Провели',
+            ...over,
+        });
+    const REQUEST = {
+        id: 900,
+        stageId: 'DT1040_11:NEW',
+        ufCrm8TmcDeal: 777,
+        ufCrm8Company: 431,
+    };
+
+    it('отчёт по другой презентации заявку не закрывает', async () => {
+        const { writer, run, updated } = makeHarness([REQUEST]);
+        await writer.closeReported(run(report()));
+        expect(updated).toHaveLength(0);
+    });
+
+    it('запланированная презентация клиента закрывается, хотя заявка новее', async () => {
+        const { writer, run, updated } = makeHarness([
+            REQUEST,
+            { id: 800, stageId: 'DT1040_11:PLAN', ufCrm8Company: 431 },
+        ]);
+        await writer.closeReported(run(report()));
+        expect(updated.map(item => item.id)).toEqual([800]);
+    });
+
+    it('отчёт по этой же сделке ТМЦ заявку закрывает', async () => {
+        const { writer, run, updated } = makeHarness([REQUEST]);
+        await writer.closeReported(run(report({ tmcDealId: 777 })));
+        expect(updated.map(item => item.id)).toEqual([900]);
+    });
 });

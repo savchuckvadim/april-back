@@ -10,9 +10,12 @@ import {
     RPA_PRESENTATION_CODE,
     RPA_PRESENTATION_FIELD,
 } from '../lib/rpa-presentation-fields.const';
+import { OpenTmcRequest } from './tmc-open-request.lookup';
 
 /** Ключ batch-команды создания элемента РПА. */
 export const ADD_RPA_PRESENTATION_CMD = 'add_rpa_presentation';
+/** Ключ batch-команды изменения ждущей заявки. */
+export const UPDATE_RPA_PRESENTATION_CMD = 'update_rpa_presentation';
 
 /**
  * Заявка ТМЦ на презентацию в РПА портала — пока оба контура живут вместе
@@ -45,8 +48,14 @@ export class TmcPresentationRequestService {
      *
      * @param tmcDealRef id ТМЦ-сделки либо подстановка `$result[set_tmc_deal]`
      *   — сделка может создаваться этим же батчем.
+     * @param open ждущая заявка по этой же сделке: меняются дата, контакт,
+     *   роли и дописывается комментарий, второй элемент не создаётся.
      */
-    queue(ctx: EventReportContext, tmcDealRef: string | null): string | null {
+    queue(
+        ctx: EventReportContext,
+        tmcDealRef: string | null,
+        open: OpenTmcRequest | null = null,
+    ): string | null {
         if (!this.isPresentationRequest(ctx)) return null;
         const rpa = this.portal.getRpaByCode(RPA_PRESENTATION_CODE);
         if (!rpa) {
@@ -57,11 +66,13 @@ export class TmcPresentationRequestService {
         }
 
         const missing: string[] = [];
-        const fields: Record<string, unknown> = {
-            // Автор элемента — кто согласует (руководитель, постановщик
-            // плана); легаси держало тут захардкоженного пользователя.
-            createdBy: ctx.planCreatedById || ctx.planResponsibleId,
-        };
+        const fields: Record<string, unknown> = open
+            ? {}
+            : {
+                  // Автор элемента — кто согласует (руководитель, постановщик
+                  // плана); легаси держало тут захардкоженного пользователя.
+                  createdBy: ctx.planCreatedById || ctx.planResponsibleId,
+              };
         const set = (code: string, value: unknown): void => {
             if (value === null || value === undefined || value === '') return;
             const key = this.portal.getRpaFieldBitrixIdByCode(
@@ -75,9 +86,10 @@ export class TmcPresentationRequestService {
             fields[key] = value;
         };
 
+        // Название ждущей заявки не меняем: по нему её ищут в списке.
         set(
             RPA_PRESENTATION_FIELD.name,
-            toBatchSafeText(this.requestName(ctx)),
+            open ? null : toBatchSafeText(this.requestName(ctx)),
         );
         set(
             RPA_PRESENTATION_FIELD.nextPresPlanDate,
@@ -98,7 +110,11 @@ export class TmcPresentationRequestService {
         );
         set(
             RPA_PRESENTATION_FIELD.tmcComment,
-            ctx.reportComment ? [toBatchSafeText(ctx.reportComment)] : null,
+            ctx.reportComment
+                ? [...(open?.comments ?? []), ctx.reportComment].map(text =>
+                      toBatchSafeText(text),
+                  )
+                : null,
         );
         set(RPA_PRESENTATION_FIELD.tmcDeal, tmcDealRef);
 
@@ -106,6 +122,17 @@ export class TmcPresentationRequestService {
             this.logger.warn(
                 `${ctx.domain}: у РПА «Заявка на презентацию» нет полей ${missing.join(', ')} — записаны остальные`,
             );
+        }
+        if (open) {
+            this.bitrix.batch.rpaItem.update(UPDATE_RPA_PRESENTATION_CMD, {
+                typeId: rpa.bitrixId,
+                id: open.id,
+                fields,
+            });
+            this.logger.log(
+                `${ctx.domain}: ждущая заявка РПА ${open.id} изменена, вторая не создаётся`,
+            );
+            return UPDATE_RPA_PRESENTATION_CMD;
         }
         this.bitrix.batch.rpaItem.add(ADD_RPA_PRESENTATION_CMD, {
             typeId: rpa.bitrixId,

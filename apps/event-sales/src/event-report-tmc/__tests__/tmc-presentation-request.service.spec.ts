@@ -3,6 +3,7 @@ import { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
 import { EventReportContext } from '../../event-report/services/context/event-report.context';
 import {
     ADD_RPA_PRESENTATION_CMD,
+    UPDATE_RPA_PRESENTATION_CMD,
     TmcPresentationRequestService,
 } from '../services/tmc-presentation-request.service';
 
@@ -142,5 +143,38 @@ describe('TmcPresentationRequestService', () => {
         const noRpa = makeService(makePortal(false));
         expect(noRpa.service.queue(makeCtx(), '500')).toBeNull();
         expect(noRpa.add).not.toHaveBeenCalled();
+    });
+
+    it('заявка по сделке уже ждёт — меняется она: новая дата, комментарии дописаны, вторая не создаётся', () => {
+        const add = jest.fn();
+        const update = jest.fn<
+            void,
+            [string, { id: number; fields: Record<string, unknown> }]
+        >();
+        const service = new TmcPresentationRequestService(
+            { batch: { rpaItem: { add, update } } } as unknown as BitrixService,
+            makePortal(),
+        );
+
+        const cmd = service.queue(
+            makeCtx({ reportComment: 'Перенесли' }),
+            '500',
+            {
+                id: 46,
+                comments: ['Первая просьба'],
+            },
+        );
+
+        expect(cmd).toBe(UPDATE_RPA_PRESENTATION_CMD);
+        expect(add).not.toHaveBeenCalled();
+        const [, dto] = update.mock.calls[0];
+        expect(dto.id).toBe(46);
+        expect(dto.fields).toMatchObject({
+            UF_RPA_7_NEXT_PRES_PLAN_DATE: '15.11.2026 14:30:00',
+            UF_RPA_7_RPA_TMC_COMMENT: ['Первая просьба', 'Перенесли'],
+        });
+        // Автор и название заявки остаются прежними.
+        expect(dto.fields).not.toHaveProperty('createdBy');
+        expect(dto.fields).not.toHaveProperty('UF_RPA_7_NAME');
     });
 });

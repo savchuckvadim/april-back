@@ -148,12 +148,55 @@ export class PresElementWriterService {
         links.applyParents(fields);
         links.applyClient(fields);
 
+        // Повторный план по той же сделке ТМЦ — та же заявка с новой датой.
+        const waiting = job.tmcDealId
+            ? await this.lookup.findOpenRequest(info, job.tmcDealId)
+            : null;
+        if (waiting) {
+            return this.updateRequest(run, waiting, fields, requestEntry);
+        }
+
         const elementId = await this.add(run, fields);
         this.logger.log(
             `[presentation-flow] ${job.domain}: заявка ТМЦ → элемент ` +
                 `${elementId ?? '?'} (op=${job.operationId ?? '-'})`,
         );
         return { action: 'requested', elementId };
+    }
+
+    /**
+     * Ждущая заявка ТМЦ получает новую дату и комментарий. Название и стадия
+     * остаются: по названию её ищут, а согласование могло уже начаться.
+     */
+    private async updateRequest(
+        run: PresentationFlowRun,
+        waiting: BxRow,
+        requestFields: BxRow,
+        entry: string,
+    ): Promise<PresentationFlowResult> {
+        const { info, job } = run;
+        const fields_ = new PresElementFieldsBuilder(run);
+        const { title: _title, stageId: _stageId, ...fields } = requestFields;
+        void _title;
+        void _stageId;
+        fields_.setUf(
+            fields,
+            'PRES_COMMENTS',
+            [entry, ...fields_.previousComments(waiting)].slice(
+                0,
+                COMMENTS_LIMIT,
+            ),
+        );
+        await this.bitrix.item.update(
+            Number(waiting.id),
+            String(info.entityTypeId) as never,
+            fields as never,
+        );
+        this.logger.log(
+            `[presentation-flow] ${job.domain}: ждущая заявка ТМЦ ` +
+                `${String(waiting.id)} изменена (op=${job.operationId ?? '-'})`,
+        );
+        return { action: 'requested', elementId: Number(waiting.id) || null };
     }
 
     /**

@@ -88,9 +88,7 @@ export class PresElementLookupService {
         info: PresentationSmartInfo,
         tmcDealId: number,
     ): Promise<BxRow | null> {
-        const requestStages = PRESENTATION_REQUEST_STAGE_CODES.map(code =>
-            presStageId(info, code),
-        ).filter((stageId): stageId is string => Boolean(stageId));
+        const requestStages = requestStageIds(info);
         const tmcKey = presUfKey(info, 'PRES_TMC_DEAL');
         if (!requestStages.length || !tmcKey) return null;
         const select = [
@@ -159,6 +157,10 @@ export class PresElementLookupService {
      * нельзя), поэтому «самый свежий» выбирается уже по полной выборке.
      * select сужает payload до ключей, нужных матчу и последующему update
      * (лента, счётчик).
+     *
+     * Ждущая заявка ТМЦ подходит, только если отчёт идёт по её же сделке
+     * ТМЦ: клиент у них общий, и отчёт по другой презентации закрывал чужую
+     * заявку — её больше никто не согласовывал.
      */
     private async findOpenByClient(
         info: PresentationSmartInfo,
@@ -168,8 +170,12 @@ export class PresElementLookupService {
         const baseKey = presUfKey(info, 'PRES_BASE_DEAL');
         const companyKey = presUfKey(info, 'PRES_COMPANY');
         const leadKey = presUfKey(info, 'PRES_LEAD');
+        const tmcKey = presUfKey(info, 'PRES_TMC_DEAL');
+        const requestStages = requestStageIds(info);
         const select = [
             'id',
+            'stageId',
+            tmcKey,
             baseKey,
             companyKey,
             leadKey,
@@ -183,27 +189,36 @@ export class PresElementLookupService {
             select,
         )) as unknown as BxRow[];
 
-        const matches = rows.filter(
-            row =>
-                Boolean(
-                    job.baseDealId &&
-                        baseKey &&
-                        hasCrmLink(row[baseKey], 'D', job.baseDealId),
-                ) ||
-                Boolean(
-                    job.companyId &&
-                        companyKey &&
-                        hasCrmLink(row[companyKey], 'CO', job.companyId),
-                ) ||
-                // Лид-only клиент (заявка без компании и сделки): элемент
-                // при создании связан только лидом — без этой ветки он не
-                // находился и каждый отчёт заводил новый элемент.
-                Boolean(
-                    job.leadId &&
-                        leadKey &&
-                        hasCrmLink(row[leadKey], 'L', job.leadId),
-                ),
-        );
+        const isForeignRequest = (row: BxRow): boolean =>
+            requestStages.includes(String(row.stageId)) &&
+            !(
+                job.tmcDealId &&
+                tmcKey &&
+                hasCrmLink(row[tmcKey], 'D', job.tmcDealId)
+            );
+        const matches = rows
+            .filter(row => !isForeignRequest(row))
+            .filter(
+                row =>
+                    Boolean(
+                        job.baseDealId &&
+                            baseKey &&
+                            hasCrmLink(row[baseKey], 'D', job.baseDealId),
+                    ) ||
+                    Boolean(
+                        job.companyId &&
+                            companyKey &&
+                            hasCrmLink(row[companyKey], 'CO', job.companyId),
+                    ) ||
+                    // Лид-only клиент (заявка без компании и сделки): элемент
+                    // при создании связан только лидом — без этой ветки он не
+                    // находился и каждый отчёт заводил новый элемент.
+                    Boolean(
+                        job.leadId &&
+                            leadKey &&
+                            hasCrmLink(row[leadKey], 'L', job.leadId),
+                    ),
+            );
         if (!matches.length) return null;
         // Последняя запланированная — самый свежий id.
         return matches.reduce((latest, row) =>
@@ -211,3 +226,9 @@ export class PresElementLookupService {
         );
     }
 }
+
+/** Стадии, в которых заявка ТМЦ ждёт согласования. */
+const requestStageIds = (info: PresentationSmartInfo): string[] =>
+    PRESENTATION_REQUEST_STAGE_CODES.map(code =>
+        presStageId(info, code),
+    ).filter((stageId): stageId is string => Boolean(stageId));
