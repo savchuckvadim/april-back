@@ -5,6 +5,7 @@ import {
     PortalAppSettingsService,
 } from '@lib/portal-lib/store/app-settings';
 import { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
+import { PbxDealCategoryCodeEnum } from '@lib/portal-lib/portal/services/types/deals/portal.deal.type';
 import { EnumLeadRequestFieldCode } from '@lib/portal-lib/pbx/pbx-lead-request/type/pbx-lead-request.enum';
 import {
     AlignDealOwnerRequestDto,
@@ -102,6 +103,12 @@ export class DealOwnerUseCase {
                 ? portal.getFieldBitrixId(assignedAt)
                 : null,
             timezone: portal.getTimezone(),
+            tmcCategoryId:
+                Number(
+                    portal.getDealCategoryByCode(
+                        PbxDealCategoryCodeEnum.tmc_base,
+                    )?.bitrixId,
+                ) || null,
         };
     }
 }

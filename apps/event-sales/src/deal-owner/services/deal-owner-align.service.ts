@@ -50,6 +50,8 @@ export interface IDealOwnerAlignFields {
      * открытые лиды заявки следуют за сделкой всегда.
      */
     alignClient: boolean;
+    /** Воронка «ТМЦ Основная»; null — на портале её нет. */
+    tmcCategoryId?: number | null;
 }
 
 const NO_FIELDS: IDealOwnerAlignFields = {
@@ -116,11 +118,16 @@ export class DealOwnerAlignService {
         const dealResponsibleId = innId(deal.ASSIGNED_BY_ID) || null;
         const closed = innText(deal.CLOSED).toUpperCase() === 'Y';
 
-        // Не своя или закрытая — дальше не читаем вовсе.
+        const { tmcCategoryId } = this.fields;
+        const isTmc =
+            Boolean(tmcCategoryId) && innId(deal.CATEGORY_ID) === tmcCategoryId;
+
+        // Не своя, закрытая или сделка ТМЦ — дальше не читаем вовсе.
         const early = planDealOwnerAlign({
             userId,
             dealResponsibleId,
             closed,
+            isTmc,
             company: null,
             contacts: [],
             leads: [],

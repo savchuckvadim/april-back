@@ -45,7 +45,8 @@ export class DealOwnerAlignResultDto implements IDealOwnerAlignResult {
             'Почему ничего не менялось: `not_own` — сделка не этого ' +
             'сотрудника, `closed` — сделка закрыта, `aligned` — компания, ' +
             'контакты и лиды уже на нём, `recent` — сервер недавно уже ' +
-            'выравнивал (в течение 15 минут).',
+            'выравнивал (в течение 15 минут), `tmc` — сделка ТМЦ: клиента ' +
+            'ведёт менеджер ОП.',
         enum: DEAL_OWNER_SKIP_REASONS,
         nullable: true,
         example: null,

@@ -76,7 +76,10 @@ describe('DealOwnerAlignService', () => {
         timezone: 'Europe/Moscow',
         alignClient: true,
     };
-    const setup = (rows: Record<string, unknown>, fields?: typeof FIELDS) => {
+    const setup = (
+        rows: Record<string, unknown>,
+        fields?: typeof FIELDS & { tmcCategoryId?: number },
+    ) => {
         const calls: { method: string; params: Row }[] = [];
         const bitrix = {
             api: {
@@ -270,6 +273,25 @@ describe('DealOwnerAlignService', () => {
         const result = await fx.service.align(100, 447);
 
         expect(result?.skipped).toBe('not_own');
+        expect(fx.calls.map(call => call.method)).toEqual(['crm.deal.get']);
+    });
+
+    it('сделка ТМЦ клиента не забирает: он у менеджера ОП', async () => {
+        const fx = setup(
+            {
+                'crm.deal.get': {
+                    ID: '900',
+                    ASSIGNED_BY_ID: '447',
+                    COMPANY_ID: '55',
+                    CATEGORY_ID: '103',
+                },
+            },
+            { ...FIELDS, tmcCategoryId: 103 },
+        );
+
+        const result = await fx.service.align(900, 447);
+
+        expect(result).toMatchObject({ skipped: 'tmc', companyMoved: false });
         expect(fx.calls.map(call => call.method)).toEqual(['crm.deal.get']);
     });
 
