@@ -4,7 +4,6 @@ import { RedisService } from '@lib/core/redis/redis.service';
 import { YandexStorageService } from '@lib/call-lib/yandex/yandex-storage.service';
 import { FileStorageService } from './file-storage.service';
 import { StreamingTranscriptionService } from './streaming-transcription.service';
-import { OnlineTranscriptionService } from '@lib/online';
 import { TranscriptionStoreService } from './transcription.store.service';
 import {
     YandexCallRecognizer,
@@ -35,7 +34,6 @@ export class TranscriptionService {
         private readonly redisService: RedisService,
         private readonly fileStorageService: FileStorageService,
         streamingTranscriptionService: StreamingTranscriptionService,
-        private readonly onlineClient: OnlineTranscriptionService,
         private readonly transcriptionStoreService: TranscriptionStoreService,
         yandexStorage: YandexStorageService,
         yandexGuard: YandexSubmissionGuard,
@@ -88,24 +86,6 @@ export class TranscriptionService {
                     provider: 'yandex',
                     inComment: false,
                 });
-            // await this.onlineClient.sendTranscription({
-            //     user_name: userName,
-            //     app: appName,
-            //     activity_id: activityId,
-            //     file_id: fileId,
-            //     duration: duration,
-            //     department: department,
-            //     domain: domain,
-            //     user_id: userId,
-            //     entity_type: entityType,
-            //     entity_id: entityId,
-            //     entity_name: entityName,
-            //     status: 'processing',
-            //     symbols_count: 0,
-            //     price: 0,
-            //     text: '',
-            //     provider: 'yandex',
-            // });
             if (transcriptionOnline && transcriptionOnline.id) {
                 transcriptionId = transcriptionOnline.id.toString();
             }
@@ -132,16 +112,6 @@ export class TranscriptionService {
                 );
 
                 if (transcriptionId) {
-                    // void (await this.onlineClient.updateTranscription(
-                    //     {
-                    //         status: 'done',
-                    //         symbols_count: text.length,
-                    //         price: 0,
-                    //         text,
-                    //         provider: 'yandex',
-                    //     },
-                    //     transcriptionId,
-                    // ));
                     await this.transcriptionStoreService.updateTranscription(
                         transcriptionId,
                         {
@@ -164,16 +134,6 @@ export class TranscriptionService {
             );
 
             if (transcriptionId) {
-                // void (await this.onlineClient.updateTranscription(
-                //     {
-                //         status: 'error',
-                //         symbols_count: text.length,
-                //         price: 0,
-                //         text,
-                //         provider: 'yandex',
-                //     },
-                //     transcriptionId,
-                // ));
                 await this.transcriptionStoreService.updateTranscription(
                     transcriptionId,
                     {

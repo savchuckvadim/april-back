@@ -39,7 +39,6 @@ export class PBXModule {}
 // │   │   ├── portal.module.ts         # экспортирует PortalService, PortalModelFactory
 // │   │   ├── portal.service.ts        # получает портал по domain
 // │   │   ├── portal-context.service.ts    # 🔵 Scope.REQUEST, только для HTTP
-// │   │   ├── portal-context.middleware.ts # 🔵 кладёт portal в context
 // │   │   ├── portal-model.factory.ts  # создаёт PortalModel
 // │   │   └── types.ts                 # IPortal, PortalModel, etc.
 // │
