@@ -39,4 +39,10 @@ tar -C "$TMP" -czf - infra | ssh -o BatchMode=yes "$HOST" 'set -e
     find /opt/april/cluster /opt/april/back/infra -name "*.sh" -exec chmod +x {} +
     docker network inspect april >/dev/null 2>&1 || docker network create april >/dev/null
     echo "готово: /opt/april/cluster, /opt/april/back/infra; сеть april есть"
+    # Папка infra заменена целиком: сервер мониторинга держит прежние файлы, пока контейнеры не пересозданы
+    # (31.12.2026 Grafana так потеряла папку с дашбордами узлов)
+    if [ -n "$(docker ps -q --filter name=^monitoring-grafana)" ]; then
+        echo "ДАЛЬШЕ: мониторинг работает на прежних файлах, пересоздать:"
+        echo "  docker compose --env-file /opt/april/monitoring/.env -f /opt/april/back/infra/ha/monitoring/compose.yml up -d --no-deps --force-recreate prometheus grafana blackbox"
+    fi
     [ -f /opt/april/cluster/.env ] || echo "ДАЛЬШЕ: /opt/april/cluster/.env по .env.example (права 600), затем README «Узел: первый запуск»"'
