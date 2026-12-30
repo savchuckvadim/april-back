@@ -1,6 +1,7 @@
 import type { FC } from 'react';
 import { Text, View } from '@react-pdf/renderer';
 import { OfferPdfDocumentModel } from '../../../model/offer-pdf-document.model';
+import { TaggedText } from '../../shared/pictures';
 import { RichText } from '../../shared/RichText';
 import { surfaceOnly } from '../document/surface.styles';
 import type { OfferPdfTheme } from '../theme/offer-pdf-theme';
@@ -34,7 +35,7 @@ export const OfferLetter: FC<OfferLetterProps> = ({ model, theme }) => {
                     ))}
                 </View>
             </View>
-            {appeal ? <Text style={styles.appeal}>{appeal}</Text> : null}
+            {appeal ? <TaggedText text={appeal} style={styles.appeal} /> : null}
             <RichText
                 text={text}
                 style={styles.text}

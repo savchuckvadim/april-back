@@ -102,6 +102,10 @@
           {
             "include": "offer-pdf/fonts/files/*",
             "outDir": "dist/apps/konstructor"
+          },
+          {
+            "include": "offer-pdf/pictures/files/*",
+            "outDir": "dist/apps/konstructor"
           }
         ]
       }

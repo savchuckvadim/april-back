@@ -1,7 +1,8 @@
 import type { FC, ReactElement } from 'react';
-import { Text, View } from '@react-pdf/renderer';
+import { View } from '@react-pdf/renderer';
 import { IProductRenderItemData } from '@app/konstructor/offer-word/services/render-data-services/offer-render-price.service';
 import { OfferPdfDocumentModel } from '../../../model/offer-pdf-document.model';
+import { PICTURE_SCALE, TaggedText } from '../../shared/pictures';
 import type { OfferPdfTheme } from '../theme/offer-pdf-theme';
 import { priceColumns, showsDiscount } from './price-columns.util';
 import { hasSetTitle } from './price-set-title.util';
@@ -77,7 +78,11 @@ export const PriceTable: FC<PriceTableProps> = ({ model, theme }) => {
             })}
             {total ? <PriceTotals total={total} theme={theme} /> : null}
             {settings.salePhrase ? (
-                <Text style={styles.salePhrase}>{settings.salePhrase}</Text>
+                <TaggedText
+                    text={settings.salePhrase}
+                    style={styles.salePhrase}
+                    pictureScale={PICTURE_SCALE.phrase}
+                />
             ) : null}
         </View>
     );

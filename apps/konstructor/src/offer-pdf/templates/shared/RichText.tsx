@@ -1,7 +1,9 @@
 import type { FC } from 'react';
 import { StyleSheet, Text } from '@react-pdf/renderer';
-import { parseRichTextParagraphs } from './rich-text';
-import { PdfStyle, sx } from './style.util';
+import { PictureLine } from './pictures';
+import { hasPictureRun, parseRichTextParagraphs } from './rich-text';
+import { richTextRunStyle } from './rich-text-run.styles';
+import { PdfStyle } from './style.util';
 
 interface RichTextProps {
     text: string;
@@ -12,7 +14,7 @@ interface RichTextProps {
     paragraphGap?: number;
 }
 
-/** Текст с разметкой `<color>/<bold>/<red>` абзацами. */
+/** Текст с разметкой `<color>/<bold>/<red>` и картинками по тегам, абзацами. */
 export const RichText: FC<RichTextProps> = ({
     text,
     style,
@@ -20,31 +22,33 @@ export const RichText: FC<RichTextProps> = ({
     dangerColor,
     paragraphGap = 6,
 }) => {
-    const styles = StyleSheet.create({
+    const { paragraph } = StyleSheet.create({
         paragraph: { marginBottom: paragraphGap },
-        bold: { fontWeight: 'bold' },
-        color: { color: accentColor, fontWeight: 'bold' },
-        red: { color: dangerColor, fontWeight: 'bold' },
     });
-    const paragraphs = parseRichTextParagraphs(text);
+    const runStyle = richTextRunStyle({
+        accent: accentColor,
+        danger: dangerColor,
+    });
     return (
         <>
-            {paragraphs.map((runs, index) => (
-                <Text key={index} style={[style, styles.paragraph]}>
-                    {runs.map((run, runIndex) => (
-                        <Text
-                            key={runIndex}
-                            style={sx(
-                                run.bold && styles.bold,
-                                run.color && styles.color,
-                                run.red && styles.red,
-                            )}
-                        >
-                            {run.text}
-                        </Text>
-                    ))}
-                </Text>
-            ))}
+            {parseRichTextParagraphs(text).map((runs, index) =>
+                hasPictureRun(runs) ? (
+                    <PictureLine
+                        key={index}
+                        runs={runs}
+                        style={{ ...style, ...paragraph }}
+                        runStyle={runStyle}
+                    />
+                ) : (
+                    <Text key={index} style={[style, paragraph]}>
+                        {runs.map((run, runIndex) => (
+                            <Text key={runIndex} style={runStyle(run)}>
+                                {run.text}
+                            </Text>
+                        ))}
+                    </Text>
+                ),
+            )}
         </>
     );
 };

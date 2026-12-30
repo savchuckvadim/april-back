@@ -1,3 +1,7 @@
+import {
+    PICTURE_SCALE,
+    picturesExtraHeight,
+} from '../../shared/pictures/picture-size.util';
 import type { OfferPdfTheme } from '../theme/offer-pdf-theme';
 import { hasSetTitle, type PriceSetTitleSource } from './price-set-title.util';
 
@@ -76,7 +80,14 @@ export const estimatePriceBlockHeight = (
         ? 8 + line(sizes.lg) + (TOTALS_LINES - 1) * line(sizes.sm)
         : 0;
     const phrase = salePhrase
-        ? 8 + linesOf(salePhrase, PHRASE_LINE_CHARS) * line(sizes.base)
+        ? 8 +
+          linesOf(salePhrase, PHRASE_LINE_CHARS) * line(sizes.base) +
+          picturesExtraHeight(
+              salePhrase,
+              sizes.base,
+              lineHeight,
+              PICTURE_SCALE.phrase,
+          )
         : 0;
     const card = surface ? surface.padding * 2 : 0;
 

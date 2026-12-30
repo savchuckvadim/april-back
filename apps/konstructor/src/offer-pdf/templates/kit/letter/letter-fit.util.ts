@@ -1,4 +1,5 @@
 import { OfferPdfDocumentModel } from '../../../model/offer-pdf-document.model';
+import { picturesExtraHeight } from '../../shared/pictures/picture-size.util';
 import { contentWidth, type OfferPdfTheme } from '../theme/offer-pdf-theme';
 import { buildDefaultAppeal, buildDefaultLetterText } from './letter-default';
 import { recipientLines } from './letter.util';
@@ -45,11 +46,17 @@ export const estimateLetterHeight = (
 
     const rq =
         Math.max(1, recipientLines(data).length) * line(sizes.sm) + RQ_GAP;
+    const pictures = (value: string): number =>
+        picturesExtraHeight(value, sizes.lg, lineHeight);
     const appealHeight = appeal
-        ? linesOf(appeal, perLine) * line(sizes.lg) + APPEAL_GAP
+        ? linesOf(appeal, perLine) * line(sizes.lg) +
+          pictures(appeal) +
+          APPEAL_GAP
         : 0;
     const body =
-        linesOf(text, perLine) * line(sizes.lg) + paragraphs * PARAGRAPH_GAP;
+        linesOf(text, perLine) * line(sizes.lg) +
+        pictures(text) +
+        paragraphs * PARAGRAPH_GAP;
 
     return Math.ceil(card + rq + appealHeight + body);
 };

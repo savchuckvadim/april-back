@@ -20,6 +20,12 @@ import {
 import { OfferPdfSettingsInput } from '../model/offer-pdf-settings';
 import { longComparison, officeAgainstLawyer } from './layout-audit.comparison';
 import { createAuditProviderImages } from './layout-audit.images';
+import {
+    endlessParagraph,
+    everyPicture,
+    letterWithPictures,
+    manyPictureParagraphs,
+} from './layout-audit.pictures';
 
 /** Крайние данные: на них старый PHP-подсчёт строк ошибался чаще всего. */
 
@@ -907,6 +913,49 @@ export const AUDIT_SCENARIOS: AuditScenario[] = [
                 ...longCompany,
                 ComplectsComparison: officeAgainstLawyer,
             }),
+        },
+    },
+    // картинки по тегам в обращении, письме и фразе об акции
+    {
+        name: '45-text-pictures',
+        settings: {
+            salePhrase:
+                '[подарок] Месяц обслуживания в подарок при оплате за год!',
+        },
+        model: {
+            letter: {
+                appeal: 'Уважаемый Иван Петрович! [улыбка]',
+                text: letterWithPictures,
+            },
+        },
+    },
+    // все картинки списка подряд; цена первой: письмо и таблица делят лист,
+    // высота обоих считается до раскладки
+    {
+        name: '46-every-picture-price-first',
+        settings: {
+            isPriceFirst: true,
+            salePhrase: '[огонь] Только до конца месяца [часы] [деньги]',
+        },
+        images: createAuditProviderImages,
+        model: { letter: { appeal: null, text: everyPicture } },
+    },
+    // абзац с картинками длиннее листа рвётся между листами, как текст
+    {
+        name: '47-endless-paragraph-with-pictures',
+        settings: {},
+        model: { letter: { appeal: null, text: endlessParagraph } },
+    },
+    // много абзацев с картинками: письмо идёт дальше первого листа
+    {
+        name: '48-many-picture-paragraphs',
+        settings: {},
+        images: createAuditProviderImages,
+        model: {
+            letter: {
+                appeal: '[сердце] Уважаемый Иван Петрович!',
+                text: manyPictureParagraphs,
+            },
         },
     },
     // латиница в заголовке и у получателя после документов без неё: при
