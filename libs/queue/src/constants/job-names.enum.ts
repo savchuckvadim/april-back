@@ -18,6 +18,12 @@ export enum JobNames {
      * принят осознанно.
      */
     EVENT_POZVON_ENTITY = 'pozvon-entity',
+    /**
+     * Окно тишины холодного обзвона ТМЦ (модуль
+     * `apps/event-sales/src/cold-hook-tmc`). Своё имя: иначе окно ТМЦ
+     * обработал бы и обзвон отдела продаж.
+     */
+    EVENT_COLD_CALL_TMC = 'cold-call-tmc',
     EVENT_SALES_FLOW = 'event-sales-flow',
     /** Сайд-flow ЗПР: создание/закрытие элементов смарта «Звонки По решению». */
     EVENT_SALES_ZPR_FLOW = 'event-sales-zpr-flow',

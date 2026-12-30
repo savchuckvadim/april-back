@@ -9,10 +9,10 @@ import { PBX_DEAL_SALES_BASE_STAGE_CODE } from '@lib/portal-lib/pbx-domain/porta
 /**
  * Возвращает id полей в заисимости от категории и события
  * в данном случае событие одно - xo
- * категории которые интересуют две
+ * категории которые интересуют три
  * для base - стадия Холодные ({@link PBX_DEAL_SALES_BASE_STAGE_CODE}.cold)
  * для cold - стадия запланирован
- * еще может появиться tmc
+ * для tmc - стадия Создан, обзвон сотрудника ТМЦ (cold-hook-tmc)
  * отдаем стадии в формате пригодном для битрикс C{categoryId}:{}
  *
  * Код стадии основной — из канона portal-lib; локального `BASE` у v2 больше
@@ -38,7 +38,8 @@ export class ColdPortalDealModel {
     ): IColdTargeStageData | undefined {
         if (
             type === PbxDealCategoryCodeEnum.sales_base ||
-            type === PbxDealCategoryCodeEnum.sales_xo
+            type === PbxDealCategoryCodeEnum.sales_xo ||
+            type === PbxDealCategoryCodeEnum.tmc_base
         ) {
             const category = this.getCategory(type);
             if (!category) {
@@ -62,6 +63,8 @@ export class ColdPortalDealModel {
                 return this.portalDealCategoryService.getBaseCategory();
             case PbxDealCategoryCodeEnum.sales_xo:
                 return this.portalDealCategoryService.getXoCategory();
+            case PbxDealCategoryCodeEnum.tmc_base:
+                return this.portalDealCategoryService.getTmcCategory();
             default:
                 return undefined;
         }
@@ -76,6 +79,11 @@ export class ColdPortalDealModel {
                 return this.getBaseTargetStage(category);
             case PbxDealCategoryCodeEnum.sales_xo:
                 return this.getXoTargetStage(category);
+            case PbxDealCategoryCodeEnum.tmc_base:
+                return category.stages.find(
+                    stage =>
+                        stage.code === (XoTargeStageCodesEnum.TMC as string),
+                );
             default:
                 return undefined;
         }

@@ -153,6 +153,20 @@ const FEATURES = [
         },
         needsEntities: true,
     },
+    {
+        code: 'cold_tmc_rescue',
+        part: 'sales',
+        title: 'Подстраховка обзвона ТМЦ',
+        description: 'Досылает холодные обзвоны ТМЦ, которые не дошли.',
+        composition: 'draft',
+        widgets: [],
+        settingGroups: ['cold_tmc_rescue'],
+        enabledSetting: {
+            app: EnumPortalAppCode.eventSales,
+            code: EVENT_SALES.coldTmcRescueEnabled.code,
+        },
+        needsEntities: true,
+    },
     // --- отдел продаж: заявки ---
     {
         code: 'lead_requests',

@@ -192,6 +192,12 @@ export class PortalDealColdCategoryService {
         );
     }
 
+    public getTmcCategory() {
+        return this.portal.getDealCategoryByCode(
+            PbxDealCategoryCodeEnum.tmc_base,
+        );
+    }
+
     public getXoCategory() {
         return this.portal.getDealCategoryByCode(
             PbxDealCategoryCodeEnum.sales_xo,
