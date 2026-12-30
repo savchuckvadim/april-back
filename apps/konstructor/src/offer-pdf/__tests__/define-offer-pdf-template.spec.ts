@@ -92,6 +92,9 @@ describe('defineOfferPdfTemplate', () => {
             silk: { cover: true, promo: true },
             moderne: { cover: true, promo: true },
             iskra: { cover: true, promo: true },
+            digit: { cover: true, promo: true },
+            constellation: { cover: true, promo: true },
+            pulse: { cover: true, promo: true },
         });
     });
 });

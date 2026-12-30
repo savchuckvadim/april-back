@@ -4,17 +4,19 @@ import type { OfferPdfTheme } from '../theme/offer-pdf-theme';
 const GRADIENT_HEIGHT = 2;
 
 /** Чем подвал отделён от текста листа */
-export type FooterLineKind = 'border' | 'gradient' | 'accent';
+export type FooterLineKind = 'border' | 'gradient' | 'accent' | 'own';
 
 /**
- * Черта подвала по теме: рамка, если стиль её задал; у темы с градиентом —
- * градиентная черта; у остальных — линия акцента.
+ * Черта подвала по теме: рамка, если стиль её задал; своя — её рисует
+ * подложка; у темы с градиентом — градиентная черта; у остальных — линия
+ * акцента.
  */
 export const footerLineKind = ({
     footer,
     colors,
 }: OfferPdfTheme): FooterLineKind => {
     if (footer?.border) return 'border';
+    if (footer?.ownLine) return 'own';
     return colors.gradient ? 'gradient' : 'accent';
 };
 

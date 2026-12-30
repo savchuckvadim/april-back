@@ -11,6 +11,9 @@ import { silkTemplate } from './silk/silk.template';
 import { moderneTemplate } from './moderne/moderne.template';
 import { iskraTemplate } from './iskra/iskra.template';
 import { monochromeTemplate } from './monochrome/monochrome.template';
+import { constellationTemplate } from './constellation/constellation.template';
+import { digitTemplate } from './digit/digit.template';
+import { pulseTemplate } from './pulse/pulse.template';
 import {
     OfferPdfTemplate,
     OfferPdfTemplateInfo,
@@ -28,6 +31,9 @@ export const OFFER_PDF_TEMPLATES: readonly OfferPdfTemplate[] = [
     silkTemplate,
     moderneTemplate,
     iskraTemplate,
+    digitTemplate,
+    constellationTemplate,
+    pulseTemplate,
 ];
 
 export const findOfferPdfTemplate = (

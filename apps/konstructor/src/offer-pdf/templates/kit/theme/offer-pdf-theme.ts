@@ -80,6 +80,8 @@ export interface OfferPdfTheme {
         readonly border?: { readonly width: number; readonly color: string };
         /** Толщина градиентной черты; не задана — 2 */
         readonly gradientHeight?: number;
+        /** Черты в подвале нет: стиль рисует её сам, в подложке листа */
+        readonly ownLine?: boolean;
         /** Цвет имени менеджера */
         readonly nameColor?: string;
     };

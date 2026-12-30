@@ -1,10 +1,12 @@
 /**
  * Что подготовить для стилей КП и откуда. Источники — материалы владельца в
  * storage/app/konstructor/for_new_templates (в git их нет): листы из Canva
- * (`<набор>/<файл>.png`) и картинки вордовских шаблонов (`word/<файл>.docx`).
+ * (`<набор>/<файл>.png`), картинки вордовских шаблонов (`word/<файл>.docx`) и
+ * готовые обложки на тему «Современные технологии» (`tech/<файл>.svg`): сеть
+ * узлов рисована под стиль, рука с вихрем — картинка сайта Искры.
  */
 export interface OfferPdfAssetSource {
-    /** Лист Canva: путь внутри for_new_templates */
+    /** Лист Canva или обложка SVG: путь внутри for_new_templates */
     file?: string;
     /** Картинка из docx: путь к docx внутри for_new_templates и запись в архиве */
     docx?: { path: string; entry: string };
@@ -147,6 +149,19 @@ export const OFFER_PDF_ASSET_JOBS: readonly OfferPdfAssetJob[] = [
         target: 'iskra/coins.jpg',
         source: { docx: { path: ISKRA_DOCX, entry: 'word/media/image19.png' } },
         width: 420,
+        format: 'jpg',
+    },
+    // «Созвездие» и «Импульс» — обложки целиком, во весь лист
+    {
+        target: 'constellation/cover.jpg',
+        source: { file: 'tech/constellation.svg' },
+        width: 1750,
+        format: 'jpg',
+    },
+    {
+        target: 'pulse/cover.jpg',
+        source: { file: 'tech/pulse.svg' },
+        width: 1750,
         format: 'jpg',
     },
 ];

@@ -1,5 +1,9 @@
 import { StyleSheet } from '@react-pdf/renderer';
+import { A4 } from '../theme/offer-pdf-theme';
 import { themedStyles } from '../theme/themed-styles';
+
+/** Отступ строки менеджера от черты */
+const LINE_GAP = 7;
 
 export const managerFooterStyles = themedStyles(
     ({ colors, sizes, page, lineHeight, footer }) =>
@@ -8,11 +12,21 @@ export const managerFooterStyles = themedStyles(
                 fontSize: sizes.base,
                 lineHeight,
                 position: 'absolute',
-                bottom: page.edge,
+                // своя черта стоит в подложке на месте: длинные контакты растут
+                // от неё вниз, у остальных стилей подвал растёт вверх
+                ...(footer?.ownLine
+                    ? {
+                          top:
+                              A4.height -
+                              page.edge -
+                              sizes.base * lineHeight -
+                              LINE_GAP,
+                      }
+                    : { bottom: page.edge }),
                 left: page.paddingHorizontal,
                 right: page.paddingHorizontal,
                 minHeight: Math.ceil(sizes.xs * 1.5),
-                paddingTop: 7,
+                paddingTop: LINE_GAP,
                 // рамка — только у стиля, который её задал: у остальных вывод прежний
                 ...(footer?.border
                     ? {

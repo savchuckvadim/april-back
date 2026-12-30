@@ -10,12 +10,13 @@ export interface FooterLineProps {
 }
 
 /**
- * Черта над менеджером. Рамку рисует сам подвал; градиентная черта стоит в
- * потоке под отступом подвала, линия акцента — поверх отступа, у его верха.
+ * Черта над менеджером. Рамку рисует сам подвал, свою черту стиля — его
+ * подложка; градиентная черта стоит в потоке под отступом подвала, линия
+ * акцента — поверх отступа, у его верха.
  */
 export const FooterLine: FC<FooterLineProps> = ({ theme }) => {
     const kind = footerLineKind(theme);
-    if (kind === 'border') return null;
+    if (kind === 'border' || kind === 'own') return null;
     if (kind === 'accent') {
         return <View style={managerFooterStyles(theme).line} />;
     }
