@@ -65,6 +65,8 @@ apply() {
 
     install -d -m 700 "$HOME_DIR" "$HOME_DIR/secrets"
     (umask 077 && printf %s "$LOGIN" > "$HOME_DIR/secrets/user" && printf %s "$PASSWORD" > "$HOME_DIR/secrets/password")
+    # Файл журнала сайтов: без предела он рос бы, пока не займёт диск
+    [ "$ROLE" != node ] || install -m 644 "$HERE/front.logrotate" /etc/logrotate.d/april-front
     compose pull -q
     compose up -d --force-recreate
 

@@ -1,0 +1,10 @@
+# Сайты пишут журнал в вывод контейнера (его забирает сборщик) и то же самое — в этот файл, один на все сайты.
+# Чистить его больше неоткуда, поэтому предел ставим здесь. Кладёт logs/setup.sh на узлах.
+/opt/april/front/logs/server.log {
+    size 20M
+    rotate 2
+    compress
+    missingok
+    notifempty
+    copytruncate
+}
