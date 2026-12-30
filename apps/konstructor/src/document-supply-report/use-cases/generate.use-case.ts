@@ -8,7 +8,6 @@ import { SupplyReportPdfService } from '../services/pdf/supply-report-pdf.servic
 import { SupplyReportPdfBuildService } from '../direct-pdf/services/supply-report-pdf-build.service';
 import { SupplyReportFormat } from '../lib/supply-report-format';
 import { SupplyReportBitrixService } from '../services/bitrix/supply-report-bitrix.service';
-import { PortalService } from '@lib/portal-lib/portal';
 import { FileLinkService } from '@lib/core/file-link/file-link.service';
 import dayjs from 'dayjs';
 import { PBXService } from '@lib/pbx';
@@ -34,7 +33,6 @@ export class GenerateUseCase {
         private readonly pdfService: SupplyReportPdfService,
         private readonly directPdf: SupplyReportPdfBuildService,
         private readonly pbx: PBXService,
-        private readonly portalService: PortalService,
         private readonly fileLinkService: FileLinkService,
         private readonly configService: ConfigService,
     ) {}
@@ -54,8 +52,6 @@ export class GenerateUseCase {
         const { bitrix } = await this.pbx.init(domain);
         const bitrixService = new SupplyReportBitrixService(bitrix);
 
-        const portal = await this.portalService.getPortalByDomain(domain);
-
         const isPdf = dto.format === SupplyReportFormat.PDF;
 
         const { fileName, link, pdfLink } = isPdf
@@ -66,7 +62,7 @@ export class GenerateUseCase {
             try {
                 // у PDF-отчёта своей второй ссылки нет: он сам и есть ссылка
                 await bitrixService.addTimelineComment(
-                    portal,
+                    domain,
                     dealId,
                     fileName,
                     link,

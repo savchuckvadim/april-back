@@ -1,7 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 import { FileLinkService } from '@lib/core/file-link/file-link.service';
 import { PBXService } from '@lib/pbx';
-import { PortalService } from '@lib/portal-lib/portal';
 import { DocumentSupplyReportGenerateDto } from '../dto/document-supply-report-generate.dto';
 import { SupplyReportFormat } from '../lib/supply-report-format';
 import { SupplyReportBitrixService } from '../services/bitrix/supply-report-bitrix.service';
@@ -22,7 +21,10 @@ describe('GenerateUseCase: формат отчёта о поставке', () =>
     const YEAR = '2026';
     const templateData = { bx_deal: '10500' };
 
+    const bitrix = { domain: 'gsr.bitrix24.ru' };
+
     let addTimelineComment: jest.Mock;
+    let pbx: { init: jest.Mock };
     let templateSource: { resolve: jest.Mock };
     let templateService: { createWordDocument: jest.Mock };
     let dataService: { prepareTemplateData: jest.Mock };
@@ -84,20 +86,15 @@ describe('GenerateUseCase: формат отчёта о поставке', () =>
                 ),
         };
 
+        pbx = { init: jest.fn().mockResolvedValue({ bitrix }) };
+
         useCase = new GenerateUseCase(
             dataService as unknown as SupplyReportDataService,
             templateService as unknown as SupplyReportTemplateService,
             templateSource as unknown as SupplyReportTemplateSourceService,
             pdfService as unknown as SupplyReportPdfService,
             directPdf as unknown as SupplyReportPdfBuildService,
-            {
-                init: jest.fn().mockResolvedValue({ bitrix: {} }),
-            } as unknown as PBXService,
-            {
-                getPortalByDomain: jest
-                    .fn()
-                    .mockResolvedValue({ domain: 'gsr.bitrix24.ru' }),
-            } as unknown as PortalService,
+            pbx as unknown as PBXService,
             fileLink as unknown as FileLinkService,
             {
                 get: jest.fn().mockReturnValue('https://api.example.test'),
@@ -134,11 +131,19 @@ describe('GenerateUseCase: формат отчёта о поставке', () =>
         expect(directPdf.createPdfDocument).not.toHaveBeenCalled();
     });
 
+    it('комментарий пишет Битрикс портала из запроса, карта у Laravel не берётся', async () => {
+        await useCase.execute(dto());
+
+        expect(pbx.init).toHaveBeenCalledTimes(1);
+        expect(pbx.init).toHaveBeenCalledWith('gsr.bitrix24.ru');
+        expect(SupplyReportBitrixService).toHaveBeenCalledWith(bitrix);
+    });
+
     it('Word-отчёт: в таймлайн уходят обе ссылки', async () => {
         await useCase.execute(dto());
 
         expect(addTimelineComment).toHaveBeenCalledWith(
-            { domain: 'gsr.bitrix24.ru' },
+            'gsr.bitrix24.ru',
             '20700',
             'Отчет_о_продаже_aaa.docx',
             'https://api.example.test/api/files/Отчет_о_продаже_aaa.docx',
@@ -187,7 +192,7 @@ describe('GenerateUseCase: формат отчёта о поставке', () =>
         await useCase.execute(dto({ format: SupplyReportFormat.PDF }));
 
         expect(addTimelineComment).toHaveBeenCalledWith(
-            { domain: 'gsr.bitrix24.ru' },
+            'gsr.bitrix24.ru',
             '20700',
             'Отчет_о_продаже_bbb.pdf',
             'https://api.example.test/api/files/Отчет_о_продаже_bbb.pdf',

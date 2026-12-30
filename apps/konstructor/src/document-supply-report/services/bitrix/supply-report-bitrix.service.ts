@@ -4,7 +4,6 @@ import {
     timelineLink,
     toTimelineCommentDirect,
 } from '@lib/bitrix/consts/timeline.consts';
-import { IPortal } from '@lib/portal-lib/portal/interfaces/portal.interface';
 import { getErrorString } from '@lib/shared';
 
 /**
@@ -26,14 +25,14 @@ export class SupplyReportBitrixService {
      * конвертации в PDF. Здесь конвертация синхронная, поэтому комментарий один.
      */
     async addTimelineComment(
-        portal: IPortal,
+        domain: string,
         dealId: string,
         fileName: string,
         link: string,
         pdfLink?: string,
     ): Promise<void> {
         try {
-            this.bitrixService.init(portal.domain);
+            this.bitrixService.init(domain);
 
             const pdfFileName = fileName.replace(/\.docx$/, '.pdf');
             // ссылки — HTML <a>, переносы — `\n`: `<br>` таймлайн показывает

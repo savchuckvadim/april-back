@@ -11,10 +11,11 @@ export interface LegacyHit {
  * Старые серверы: Laravel, hook, единый NestJS, Python-сервис звонков,
  * AI-помощник, старые фронты. `api.back.april-app.ru` и
  * `log.back.april-app.ru` — нынешние, поэтому перед именем не должно быть
- * точки.
+ * точки. Hook жил на самом `april-app.ru`, без приставки; у новых адресов
+ * приставка есть всегда, почта на этом домене — не обращение.
  */
 const LEGACY_HOST =
-    /(?<![\w.-])(?:back|event|helper|front)\.april-app\.ru|(?:garant-app|april-online|april-hook)\.ru/;
+    /(?<![\w.-])(?:back|event|helper|front)\.april-app\.ru|(?:garant-app|april-online|april-hook)\.ru|(?<![\w.@-])april-app\.ru/;
 
 /**
  * Клиенты Laravel: адрес спрятан внутри них. `PortalService` берёт карту
