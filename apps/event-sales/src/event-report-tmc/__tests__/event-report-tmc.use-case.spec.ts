@@ -292,12 +292,13 @@ describe('EventReportTmcUseCase', () => {
             ),
         ).toEqual([431, '$result[set_tmc_deal]']);
 
-        // 6. Один строгий HTTP-батч, затем заявка в очередь смарта с id из
-        //    ответа батча.
-        expect(bitrix.api.callBatchWithConcurrency).toHaveBeenCalledTimes(1);
-        expect(bitrix.api.callBatchWithConcurrency).toHaveBeenCalledWith(1, {
-            strict: true,
-        });
+        // 6. Две строгие пачки: основная и вторая волна KPI — в коде
+        //    уникального плана стоит id ТМЦ-сделки, он известен только из
+        //    ответа первой. Затем заявка в очередь смарта.
+        expect(bitrix.api.callBatchWithConcurrency.mock.calls).toEqual([
+            [1, { strict: true }],
+            [1, { strict: true }],
+        ]);
         expect(dispatch).toHaveBeenCalledTimes(1);
         const [queue, jobName, job, jobId, opts] = dispatch.mock
             .calls[0] as unknown as [
