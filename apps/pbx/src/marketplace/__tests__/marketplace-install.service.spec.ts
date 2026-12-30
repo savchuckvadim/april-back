@@ -1,13 +1,17 @@
 import { ConfigService } from '@nestjs/config';
 import { Portal } from 'generated/prisma';
 import { MarketplaceInstallService } from '../services/marketplace-install.service';
-import { InstallChannel } from '../lib/parse-install-params.util';
+import {
+    InstallChannel,
+    PortalRequest,
+} from '../lib/parse-install-params.util';
 import {
     InstallStatus,
     MarketplaceInstallRepository,
 } from '../persistence/marketplace-install.repository';
 import { MarketplaceEventSyncService } from '../services/marketplace-event-sync.service';
 import { MarketplaceLocalAppService } from '../services/marketplace-local-app.service';
+import { MarketplaceRequestVerifierService } from '../services/marketplace-request-verifier.service';
 
 type RepoMock = jest.Mocked<
     Pick<
@@ -32,6 +36,9 @@ const PORTAL = { id: BigInt(1), member_id: 'member-1' } as Portal;
 
 describe('MarketplaceInstallService (пайплайн установки)', () => {
     let service: MarketplaceInstallService;
+    let verifier: jest.Mocked<
+        Pick<MarketplaceRequestVerifierService, 'verify'>
+    >;
     let repo: RepoMock;
     let eventSync: EventSyncMock;
     let localApp: LocalAppMock;
@@ -49,6 +56,15 @@ describe('MarketplaceInstallService (пайплайн установки)', () =
     };
 
     beforeEach(() => {
+        verifier = {
+            verify: jest.fn(payload =>
+                Promise.resolve({
+                    ok: true,
+                    request: payload as PortalRequest,
+                    profile: { ok: true, isAdmin: true },
+                }),
+            ),
+        };
         repo = {
             upsertPortal: jest
                 .fn()
@@ -76,6 +92,7 @@ describe('MarketplaceInstallService (пайплайн установки)', () =
         } as unknown as ConfigService;
 
         service = new MarketplaceInstallService(
+            verifier as unknown as MarketplaceRequestVerifierService,
             repo as unknown as MarketplaceInstallRepository,
             eventSync as unknown as MarketplaceEventSyncService,
             localApp as unknown as MarketplaceLocalAppService,
@@ -169,9 +186,38 @@ describe('MarketplaceInstallService (пайплайн установки)', () =
         );
 
         expect(result.status).toBe('fail');
+        expect(verifier.verify).not.toHaveBeenCalled();
         expect(repo.upsertPortal).not.toHaveBeenCalled();
         expect(localApp.onPortalInstalled).not.toHaveBeenCalled();
         expect(eventSync.syncEvents).not.toHaveBeenCalled();
+    });
+
+    it('запрос не прошёл проверку → fail с текстом для человека, портал и установку не трогаем', async () => {
+        const message = 'Битрикс24 назвал другой портал';
+        verifier.verify.mockResolvedValue({
+            ok: false,
+            reason: 'portal_mismatch',
+            message,
+        });
+
+        const result = await service.installFromBitrixRequest(
+            onAppInstallBody,
+            undefined,
+        );
+
+        expect(result).toMatchObject({ status: 'fail', message });
+        expect(repo.upsertPortal).not.toHaveBeenCalled();
+        expect(repo.upsertInstall).not.toHaveBeenCalled();
+        expect(repo.updateInstallStatus).not.toHaveBeenCalled();
+        expect(localApp.onPortalInstalled).not.toHaveBeenCalled();
+        expect(eventSync.syncEvents).not.toHaveBeenCalled();
+        expect(repo.logEvent).toHaveBeenLastCalledWith(
+            expect.objectContaining({
+                event: 'INSTALL_EVENT',
+                status: 'error',
+                errorDetail: message,
+            }),
+        );
     });
 
     it('ошибка синхронизации событий → status=error с шагом events', async () => {

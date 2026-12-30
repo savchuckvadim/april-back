@@ -99,9 +99,10 @@ export class MarketplaceInstallRepository {
     /**
      * Портал: member_id-first, fallback по domain; создание при первой
      * установке (source=marketplace, approval_status=pending).
-     * Дозаполняет member_id у найденных по домену и обновляет domain
-     * при его смене (домен изменяем, member_id — нет). У существующего
-     * (легаси) портала source/approval_status/вебхук НЕ трогаются.
+     * Дозаполняет только ПУСТЫЕ member_id и domain. Сохранённый адрес не
+     * меняет: переименование портала подтверждает админ в карточке портала
+     * (PortalRenameReporterService). У существующего (легаси) портала
+     * source/approval_status/вебхук НЕ трогаются.
      */
     async upsertPortal(input: UpsertPortalInput): Promise<UpsertPortalResult> {
         const { memberId, domain } = input;
@@ -134,17 +135,10 @@ export class MarketplaceInstallRepository {
             return { portal, created: true };
         }
 
-        const patch: { member_id?: string; domain?: string } = {};
-        if (memberId && !portal.member_id) {
-            patch.member_id = memberId; // дозаполнение у legacy-порталов
-        }
-        if (
-            domain &&
-            portal.domain !== domain &&
-            portal.member_id === memberId
-        ) {
-            patch.domain = domain; // смена домена портала (ключ — member_id)
-        }
+        const patch: { member_id?: string; domain?: string } = {
+            ...(memberId && !portal.member_id ? { member_id: memberId } : {}),
+            ...(domain && !portal.domain ? { domain } : {}),
+        };
         if (Object.keys(patch).length > 0) {
             portal = await this.prisma.portal.update({
                 where: { id: portal.id },

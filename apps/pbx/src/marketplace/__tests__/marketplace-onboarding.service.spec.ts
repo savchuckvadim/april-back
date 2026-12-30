@@ -4,12 +4,12 @@ import {
     HttpException,
     NotFoundException,
 } from '@nestjs/common';
-import { TelegramService } from '@lib/telegram';
 import { RedisService } from '@/core/redis/redis.service';
 import { MarketplaceOnboardingService } from '../services/marketplace-onboarding.service';
 import { MarketplaceInstallRepository } from '../persistence/marketplace-install.repository';
 import { MarketplaceClientRepository } from '../persistence/marketplace-client.repository';
 import { PortalSessionState } from '../services/marketplace-session.service';
+import { MarketplaceVendorNotifierService } from '../services/marketplace-vendor-notifier.service';
 
 type RepoMock = jest.Mocked<
     Pick<MarketplaceInstallRepository, 'findInstallWithClient' | 'logEvent'>
@@ -17,7 +17,9 @@ type RepoMock = jest.Mocked<
 type ClientRepoMock = jest.Mocked<
     Pick<MarketplaceClientRepository, 'linkClientWithRootUser'>
 >;
-type TelegramMock = jest.Mocked<Pick<TelegramService, 'sendMessage'>>;
+type NotifierMock = jest.Mocked<
+    Pick<MarketplaceVendorNotifierService, 'notify'>
+>;
 
 const CONTACT_EMAIL = 'director@romashka.ru';
 
@@ -47,7 +49,7 @@ describe('MarketplaceOnboardingService (заявка на подключение
     let service: MarketplaceOnboardingService;
     let repo: RepoMock;
     let clientRepo: ClientRepoMock;
-    let telegram: TelegramMock;
+    let notifier: NotifierMock;
     let redisClient: { incr: jest.Mock; expire: jest.Mock };
 
     const dto = {
@@ -71,7 +73,7 @@ describe('MarketplaceOnboardingService (заявка на подключение
                 email: dto.contactEmail,
             }),
         };
-        telegram = { sendMessage: jest.fn().mockResolvedValue(undefined) };
+        notifier = { notify: jest.fn().mockResolvedValue(undefined) };
         redisClient = {
             incr: jest.fn().mockResolvedValue(1),
             expire: jest.fn().mockResolvedValue(1),
@@ -81,7 +83,7 @@ describe('MarketplaceOnboardingService (заявка на подключение
             repo as unknown as MarketplaceInstallRepository,
             clientRepo as unknown as MarketplaceClientRepository,
             { getClient: () => redisClient } as unknown as RedisService,
-            telegram as unknown as TelegramService,
+            notifier as unknown as MarketplaceVendorNotifierService,
         );
     });
 
@@ -110,7 +112,7 @@ describe('MarketplaceOnboardingService (заявка на подключение
         expect(repo.logEvent).toHaveBeenCalledWith(
             expect.objectContaining({ event: 'ONBOARDING_APPLICATION' }),
         );
-        expect(telegram.sendMessage).toHaveBeenCalledWith(
+        expect(notifier.notify).toHaveBeenCalledWith(
             expect.stringContaining('Иванов Пётр'),
         );
         expect(result.state).toBe(PortalSessionState.PENDING);
@@ -141,16 +143,6 @@ describe('MarketplaceOnboardingService (заявка на подключение
         await expect(
             service.submitApplication('member-1', dto),
         ).rejects.toBeInstanceOf(BadRequestException);
-    });
-
-    it('сбой Telegram НЕ роняет заявку (best-effort)', async () => {
-        telegram.sendMessage.mockRejectedValue(new Error('tg down'));
-        repo.findInstallWithClient
-            .mockResolvedValueOnce(installWith('pending', null) as never)
-            .mockResolvedValueOnce(linkedInstall() as never);
-
-        const result = await service.submitApplication('member-1', dto);
-        expect(result.state).toBe(PortalSessionState.PENDING);
     });
 
     it('getState: контактный email отдаётся МАСКИРОВАННЫМ', async () => {
@@ -195,7 +187,7 @@ describe('MarketplaceOnboardingService (заявка на подключение
             );
 
             expect(result.deliveryEmailMasked).toBe('n***w@romashka.ru');
-            expect(telegram.sendMessage).toHaveBeenCalledWith(
+            expect(notifier.notify).toHaveBeenCalledWith(
                 expect.stringContaining('НА ДРУГОЙ АДРЕС'),
             );
         });

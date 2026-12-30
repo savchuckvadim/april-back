@@ -17,16 +17,32 @@ import {
     renderWidgetStubPage,
 } from '../lib/widget-stub-page.util';
 import { MarketplaceOpenTokenService } from './marketplace-open-token.service';
-import { MarketplaceSessionService } from './marketplace-session.service';
+import { MarketplaceRequestVerifierService } from './marketplace-request-verifier.service';
+import {
+    MarketplaceSessionService,
+    PortalSessionState,
+} from './marketplace-session.service';
 import { MarketplaceInstallRepository } from '../persistence/marketplace-install.repository';
 import { MarketplaceRouteResultDto } from '../dto/marketplace-router.dto';
+
+/** Состояние для кабинета, когда запрос не прошёл проверку. */
+const UNAUTHORIZED_STATE = 'unauthorized';
+
+interface AppOpenOutcome {
+    status: MarketplaceRouteResultDto['status'];
+    state: PortalSessionState | typeof UNAUTHORIZED_STATE;
+    /** Одноразовый код сессии */
+    code?: string;
+    /** Почему сессии нет */
+    reason?: string;
+}
 
 /**
  * Маршрутизация открытий приложения «April».
  *
  * Битрикс открывает основное приложение POST-ом (в теле — AUTH_ID/
- * REFRESH_ID/member_id/DOMAIN): сервис сохраняет токены из открытия
- * (бесплатный refresh) и переводит фрейм в кабинет.
+ * REFRESH_ID/member_id/DOMAIN): сервис проверяет запрос, сохраняет токены
+ * из открытия (бесплатный refresh) и переводит фрейм в кабинет.
  *
  * Виджеты сюда больше НЕ приходят: их обработчик — сам адрес фронта
  * (widgetHandlerUrl, @lib/marketplace-core). Маршрут placement/:code остался
@@ -40,6 +56,7 @@ export class MarketplaceRouterService {
     readonly appRedirectUrl: string;
 
     constructor(
+        private readonly verifier: MarketplaceRequestVerifierService,
         private readonly openToken: MarketplaceOpenTokenService,
         private readonly sessionService: MarketplaceSessionService,
         private readonly configService: ConfigService,
@@ -54,33 +71,24 @@ export class MarketplaceRouterService {
     /**
      * Открытие основного приложения (левое меню Битрикса).
      *
-     * Гейт + сессия (этап 1 онбординга): запрос верифицируется
-     * (member_id + application_token + REST profile), состояние допуска
+     * Гейт + сессия (этап 1 онбординга): состояние допуска
      * (onboarding/pending/active/blocked) и ОДНОРАЗОВЫЙ код сессии уезжают
      * на фронт в query; сырые member_id/т.п. фронту больше не передаются —
      * контекст он получает обменом кода (POST /session/exchange).
-     * Непройденная верификация → redirect state=unauthorized (без кода).
+     * Непройденная проверка → redirect state=unauthorized (без кода).
      */
     async handleAppOpen(
         body: BitrixInstallRequestSource,
         query: BitrixInstallRequestSource,
     ): Promise<MarketplaceRouteResultDto> {
         const payload = parseOpenParams(body, query);
-        const stored = await this.openToken.store(payload);
-        const session = await this.sessionService.openSession(payload);
-
-        const state = session.ok ? (session.state as string) : 'unauthorized';
+        const { status, state, code, reason } = await this.openApp(payload);
         return {
-            status: session.ok ? stored.status : 'fail',
+            status,
             redirectUrl: this.buildRedirectUrl(
                 this.appRedirectUrl,
                 payload,
-                {
-                    status: session.ok ? stored.status : 'fail',
-                    state,
-                    code: session.code,
-                    reason: session.ok ? undefined : session.reason,
-                },
+                { status, state, code, reason },
                 { omitMemberId: true },
             ),
             domain: payload.domain,
@@ -88,6 +96,32 @@ export class MarketplaceRouterService {
             placement: payload.placement,
             state,
         };
+    }
+
+    /** Сначала проверка, потом запись токенов и сессия. */
+    private async openApp(payload: BitrixOpenPayload): Promise<AppOpenOutcome> {
+        const verdict = await this.verifier.verify(payload);
+        if (!verdict.ok) {
+            return {
+                status: 'fail',
+                state: UNAUTHORIZED_STATE,
+                reason: verdict.reason,
+            };
+        }
+        const { request, profile } = verdict;
+        const stored = await this.openToken.store(request);
+        const session = await this.sessionService.openSession(request, profile);
+        return session.ok
+            ? {
+                  status: stored.status,
+                  state: session.state,
+                  code: session.code,
+              }
+            : {
+                  status: 'fail',
+                  state: UNAUTHORIZED_STATE,
+                  reason: session.reason,
+              };
     }
 
     /**

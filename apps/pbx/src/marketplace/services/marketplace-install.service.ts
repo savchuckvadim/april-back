@@ -6,6 +6,7 @@ import {
     BitrixInstallTokenPayload,
     isInstallable,
     parseInstallParams,
+    PortalRequest,
 } from '../lib/parse-install-params.util';
 import {
     failedInstallResult,
@@ -19,6 +20,7 @@ import {
 } from '../persistence/marketplace-install.repository';
 import { MarketplaceEventSyncService } from './marketplace-event-sync.service';
 import { MarketplaceLocalAppService } from './marketplace-local-app.service';
+import { MarketplaceRequestVerifierService } from './marketplace-request-verifier.service';
 import {
     COMPONENT_REASON_BITRIX_ARCHIVE,
     MarketplaceComponentType,
@@ -27,7 +29,9 @@ import {
 
 /**
  * Установка приложения «April» (локальное приложение Битрикс24; тот же
- * конвейер обслуживает и тиражную установку) — пайплайн:
+ * конвейер обслуживает и тиражную установку). Сначала запрос проверяет
+ * MarketplaceRequestVerifierService — до этого портал и установку не
+ * трогаем. Затем пайплайн:
  *
  *  [1] tokens_stored     — портал (member_id-first) + установка + токены;
  *                          правила локального приложения (режим авторизации
@@ -62,6 +66,7 @@ export class MarketplaceInstallService {
     readonly appCode = BITRIX_APP_CODES.GARANT as string;
 
     constructor(
+        private readonly verifier: MarketplaceRequestVerifierService,
         private readonly repository: MarketplaceInstallRepository,
         private readonly eventSync: MarketplaceEventSyncService,
         private readonly localApp: MarketplaceLocalAppService,
@@ -92,34 +97,46 @@ export class MarketplaceInstallService {
             status: 'received',
             payload: maskedJson({ body, query }),
         });
-        return this.runInstallPipeline(payload);
+        if (!isInstallable(payload)) {
+            return this.reject(
+                payload,
+                'Не хватает токенов в запросе установки',
+            );
+        }
+        const verdict = await this.verifier.verify(payload);
+        return verdict.ok
+            ? this.runInstallPipeline(verdict.request)
+            : this.reject(payload, verdict.message);
     }
 
-    /** Полный пайплайн установки (шаги 1–5, см. док-комментарий класса) */
-    private async runInstallPipeline(
+    /**
+     * Установка не принята. Итог — и в журнал: иначе там остаётся только
+     * «получено», и сорванная установка выглядит незаконченной.
+     */
+    private async reject(
         payload: BitrixInstallTokenPayload,
+        message: string,
+    ): Promise<MarketplaceInstallResultDto> {
+        this.logger.warn(
+            `Install rejected: channel=${payload.channel} domain=${payload.domain ?? '-'} — ${message}`,
+        );
+        await this.repository.logEvent({
+            memberId: payload.member_id,
+            domain: payload.domain,
+            event: `INSTALL_${payload.channel.toUpperCase()}`,
+            status: 'error',
+            errorDetail: message,
+        });
+        return failedInstallResult(payload, message);
+    }
+
+    /** Пайплайн установки по проверенному запросу (см. док-комментарий класса) */
+    private async runInstallPipeline(
+        payload: PortalRequest,
     ): Promise<MarketplaceInstallResultDto> {
         const base = failedInstallResult(payload);
-
-        if (!isInstallable(payload)) {
-            const message = 'Не хватает токенов в запросе установки';
-            this.logger.warn(
-                `Install rejected: channel=${payload.channel} domain=${payload.domain ?? '-'} — не хватает токенов`,
-            );
-            // Итог — и в журнал: иначе там остаётся только «получено», и
-            // сорванная установка выглядит незаконченной.
-            await this.repository.logEvent({
-                memberId: payload.member_id,
-                domain: payload.domain,
-                event: `INSTALL_${payload.channel.toUpperCase()}`,
-                status: 'error',
-                errorDetail: message,
-            });
-            return { ...base, message };
-        }
-
-        const domain = payload.domain as string;
-        const accessToken = payload.access_token as string;
+        const domain = payload.domain;
+        const accessToken = payload.access_token;
         let step = 'tokens';
         let installId: string | undefined;
 
@@ -198,7 +215,7 @@ export class MarketplaceInstallService {
                 status: 'processed',
             });
             this.logger.log(
-                `Install completed: domain=${domain} member_id=${payload.member_id ?? '-'} install=${install.id}`,
+                `Install completed: domain=${domain} member_id=${payload.member_id} install=${install.id}`,
             );
             return { ...base, status: 'success', appId: install.id };
         } catch (error) {

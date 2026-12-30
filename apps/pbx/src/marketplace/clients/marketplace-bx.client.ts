@@ -42,6 +42,9 @@ export interface MarketplaceBxCallResult {
     errorDescription?: string;
 }
 
+/** Наш код вместо ответа Битрикса: сервер не ответил. */
+export const BX_NETWORK_ERROR = 'NETWORK_ERROR';
+
 /** Специфичные коды Битрикса «уже сделано» — при переустановке это успех */
 const ALREADY_DONE_ERRORS = new Set([
     'ERROR_HANDLER_ALREADY_EXIST',
@@ -112,7 +115,7 @@ export class MarketplaceBxClient {
             );
             return {
                 ok: false,
-                error: 'NETWORK_ERROR',
+                error: BX_NETWORK_ERROR,
                 errorDescription: message,
             };
         }

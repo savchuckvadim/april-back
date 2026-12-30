@@ -4,12 +4,16 @@ import { isVendorSettingKey, widgetUrlSettingKey } from '@lib/vendor-settings';
 import { MARKETPLACE_WIDGET_CODES } from '../config/marketplace-manifest';
 import { MarketplaceRouterService } from '../services/marketplace-router.service';
 import { MarketplaceOpenTokenService } from '../services/marketplace-open-token.service';
+import { MarketplaceRequestVerifierService } from '../services/marketplace-request-verifier.service';
 import {
     MarketplaceSessionService,
     PortalSessionState,
 } from '../services/marketplace-session.service';
 import { MarketplaceInstallRepository } from '../persistence/marketplace-install.repository';
-import { InstallChannel } from '../lib/parse-install-params.util';
+import {
+    InstallChannel,
+    PortalRequest,
+} from '../lib/parse-install-params.util';
 import { MarketplaceInstallResultDto } from '../dto/marketplace-install.dto';
 
 type RepoMock = jest.Mocked<
@@ -38,6 +42,9 @@ const marketplaceInstall = (over: Record<string, unknown> = {}) => ({
 
 describe('MarketplaceRouterService', () => {
     let service: MarketplaceRouterService;
+    let verifier: jest.Mocked<
+        Pick<MarketplaceRequestVerifierService, 'verify'>
+    >;
     let openToken: jest.Mocked<Pick<MarketplaceOpenTokenService, 'store'>>;
     let sessionService: jest.Mocked<
         Pick<MarketplaceSessionService, 'openSession'>
@@ -54,8 +61,18 @@ describe('MarketplaceRouterService', () => {
         LANG: 'ru',
     };
     const openQuery = { DOMAIN: 'portal.bitrix24.ru' };
+    const profile = { ok: true, id: '7', isAdmin: false };
 
     beforeEach(() => {
+        verifier = {
+            verify: jest.fn(payload =>
+                Promise.resolve({
+                    ok: true,
+                    request: payload as PortalRequest,
+                    profile,
+                }),
+            ),
+        };
         openToken = {
             store: jest.fn().mockResolvedValue({
                 status: 'success',
@@ -79,6 +96,7 @@ describe('MarketplaceRouterService', () => {
         };
 
         service = new MarketplaceRouterService(
+            verifier as unknown as MarketplaceRequestVerifierService,
             openToken as unknown as MarketplaceOpenTokenService,
             sessionService as unknown as MarketplaceSessionService,
             { get: () => undefined } as unknown as ConfigService,
@@ -90,8 +108,17 @@ describe('MarketplaceRouterService', () => {
     it('открытие приложения: токены + сессия; в query — state и code, БЕЗ member_id', async () => {
         const result = await service.handleAppOpen(openBody, openQuery);
 
-        expect(openToken.store).toHaveBeenCalledTimes(1);
-        expect(sessionService.openSession).toHaveBeenCalledTimes(1);
+        const request: unknown = expect.objectContaining({
+            access_token: 'at',
+            domain: 'portal.bitrix24.ru',
+            member_id: 'member-1',
+        });
+        expect(verifier.verify).toHaveBeenCalledWith(request);
+        expect(openToken.store).toHaveBeenCalledWith(request);
+        expect(sessionService.openSession).toHaveBeenCalledWith(
+            request,
+            profile,
+        );
         expect(result.status).toBe('success');
         expect(result.state).toBe(PortalSessionState.ACTIVE);
 
@@ -108,10 +135,11 @@ describe('MarketplaceRouterService', () => {
         expect(url.searchParams.get('member_id')).toBeNull();
     });
 
-    it('верификация не пройдена: state=unauthorized, без code, status=fail', async () => {
-        sessionService.openSession.mockResolvedValue({
+    it('проверка не пройдена: state=unauthorized, без code; в базу ничего не пишем', async () => {
+        verifier.verify.mockResolvedValue({
             ok: false,
             reason: 'rest_verify_failed',
+            message: 'Битрикс24 не подтвердил вход',
         });
 
         const result = await service.handleAppOpen(openBody, openQuery);
@@ -121,6 +149,22 @@ describe('MarketplaceRouterService', () => {
         expect(url.searchParams.get('state')).toBe('unauthorized');
         expect(url.searchParams.get('reason')).toBe('rest_verify_failed');
         expect(url.searchParams.get('code')).toBeNull();
+        expect(openToken.store).not.toHaveBeenCalled();
+        expect(sessionService.openSession).not.toHaveBeenCalled();
+    });
+
+    it('запрос верный, но установка не сохранилась: сессии нет, причина в query', async () => {
+        sessionService.openSession.mockResolvedValue({
+            ok: false,
+            reason: 'not_installed',
+        });
+
+        const result = await service.handleAppOpen(openBody, openQuery);
+
+        expect(result.status).toBe('fail');
+        const url = new URL(result.redirectUrl);
+        expect(url.searchParams.get('state')).toBe('unauthorized');
+        expect(url.searchParams.get('reason')).toBe('not_installed');
     });
 
     /*

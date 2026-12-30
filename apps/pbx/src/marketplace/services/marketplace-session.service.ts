@@ -4,8 +4,11 @@ import { AuthTokenService, Role } from '@lib/auth';
 import { RedisService } from '@/core/redis/redis.service';
 import { BITRIX_APP_CODES } from '@lib/bitrix-setup/app/enums/bitrix-app.enum';
 import { MarketplaceInstallRepository } from '../persistence/marketplace-install.repository';
-import { MarketplaceBxClient } from '../clients/marketplace-bx.client';
-import { BitrixOpenPayload } from '../lib/parse-install-params.util';
+import {
+    BxProfileResult,
+    MarketplaceBxClient,
+} from '../clients/marketplace-bx.client';
+import { PortalRequest } from '../lib/parse-install-params.util';
 
 /**
  * Сессия портала («гейт + сессия», этап 1 задачи
@@ -13,9 +16,8 @@ import { BitrixOpenPayload } from '../lib/parse-install-params.util';
  *
  * Пользователь, открывший приложение в iframe Битрикса, уже аутентифицирован
  * фактом установки — логин не нужен. При каждом открытии:
- *  1) верификация запроса: установка по member_id + сверка application_token
- *     + REST-проверка присланного AUTH_ID живым вызовом `profile`
- *     (закрывает этап 8.3 publication-plan: query больше не на доверии);
+ *  1) запрос проверяет MarketplaceRequestVerifierService — сюда он приходит
+ *     уже проверенным, вместе с профилем пользователя;
  *  2) вычисление состояния допуска (onboarding/pending/active/blocked) из
  *     portals.approval_status и наличия клиента; легаси (NULL) = active;
  *  3) выпуск короткоживущего portal-context JWT (канон AuthUser из
@@ -40,14 +42,11 @@ export enum PortalSessionState {
     BLOCKED = 'blocked',
 }
 
-export interface OpenSessionResult {
-    ok: boolean;
-    state?: PortalSessionState;
-    /** Одноразовый код обмена на portal-context JWT */
-    code?: string;
-    /** Причина отказа (ok=false): not_installed | token_mismatch | rest_verify_failed | no_context */
-    reason?: string;
-}
+export type OpenSessionResult =
+    /** code — одноразовый код обмена на portal-context JWT */
+    | { ok: true; state: PortalSessionState; code: string }
+    /** Установки нет: токены открытия не сохранились или её удалили */
+    | { ok: false; reason: 'not_installed' };
 
 export interface ExchangedSession {
     token: string;
@@ -100,12 +99,11 @@ export class MarketplaceSessionService {
         private readonly redisService: RedisService,
     ) {}
 
-    /** Верификация открытия + выпуск одноразового кода сессии */
-    async openSession(payload: BitrixOpenPayload): Promise<OpenSessionResult> {
-        if (!payload.member_id || !payload.access_token || !payload.domain) {
-            return { ok: false, reason: 'no_context' };
-        }
-
+    /** Одноразовый код сессии для открытия, которое уже проверено */
+    async openSession(
+        payload: PortalRequest,
+        profile: BxProfileResult,
+    ): Promise<OpenSessionResult> {
         const install = await this.repository.findInstallWithClient(
             payload.member_id,
             this.appCode,
@@ -115,31 +113,6 @@ export class MarketplaceSessionService {
                 `Session rejected: установка не найдена (member_id=${payload.member_id})`,
             );
             return { ok: false, reason: 'not_installed' };
-        }
-
-        // Сверка application_token (если обе стороны его знают)
-        const stored = this.repository.getApplicationToken(install);
-        if (
-            stored &&
-            payload.application_token &&
-            stored !== payload.application_token
-        ) {
-            this.logger.warn(
-                `Session rejected: application_token mismatch (member_id=${payload.member_id})`,
-            );
-            return { ok: false, reason: 'token_mismatch' };
-        }
-
-        // REST-верификация присланного AUTH_ID: подделанный/мёртвый не пройдёт
-        const profile = await this.bxClient.getProfile(
-            payload.domain,
-            payload.access_token,
-        );
-        if (!profile.ok) {
-            this.logger.warn(
-                `Session rejected: profile REST failed (domain=${payload.domain}, error=${profile.error ?? '-'})`,
-            );
-            return { ok: false, reason: 'rest_verify_failed' };
         }
 
         const portal = install.portals;
@@ -162,7 +135,7 @@ export class MarketplaceSessionService {
             ...(portal.client_id !== null
                 ? { clientId: Number(portal.client_id) }
                 : {}),
-            // isAdmin проверен живым REST-вызовом profile выше — в токене он
+            // isAdmin пришёл из живого REST-вызова profile — в токене он
             // становится доступен ручкам (смена адреса доставки кода вправе
             // делать только администратор портала).
             isAdmin: profile.isAdmin,

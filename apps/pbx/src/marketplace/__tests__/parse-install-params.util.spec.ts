@@ -1,6 +1,7 @@
 import {
     BITRIX_LOCAL_APP_STATUS,
     getExpiresAtIso,
+    hasPortalContext,
     InstallChannel,
     isInstallable,
     parseExpiresIn,
@@ -80,7 +81,7 @@ describe('parseInstallParams', () => {
         expect(isInstallable(payload)).toBe(true);
     });
 
-    it('ONAPPINSTALL: берёт DOMAIN/member_id/APP_SID из запроса, если их нет в auth', () => {
+    it('ONAPPINSTALL: берёт DOMAIN/member_id/APPLICATION_TOKEN из запроса, если их нет в auth', () => {
         const body = {
             event: 'ONAPPINSTALL',
             auth: JSON.stringify({
@@ -88,13 +89,14 @@ describe('parseInstallParams', () => {
                 refresh_token: 'rt',
             }),
             member_id: 'member-2',
+            APPLICATION_TOKEN: 'app-token',
         };
         const query = { DOMAIN: 'portal.bitrix24.ru', APP_SID: 'sid' };
         const payload = parseInstallParams(body, query);
 
         expect(payload.domain).toBe('portal.bitrix24.ru');
         expect(payload.member_id).toBe('member-2');
-        expect(payload.application_token).toBe('sid');
+        expect(payload.application_token).toBe('app-token');
     });
 
     it('разбирает канал iframe PLACEMENT=DEFAULT (AUTH_ID/REFRESH_ID)', () => {
@@ -104,7 +106,7 @@ describe('parseInstallParams', () => {
             REFRESH_ID: 'rt',
             AUTH_EXPIRES: '3600',
             member_id: 'member-3',
-            APP_SID: 'sid',
+            APPLICATION_TOKEN: 'app-token',
         };
         const query = { DOMAIN: 'portal.bitrix24.ru' };
         const payload = parseInstallParams(body, query);
@@ -113,7 +115,7 @@ describe('parseInstallParams', () => {
         expect(payload.access_token).toBe('at');
         expect(payload.refresh_token).toBe('rt');
         expect(payload.expires_in).toBe(3600);
-        expect(payload.application_token).toBe('sid');
+        expect(payload.application_token).toBe('app-token');
         expect(isInstallable(payload)).toBe(true);
     });
 
@@ -177,12 +179,54 @@ describe('parseInstallParams: реальный payload живого теста 2
         expect(isInstallable(payload)).toBe(true);
     });
 
-    it('без APPLICATION_TOKEN — fallback на APP_SID (старое поведение)', () => {
-        const payload = parseInstallParams(
-            { PLACEMENT: 'DEFAULT', AUTH_ID: 'at', REFRESH_ID: 'rt' },
-            { DOMAIN: 'portal.bitrix24.ru', APP_SID: 'sid' },
+    it('без APPLICATION_TOKEN ключа приложения нет: APP_SID — ID сеанса, он каждый раз новый', () => {
+        const body = { AUTH_ID: 'at', REFRESH_ID: 'rt' };
+        const query = { DOMAIN: 'portal.bitrix24.ru', APP_SID: 'sid' };
+
+        expect(
+            parseInstallParams({ ...body, PLACEMENT: 'DEFAULT' }, query)
+                .application_token,
+        ).toBeUndefined();
+        expect(parseOpenParams(body, query).application_token).toBeUndefined();
+    });
+});
+
+describe('адрес портала в запросе', () => {
+    it.each([
+        ['Portal.Bitrix24.ru', 'portal.bitrix24.ru'],
+        ['https://portal.bitrix24.ru/', 'portal.bitrix24.ru'],
+        ['portal.bitrix24.ru/crm/deal/', 'portal.bitrix24.ru'],
+        ['user@portal.bitrix24.ru', undefined],
+        ['не адрес', undefined],
+    ])('DOMAIN=%s → %s', (raw, expected) => {
+        const query = { DOMAIN: raw };
+        expect(parseOpenParams({}, query).domain).toBe(expected);
+        expect(parseInstallParams({ PLACEMENT: 'DEFAULT' }, query).domain).toBe(
+            expected,
         );
-        expect(payload.application_token).toBe('sid');
+        expect(
+            parseInstallParams(
+                { event: 'ONAPPINSTALL', auth: { domain: raw } },
+                undefined,
+            ).domain,
+        ).toBe(expected);
+    });
+});
+
+describe('hasPortalContext', () => {
+    const full = {
+        channel: InstallChannel.OPEN,
+        domain: 'portal.bitrix24.ru',
+        member_id: 'member-1',
+        access_token: 'at',
+    };
+
+    it('портал и токен названы — запрос можно проверять', () => {
+        expect(hasPortalContext(full)).toBe(true);
+    });
+
+    it.each(['domain', 'member_id', 'access_token'])('нет %s — нельзя', key => {
+        expect(hasPortalContext({ ...full, [key]: undefined })).toBe(false);
     });
 });
 

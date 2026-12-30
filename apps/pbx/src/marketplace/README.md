@@ -35,6 +35,8 @@
 config/marketplace-manifest.ts     Ре-экспорт каталога виджетов (@lib/marketplace-core),
                                    lifecycle-события; регламент изменения — в шапке файла
 lib/parse-install-params.util.ts   Парсер запросов Битрикса (body+query, оба канала)
+lib/portal-address.util.ts         Адрес портала: имя хоста, облако Битрикс24
+lib/request-refusal.const.ts       Причины отказа проверки: коды и тексты для людей
 lib/bitrix-request-logger.middleware.ts  Сквозной лог BitrixInbound (вход/выход)
 lib/mask-payload.util.ts           Маскирование токенов для журнала/логов
 lib/install-finish-page.util.ts    HTML-финал установки (same-origin, BX24.installFinish)
@@ -42,13 +44,19 @@ lib/widget-stub-page.util.ts       HTML-заглушка виджета «При
 lib/admin-key.guard.ts             Guard admin-ручек (X-Admin-Key)
 lib/portal-session.guard.ts        Guard portal-context сессии (Bearer, role=CLIENT)
 clients/marketplace-bx.client.ts   Тонкий REST-клиент Битрикса (stateless; TODO → libs/bitrix)
+clients/bitrix-auth-server.client.ts  Чей это токен: app.info на сервере авторизации Битрикса
+persistence/known-portal.repository.ts  Портал и установка до проверки запроса (только чтение)
 persistence/marketplace-install.repository.ts  Всё хранение (Prisma; токены шифруются;
                                    компонент-статусы делегируются @lib/marketplace-core)
 services/
+  marketplace-request-verifier.service.ts  Проверка запроса установки и открытия (до записи)
+  portal-rename-reporter.service.ts     Портал сменил адрес: журнал + сообщение вендору
+  marketplace-vendor-notifier.service.ts  Сообщения вендору в Telegram (best-effort)
   marketplace-install.service.ts        Пайплайн установки (5 шагов, state machine)
-  marketplace-router.service.ts         Открытия: токены + сессия + redirect на фронты
+  marketplace-router.service.ts         Открытия: проверка → токены → сессия → redirect
                                         + readiness-гейт виджетов (заглушка «не готово»)
-  marketplace-session.service.ts        Гейт+сессия: верификация, JWT, one-time code
+  marketplace-open-token.service.ts     Сохранение токенов из открытия приложения
+  marketplace-session.service.ts        Состояние допуска, JWT, one-time code
   marketplace-onboarding.service.ts     Заявка клиента (организация+email) + уведомление
   marketplace-cabinet.service.ts        Сводка кабинета: продукты + статусы компонентов
   marketplace-product.service.ts        Активация продукта (approve) + dispatch provisioning
@@ -83,8 +91,8 @@ controllers/  install | router | session | onboarding | cabinet | event | admin
 
 | Endpoint | Назначение |
 |---|---|
-| `POST/GET /install` | Установка (ONAPPINSTALL callback + iframe мастера). Пайплайн: [1] портал (member_id-first, fallback domain, дозаполнение legacy) + `marketplace_installs` (токены шифруются crypt.util/APP_KEY) + правила локального приложения (закрепить `bitrix_auth_mode`: новому порталу `app`, действующему `webhook`, если админ не выбирал; секрет `garant_local:<домен>` → `garant_local:mid:<member_id>`) → [2] event.bind-синхронизация → **виджеты НЕ ставятся** (с 07.11.2026: только кнопкой «Обновить виджеты» по списку `app_widgets` портала) → [3] умные сценарии (ставит сам Битрикс из архива карточки; компоненты skipped/bitrix_archive) → [4] агрегат pbx-сущностей pending/awaiting_approval (при переустановке на портале с активным sales — НЕ сбрасывается) → `installed`. Iframe получает **HTML-финал с этого же origin** (redirect на чужой origin ломает installFinish — родитель Битрикса отвечает только зарегистрированному origin; доказано живым тестом 2026-07-14). Пустой GET/HEAD → 200 (валидатор кабинета) |
-| `POST/GET /app` | Основное приложение: свежие токены сохраняются (бесплатный refresh) → верификация (member_id + application_token + REST `profile`) → 302 на кабинет `?domain&lang&status&state&code` (state: onboarding/pending/active/blocked/unauthorized; сырой member_id НЕ передаётся). На state=onboarding в сессию кладётся email из `user.current` (префилл формы) |
+| `POST/GET /install` | Установка (ONAPPINSTALL callback + iframe мастера). Сначала проверка запроса (раздел 3.1), затем пайплайн: [1] портал (member_id-first, fallback domain, дозаполнение legacy) + `marketplace_installs` (токены шифруются crypt.util/APP_KEY) + правила локального приложения (закрепить `bitrix_auth_mode`: новому порталу `app`, действующему `webhook`, если админ не выбирал; секрет `garant_local:<домен>` → `garant_local:mid:<member_id>`) → [2] event.bind-синхронизация → **виджеты НЕ ставятся** (с 07.11.2026: только кнопкой «Обновить виджеты» по списку `app_widgets` портала) → [3] умные сценарии (ставит сам Битрикс из архива карточки; компоненты skipped/bitrix_archive) → [4] агрегат pbx-сущностей pending/awaiting_approval (при переустановке на портале с активным sales — НЕ сбрасывается) → `installed`. Iframe получает **HTML-финал с этого же origin** (redirect на чужой origin ломает installFinish — родитель Битрикса отвечает только зарегистрированному origin; доказано живым тестом 2026-07-14). Пустой GET/HEAD → 200 (валидатор кабинета) |
+| `POST/GET /app` | Основное приложение: проверка запроса (раздел 3.1) → свежие токены сохраняются (бесплатный refresh) → 302 на кабинет `?domain&lang&status&state&code` (state: onboarding/pending/active/blocked/unauthorized; сырой member_id НЕ передаётся). На state=onboarding в сессию кладётся email из `user.current` (префилл формы) |
 | `POST/GET /placement/:code` | Виджеты (коды — закрытый enum из эталона): токены → **readiness-гейт** (агрегат pbx_entities продукта installed? легаси-порталы пропускаются) → 302 на `frontUrl` виджета (адрес — админка → «Подключение» → «Виджеты приложения», ключ `MARKETPLACE_WIDGET_URL_<КОД>`, там же название и места встройки — `MARKETPLACE_WIDGET_TITLE_/PLACES_<КОД>`; запасной путь — env с тем же именем; без деплоя и перепривязки) + `placement_options`; не готов/blocked/удалён → same-origin HTML-заглушка (200) |
 | `POST /session/exchange` | Обмен одноразового кода (Redis, TTL 60с, сжигается) на `{token, state, domain, memberId, user}`; token = portal-context JWT |
 | `GET /onboarding/state`, `POST /onboarding` | Состояние допуска / подача заявки (организация+email). ТОЛЬКО под PortalSessionGuard (Bearer). Заявка идемпотентна, уведомляет вендора (Telegram + журнал) |
@@ -93,6 +101,23 @@ controllers/  install | router | session | onboarding | cabinet | event | admin
 | `POST/GET /hook/list/:code` | Хуки универсальных списков (приёмник-заглушка) |
 | `GET /admin/installs`, `POST /admin/placements/refresh` | Диагностика/раскатка эталона привязок. Guard `X-Admin-Key` (env `MARKETPLACE_ADMIN_KEY`; пусто = выключено). refresh теперь сам освежает access_token (MarketplaceTokenService) |
 | `POST /admin/products/activate`, `POST /admin/provision/refresh` | Активация продукта (approve: допуск + portal_products + dispatch provisioning-джоба; идемпотентно, стабильный jobId) / повторный запуск provisioning. Guard `X-Admin-Key`; дергает apps/admin при approve заявки |
+
+### 3.1. Проверка запроса (`MarketplaceRequestVerifierService`)
+
+`/install` и `/app` проходят одну проверку, и только после неё пишем в базу:
+
+1. **Адрес.** Известный портал — только с сохранённого адреса, новый — только
+   из облака Битрикс24. Адрес портала запрос не меняет: если Битрикс
+   подтвердил переименование, вендор получает сообщение и меняет адрес в
+   карточке портала в админке.
+2. **Токен действует.** Живой вызов `profile` на этом адресе.
+3. **Подключение то же.** `APPLICATION_TOKEN` совпал с сохранённым — принято.
+   Ключ другой или портал новый — владельца токена называет сервер
+   авторизации Битрикса (`app.info`): портал и приложение должны быть те,
+   что у нас. Действующее подключение заменяет только администратор портала.
+
+Причина отказа — в `reason` адреса кабинета, на странице установки и в логе
+(`REQUEST_REFUSAL_MESSAGES`).
 
 ## 4. Статусные оси (не смешивать)
 
@@ -107,7 +132,7 @@ controllers/  install | router | session | onboarding | cabinet | event | admin
 ## 5. Сессия кабинета (Bearer-only, без cookies)
 
 Пользователь в iframe аутентифицирован фактом установки — логин не нужен.
-Каждое открытие `/app`: верификация → portal-context JWT (канон `AuthUser`
+Каждое открытие `/app`: проверка запроса → portal-context JWT (канон `AuthUser`
 из centralized-auth: `role=CLIENT`, `sub=member_id`, `portalId`, `clientId?`;
 подпись `AuthTokenService` из `@lib/auth.forIssuer()`, общий `AUTH_JWT_SECRET`
 → SSO) → в redirect уходит только одноразовый `code` → фронт меняет его на

@@ -10,6 +10,8 @@
  * Утилиты чистые (без Nest/HTTP) — покрываются unit-тестами напрямую.
  */
 
+import { portalHost } from './portal-address.util';
+
 export type BitrixInstallRequestSource = Record<string, unknown> | undefined;
 
 export enum InstallChannel {
@@ -30,7 +32,9 @@ export interface BitrixInstallTokenPayload {
     access_token?: string;
     refresh_token?: string;
     expires_in?: number;
+    /** Имя хоста портала; не адрес (мусор в запросе) — поля нет */
     domain?: string;
+    /** Ключ установки приложения — один и тот же до переустановки */
     application_token?: string;
     member_id?: string;
     /** Выданные права (APPLICATION_SCOPE / auth.scope) */
@@ -62,6 +66,13 @@ function pick(
     key: string,
 ): string | undefined {
     return getStringValue(body, key) ?? getStringValue(query, key);
+}
+
+function pickDomain(
+    body: BitrixInstallRequestSource,
+    query: BitrixInstallRequestSource,
+): string | undefined {
+    return portalHost(pick(body, query, 'DOMAIN')) ?? undefined;
 }
 
 export function parseExpiresIn(value?: string | number): number | undefined {
@@ -115,7 +126,7 @@ function parseEventAuth(
                 : getStringValue(auth, 'expires_in'),
         ),
         application_token: getStringValue(auth, 'application_token'),
-        domain: getStringValue(auth, 'domain'),
+        domain: portalHost(getStringValue(auth, 'domain')) ?? undefined,
         member_id: getStringValue(auth, 'member_id'),
         scope: getStringValue(auth, 'scope'),
     };
@@ -136,8 +147,9 @@ function parseJson(raw: string): unknown {
  *  - в канале EVENT поля из `auth` (application_token, member_id, domain)
  *    приоритетнее верхнеуровневых полей;
  *  - application_token: `APPLICATION_TOKEN` (body iframe-канала, живой лог
- *    2026-07-14) → `auth.application_token` → `APP_SID` (последний fallback:
- *    APP_SID — сессионный ID iframe, НЕ секрет приложения!);
+ *    2026-07-14) / `auth.application_token` (событие). `APP_SID` вместо него
+ *    не берём: это ID сеанса, он новый при каждом открытии, и сохранённый
+ *    ключ приложения с ним никогда бы не совпал;
  *  - `APPLICATION_SCOPE` (iframe) / `auth.scope` (событие) → scope.
  */
 export function parseInstallParams(
@@ -146,8 +158,7 @@ export function parseInstallParams(
 ): BitrixInstallTokenPayload {
     const event = pick(body, query, 'event');
     const placement = pick(body, query, 'PLACEMENT');
-    const domain = pick(body, query, 'DOMAIN');
-    const appSid = pick(body, query, 'APP_SID');
+    const domain = pickDomain(body, query);
     const applicationToken = pick(body, query, 'APPLICATION_TOKEN');
     const scope = pick(body, query, 'APPLICATION_SCOPE');
     const memberId = pick(body, query, 'member_id');
@@ -161,8 +172,7 @@ export function parseInstallParams(
             refresh_token: auth.refresh_token,
             expires_in: auth.expires_in,
             domain: auth.domain ?? domain,
-            application_token:
-                auth.application_token ?? applicationToken ?? appSid,
+            application_token: auth.application_token ?? applicationToken,
             member_id: auth.member_id ?? memberId,
             scope: auth.scope ?? scope,
             lang,
@@ -176,7 +186,7 @@ export function parseInstallParams(
             refresh_token: pick(body, query, 'REFRESH_ID'),
             expires_in: parseExpiresIn(pick(body, query, 'AUTH_EXPIRES')),
             domain,
-            application_token: applicationToken ?? appSid,
+            application_token: applicationToken,
             member_id: memberId,
             scope,
             lang,
@@ -196,6 +206,16 @@ export interface BitrixOpenPayload extends BitrixInstallTokenPayload {
      * {@link BITRIX_LOCAL_APP_STATUS} — локальное, F/D/T/P/S — из Маркета.
      */
     app_status?: string;
+}
+
+/** Запрос, в котором названы портал и токен: его можно проверять. */
+export type PortalRequest = BitrixOpenPayload &
+    Required<Pick<BitrixOpenPayload, 'domain' | 'member_id' | 'access_token'>>;
+
+export function hasPortalContext(
+    payload: BitrixOpenPayload,
+): payload is PortalRequest {
+    return Boolean(payload.domain && payload.member_id && payload.access_token);
 }
 
 /** Поле `status` запроса у локального приложения. */
@@ -218,10 +238,8 @@ export function parseOpenParams(
         access_token: pick(body, query, 'AUTH_ID'),
         refresh_token: pick(body, query, 'REFRESH_ID'),
         expires_in: parseExpiresIn(pick(body, query, 'AUTH_EXPIRES')),
-        domain: pick(body, query, 'DOMAIN'),
-        application_token:
-            pick(body, query, 'APPLICATION_TOKEN') ??
-            pick(body, query, 'APP_SID'),
+        domain: pickDomain(body, query),
+        application_token: pick(body, query, 'APPLICATION_TOKEN'),
         member_id: pick(body, query, 'member_id'),
         scope: pick(body, query, 'APPLICATION_SCOPE'),
         lang: pick(body, query, 'LANG'),

@@ -9,14 +9,9 @@ import { MarketplaceBxClient } from '../clients/marketplace-bx.client';
 import { InstallChannel } from '../lib/parse-install-params.util';
 
 type RepoMock = jest.Mocked<
-    Pick<
-        MarketplaceInstallRepository,
-        'findInstallWithClient' | 'getApplicationToken'
-    >
+    Pick<MarketplaceInstallRepository, 'findInstallWithClient'>
 >;
-type BxMock = jest.Mocked<
-    Pick<MarketplaceBxClient, 'getProfile' | 'getCurrentUserEmail'>
->;
+type BxMock = jest.Mocked<Pick<MarketplaceBxClient, 'getCurrentUserEmail'>>;
 type AuthMock = jest.Mocked<Pick<AuthTokenService, 'sign'>>;
 
 /** In-memory замена Redis-клиенту (set/get/del c EX) */
@@ -52,6 +47,15 @@ const openPayload = {
     application_token: 'app-token',
 };
 
+/** Профиль приходит от проверки запроса. */
+const profile = {
+    ok: true,
+    id: '1',
+    name: 'Иван',
+    lastName: 'Петров',
+    isAdmin: true,
+};
+
 const installWith = (
     approvalStatus: string | null,
     clientId: bigint | null,
@@ -78,16 +82,8 @@ describe('MarketplaceSessionService (гейт + сессия)', () => {
             findInstallWithClient: jest
                 .fn()
                 .mockResolvedValue(installWith('pending', null)),
-            getApplicationToken: jest.fn().mockReturnValue('app-token'),
         };
         bx = {
-            getProfile: jest.fn().mockResolvedValue({
-                ok: true,
-                id: '1',
-                name: 'Иван',
-                lastName: 'Петров',
-                isAdmin: true,
-            }),
             getCurrentUserEmail: jest
                 .fn()
                 .mockResolvedValue('ivan@romashka.ru'),
@@ -120,10 +116,12 @@ describe('MarketplaceSessionService (гейт + сессия)', () => {
                         >
                     >,
                 );
-                const result = await service.openSession(openPayload);
-                expect(result.ok).toBe(true);
-                expect(result.state).toBe(expected);
-                expect(result.code).toBeDefined();
+                const result = await service.openSession(openPayload, profile);
+                expect(result).toEqual({
+                    ok: true,
+                    state: expected,
+                    code: expect.any(String) as string,
+                });
             },
         );
     });
@@ -136,7 +134,7 @@ describe('MarketplaceSessionService (гейт + сессия)', () => {
                 >
             >,
         );
-        await service.openSession(openPayload);
+        await service.openSession(openPayload, profile);
 
         expect(auth.sign).toHaveBeenCalledWith(
             expect.objectContaining({
@@ -144,44 +142,29 @@ describe('MarketplaceSessionService (гейт + сессия)', () => {
                 role: Role.CLIENT,
                 portalId: 7,
                 clientId: 5,
+                isAdmin: true,
+                bitrixUserId: '1',
             }),
         );
     });
 
-    it('установка не найдена → ok=false, not_installed, REST не дёргается', async () => {
+    it('установка не найдена → ok=false, not_installed, токен не выпускается', async () => {
         repo.findInstallWithClient.mockResolvedValue(null);
-        const result = await service.openSession(openPayload);
+        const result = await service.openSession(openPayload, profile);
         expect(result).toEqual({ ok: false, reason: 'not_installed' });
-        expect(bx.getProfile).not.toHaveBeenCalled();
-    });
-
-    it('подложный application_token → ok=false, token_mismatch', async () => {
-        repo.getApplicationToken.mockReturnValue('other-token');
-        const result = await service.openSession(openPayload);
-        expect(result).toEqual({ ok: false, reason: 'token_mismatch' });
-    });
-
-    it('мёртвый AUTH_ID (profile REST упал) → ok=false, rest_verify_failed', async () => {
-        bx.getProfile.mockResolvedValue({
-            ok: false,
-            isAdmin: false,
-            error: 'expired_token',
-        });
-        const result = await service.openSession(openPayload);
-        expect(result).toEqual({ ok: false, reason: 'rest_verify_failed' });
         expect(auth.sign).not.toHaveBeenCalled();
     });
 
     it('exchangeCode: код одноразовый — второй обмен возвращает null', async () => {
-        const opened = await service.openSession(openPayload);
-        expect(opened.code).toBeDefined();
+        const opened = await service.openSession(openPayload, profile);
+        const code = opened.ok ? opened.code : '';
 
-        const first = await service.exchangeCode(opened.code as string);
+        const first = await service.exchangeCode(code);
         expect(first?.token).toBe('signed-jwt');
         expect(first?.memberId).toBe('member-1');
         expect(first?.user.isAdmin).toBe(true);
 
-        const second = await service.exchangeCode(opened.code as string);
+        const second = await service.exchangeCode(code);
         expect(second).toBeNull();
     });
 

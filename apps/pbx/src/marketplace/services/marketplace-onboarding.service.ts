@@ -6,9 +6,7 @@ import {
     Injectable,
     Logger,
     NotFoundException,
-    Optional,
 } from '@nestjs/common';
-import { TelegramService } from '@lib/telegram';
 import { BITRIX_APP_CODES } from '@lib/bitrix-setup/app/enums/bitrix-app.enum';
 import { RedisService } from '@/core/redis/redis.service';
 import { MarketplaceInstallRepository } from '../persistence/marketplace-install.repository';
@@ -18,6 +16,7 @@ import {
     computePortalSessionState,
     PortalSessionState,
 } from './marketplace-session.service';
+import { MarketplaceVendorNotifierService } from './marketplace-vendor-notifier.service';
 import {
     OnboardingApplicationDto,
     OnboardingStateDto,
@@ -55,7 +54,7 @@ export class MarketplaceOnboardingService {
         private readonly repository: MarketplaceInstallRepository,
         private readonly clientRepository: MarketplaceClientRepository,
         private readonly redisService: RedisService,
-        @Optional() private readonly telegramService?: TelegramService,
+        private readonly notifier: MarketplaceVendorNotifierService,
     ) {}
 
     /** Текущее состояние допуска + поданная заявка (для экранов фронта) */
@@ -157,7 +156,7 @@ export class MarketplaceOnboardingService {
             }),
         });
 
-        await this.notifyVendor(
+        await this.notifier.notify(
             [
                 isNew
                     ? '🆕 Новая заявка на подключение «Менеджер Гарант»'
@@ -250,7 +249,7 @@ export class MarketplaceOnboardingService {
             }),
         });
 
-        await this.notifyVendor(
+        await this.notifier.notify(
             [
                 toAnotherAddress
                     ? '📨 Запрос кода подключения НА ДРУГОЙ АДРЕС'
@@ -301,23 +300,6 @@ export class MarketplaceOnboardingService {
             if (error instanceof HttpException) throw error;
             this.logger.warn(
                 `Redis недоступен — лимит запросов кода не проверен: ${error instanceof Error ? error.message : String(error)}`,
-            );
-        }
-    }
-
-    /** Best-effort уведомление вендора (сбой не роняет заявку) */
-    private async notifyVendor(message: string): Promise<void> {
-        if (!this.telegramService) {
-            this.logger.warn(
-                'TelegramService недоступен — уведомление вендору только в журнале',
-            );
-            return;
-        }
-        try {
-            await this.telegramService.sendMessage(message);
-        } catch (error) {
-            this.logger.warn(
-                `Не удалось отправить Telegram-уведомление вендору: ${error instanceof Error ? error.message : String(error)}`,
             );
         }
     }

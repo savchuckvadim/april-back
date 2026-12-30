@@ -28,10 +28,15 @@ import { MarketplaceCabinetService } from './services/marketplace-cabinet.servic
 import { MarketplaceInviteService } from './services/marketplace-invite.service';
 import { MarketplaceLocalAppService } from './services/marketplace-local-app.service';
 import { MarketplaceOpenTokenService } from './services/marketplace-open-token.service';
+import { MarketplaceRequestVerifierService } from './services/marketplace-request-verifier.service';
+import { MarketplaceVendorNotifierService } from './services/marketplace-vendor-notifier.service';
+import { PortalRenameReporterService } from './services/portal-rename-reporter.service';
 import { MarketplaceInstallRepository } from './persistence/marketplace-install.repository';
 import { MarketplaceClientRepository } from './persistence/marketplace-client.repository';
+import { KnownPortalRepository } from './persistence/known-portal.repository';
 import { PortalSessionGuard } from './lib/portal-session.guard';
 import { MarketplaceBxClient } from './clients/marketplace-bx.client';
+import { BitrixAuthServerClient } from './clients/bitrix-auth-server.client';
 import { BitrixRequestLoggerMiddleware } from './lib/bitrix-request-logger.middleware';
 import { AdminKeyGuard } from './lib/admin-key.guard';
 
@@ -81,6 +86,9 @@ import { AdminKeyGuard } from './lib/admin-key.guard';
         MarketplaceAdminController,
     ],
     providers: [
+        MarketplaceRequestVerifierService,
+        PortalRenameReporterService,
+        MarketplaceVendorNotifierService,
         MarketplaceInstallService,
         MarketplaceOpenTokenService,
         MarketplaceRouterService,
@@ -97,12 +105,14 @@ import { AdminKeyGuard } from './lib/admin-key.guard';
         MarketplaceLocalAppService,
         MarketplaceInstallRepository,
         MarketplaceClientRepository,
+        KnownPortalRepository,
         MarketplaceBxClient,
+        BitrixAuthServerClient,
         AdminKeyGuard,
         PortalSessionGuard,
         // TelegramService как провайдер (НЕ TelegramModule: его контроллер
         // открыл бы публичную ручку отправки на api.pbx). Оживляет
-        // @Optional-уведомления вендору (онбординг-заявки).
+        // @Optional-уведомления вендору (MarketplaceVendorNotifierService).
         TelegramService,
     ],
     exports: [MarketplaceInstallService, MarketplaceRouterService],
