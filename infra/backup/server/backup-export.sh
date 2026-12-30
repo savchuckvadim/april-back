@@ -10,6 +10,8 @@
 #   ssh -i <ключ> root@<прод> ping     -> «ok», проверка доступа
 #   ssh -i <ключ> root@<прод> redis    -> всё содержимое Redis (снимок RDB, gzip); нужно переезду, infra/ha/migrate
 #   ssh -i <ключ> root@<прод> redis-ping -> «ok <ключей> <занято байт>», если Redis отвечает
+#   ssh -i <ключ> root@<прод> logs     -> журнал приложений из ClickHouse (формат Native, gzip); нужно переезду
+#   ssh -i <ключ> root@<прод> logs-ping -> «ok <строк> <первый день> <последний день>», если ClickHouse отвечает
 # Ничего не пишет на диск сервера: всё идёт потоком. Секреты не печатает.
 #
 # Настройки — /etc/april-backup/backup.env (600, root):
@@ -21,6 +23,8 @@
 #                                    # чего нет — пропускается. Пусто — список из export_config
 #   REDIS_CONTAINER=mono-redis       # контейнер Redis для частей redis и redis-ping
 #   REDIS_PASSWORD=                  # только если Redis закрыт паролем
+#   LOGS_CONTAINER=mono-clickhouse   # контейнер ClickHouse для частей logs и logs-ping
+#   LOGS_TABLE=logs.app_logs         # таблица журнала (её создаёт infra/clickhouse/init/01-logs.sql)
 # На узле кластера (образец — infra/ha/backup/backup.env.example):
 #   DB_SOURCE=cluster                # дамп из MySQL этого узла; DATABASE_URL не читается вовсе —
 #                                    # в .env узла там старая база. Тогда DUMP_DATABASES обязателен
@@ -38,6 +42,8 @@ MYSQL_CLIENT_IMAGE="${MYSQL_CLIENT_IMAGE:-mysql:8.0}"
 DB_SOURCE="${DB_SOURCE:-url}"
 REDIS_CONTAINER="${REDIS_CONTAINER:-mono-redis}"
 REDIS_PASSWORD="${REDIS_PASSWORD:-}"
+LOGS_CONTAINER="${LOGS_CONTAINER:-mono-clickhouse}"
+LOGS_TABLE="${LOGS_TABLE:-logs.app_logs}"
 CLUSTER_MYSQL_CONTAINER="${CLUSTER_MYSQL_CONTAINER:-cluster-mysql-1}"
 CLUSTER_ENV_FILE="${CLUSTER_ENV_FILE:-/opt/april/cluster/.env}"
 # --single-transaction: без блокировок таблиц InnoDB
@@ -188,6 +194,33 @@ answer_redis_ping() {
     echo "$said"
 }
 
+# ---------- Журнал приложений (ClickHouse) ----------
+# Имя и пароль клиент берёт из окружения самого контейнера (CLICKHOUSE_USER, CLICKHOUSE_PASSWORD):
+# их задаёт compose, поэтому здесь пароля нет ни в настройках, ни в командной строке.
+in_logs() { docker exec "$LOGS_CONTAINER" clickhouse-client "$@" </dev/null; }
+
+need_logs() {
+    case "$LOGS_TABLE" in *[!A-Za-z0-9_.]*) fail "LOGS_TABLE=${LOGS_TABLE}: в имени таблицы только буквы, цифры, «_» и «.»" ;; esac
+    [ "$(docker inspect -f '{{.State.Running}}' "$LOGS_CONTAINER" 2>/dev/null </dev/null || true)" = true ] ||
+        fail "ClickHouse не запущен (контейнер ${LOGS_CONTAINER})"
+}
+
+# Native — родной формат ClickHouse: загрузка на новом месте одной командой INSERT … FORMAT Native,
+# без разбора текста. Срок хранения (30 дней) применит таблица-приёмник.
+export_logs() {
+    need_logs
+    in_logs --query "SELECT * FROM ${LOGS_TABLE} FORMAT Native" | gzip -1
+}
+
+answer_logs_ping() {
+    local said
+    need_logs
+    said=$(in_logs --query "SELECT count(), toDate(min(timestamp)), toDate(max(timestamp)) FROM ${LOGS_TABLE} FORMAT TSV" 2>/dev/null |
+        awk -F'\t' 'NF == 3 { printf "ok %d %s %s\n", $1, $2, $3 }') || said=""
+    [ -n "$said" ] || fail "ClickHouse не отвечает или таблицы ${LOGS_TABLE} нет (контейнер ${LOGS_CONTAINER})"
+    echo "$said"
+}
+
 case "${SSH_ORIGINAL_COMMAND:-${1:-}}" in
     db) export_db ;;
     files) export_files ;;
@@ -195,5 +228,7 @@ case "${SSH_ORIGINAL_COMMAND:-${1:-}}" in
     ping) answer_ping ;;
     redis) export_redis ;;
     redis-ping) answer_redis_ping ;;
-    *) fail "неизвестная команда; можно: db, files, config, ping, redis, redis-ping" ;;
+    logs) export_logs ;;
+    logs-ping) answer_logs_ping ;;
+    *) fail "неизвестная команда; можно: db, files, config, ping, redis, redis-ping, logs, logs-ping" ;;
 esac

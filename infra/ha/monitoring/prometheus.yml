@@ -41,6 +41,23 @@ scrape_configs:
       - {targets: ['10.10.0.2:8080'], labels: {node: node2}}
       - {targets: ['10.10.0.3:8080'], labels: {node: node3}}
 
+  # Метрики самих приложений: запросы, ошибки, очереди, память (/api/metrics каждого приложения каждого узла).
+  # Цели — в targets/apps.yml: номера портов — настройка узла. Образец — targets/apps.example.yml.
+  # Имя цели — node1, а не адрес: на запрос с адресом в Host приложение отвечает 404 (extra_hosts в compose.yml).
+  # Метки app и env ставит само приложение; у того, что не отвечает, их нет — поэтому имя приложения
+  # ещё и в instance (back@node1): по нему видно, кто именно молчит.
+  - job_name: apps
+    metrics_path: /api/metrics
+    file_sd_configs:
+      - files: ['/etc/prometheus/targets/apps*.yml']
+    relabel_configs:
+      - source_labels: [__address__]
+        regex: '(node[0-9]+):[0-9]+'
+        target_label: node
+      - source_labels: [__tmp_app, node]
+        separator: '@'
+        target_label: instance
+
   # Готовность глазами клиента: blackbox запрашивает /api/health/ready у каждого узла по его
   # публичному адресу с именем сервиса в TLS (как сторожа). Цели — в targets/ready.yml на сервере:
   # публичных адресов в репозитории нет. Образец — targets/ready.example.yml.

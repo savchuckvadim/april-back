@@ -1,0 +1,15 @@
+# Общий журнал приложений (сервис clickhouse в compose.yml). uid тот же, что на старом сервере:
+# на него ссылается дашборд «Логи приложений». Значения в кавычках: пароль из одних цифр YAML прочёл бы как число
+apiVersion: 1
+datasources:
+  - name: ClickHouse Logs
+    uid: clickhouse-logs
+    type: grafana-clickhouse-datasource
+    jsonData:
+      host: clickhouse
+      port: 8123
+      protocol: http
+      username: "${LOGS_CLICKHOUSE_USER}"
+      defaultDatabase: logs
+    secureJsonData:
+      password: "${LOGS_CLICKHOUSE_PASSWORD}"

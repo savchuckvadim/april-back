@@ -1,2 +1,4 @@
 #!/usr/bin/env bash
-case "$*" in *' AAAA '*) ;; *) cat "$SIM/dns" ;; esac
+# Ответ для всех имён — $SIM/dns, для одного имени — $SIM/dns.<имя>, если такой файл есть
+file="$SIM/dns.${*: -1}"; [ -e "$file" ] || file="$SIM/dns"
+case "$*" in *' AAAA '*) ;; *) cat "$file" ;; esac

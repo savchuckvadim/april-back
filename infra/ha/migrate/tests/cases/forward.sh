@@ -5,8 +5,10 @@ back() { printf '%s/node%s/opt/april/back' "$SIM" "$1"; }
 
 m run ready --yes
 expect 'готовность: выполнен, строки по всем узлам' 0 'j.ok && goodItems() && ["Первый","Второй","Третий"].every((n) => j.items.some((i) => i.node === n)) && j.summary.includes("1f3d07da") && j.items.filter((i) => i.name === "Почтовый сервер отвечает с узла").length === 3 && j.items.filter((i) => i.name === "Источник карты порталов отвечает с узла").length === 3 && item("Старый сервер отдаёт Redis").node === "Второй"'
+expect 'остающихся имён в настройках нет — строки о них нет' 0 '!item("Имена, оставшиеся") && item("нет ключей других программ").node === "Второй"'
 m run ready --yes;                      expect 'повтор выполненного — отказ' 2 'j.error.includes("уже выполнен")'
-m run ready --yes --again;              expect 'повтор с указанием — можно' 0 'j.ok'
+setting 'MIGRATE_STAY_NAMES="other.example"'
+m run ready --yes --again;              expect 'повтор с указанием — можно; имя, которое остаётся, на старом сервере' 0 'j.ok && item("Имена, оставшиеся на старом сервере").detail === "имён: 1"'
 
 m confirm old-prod-stop --yes "${MARKS_STOP[@]}"
 expect 'старый прод ещё отвечает — подтвердить нельзя' 1 'j.ok === false && bad()[0].detail.includes("ещё отвечает: api.example pages.example")'
@@ -41,9 +43,13 @@ m confirm old-prod-stop --yes --again "${MARKS_STOP[@]}"; expect 'после в�
 
 m confirm smoke --yes "${MARKS_SMOKE[@]}"; expect 'проверка до клиентов: сайты каждого узла' 0 'j.items.filter((i) => i.name === "Живые обновления подключаются").length === 3 && item("Файлы отдаются").ok && j.items.filter((i) => i.name === "Почтовый сервер отвечает из приложений" && i.detail === "2").length === 3 && j.items.filter((i) => i.name === "Источник карты порталов отвечает из приложений" && i.detail === "2").length === 3'
 m check dns;                            expect 'DNS ещё старый — видно куда показывает' 1 'bad()[0].detail.includes("203.0.113.9")'
+cp "$SIM/dns" "$SIM/dns.other.example" # своя запись у имени, которое остаётся
 printf '198.51.100.1\n203.0.113.9\n' > "$SIM/dns"
 m check dns;                            expect 'один из адресов старый — тоже нельзя' 1 'bad().length === 1'
 printf '198.51.100.1\n198.51.100.2\n198.51.100.3\n' > "$SIM/dns"
+mv "$SIM/dns.other.example" "$SIM/own-record"
+m check dns;                            expect 'остающееся имя уехало вместе с общей записью — нельзя, сказано что делать' 1 'bad().length === 1 && bad()[0].name.includes("оставшиеся на старом сервере") && bad()[0].detail.includes("other.example — 198.51.100.1") && bad()[0].detail.includes("завести запись с адресом старого сервера")'
+mv "$SIM/own-record" "$SIM/dns.other.example"
 m confirm dns --yes --checked 'Имена сайтов направлены на узлы'; expect 'DNS переключён' 0 'j.ok'
 if m run after --yes; [ "$RC" = 1 ] && grep -q 'утренние' <<<"$OUT"; then
     pass 'после переезда: утром не начинается (сейчас утро)'

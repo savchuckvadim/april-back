@@ -8,7 +8,8 @@
 api.back.april-app.ru            api      8334   body=150m          # BACK_HOST_PORT
 api.install.april-app.ru         api      8336   body=150m          # PBX_INSTALL_HOST_PORT
 api.kpi-sales.april-app.ru       api      8335   body=150m          # KPI_REPORT_SALES_HOST_PORT
-api.kpi-service.april-app.ru     api      8337   body=150m          # KPI_REPORT_SERVICE_HOST_PORT
+# kpi-service: отчёт строится, пока браузер ждёт ответа; за 120 с большие порталы не успевают
+api.kpi-service.april-app.ru     api      8337   body=150m timeout=300s   # KPI_REPORT_SERVICE_HOST_PORT
 api.admin.april-app.ru           api      8338   body=150m          # ADMIN_HOST_PORT
 api.event-sales.april-app.ru     api      8339   body=150m          # EVENT_SALES_HOST_PORT
 api.event-service.april-app.ru   api      8340   body=150m          # EVENT_SERVICE_HOST_PORT

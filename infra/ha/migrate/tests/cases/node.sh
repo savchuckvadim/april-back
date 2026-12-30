@@ -53,3 +53,24 @@ sed -i 's/|running$/|exited/' "$SIM/node1/sim/back"; date +%s > "$SIM/node1/var/
 load
 check_that 'загрузка на узел, который уже работал, — отказ на самом узле' grep -q 'новые данные клиентов' "$job_out/out"
 check_that 'база цела' not test -e "$SIM/db.log"
+
+# Без rsync загрузка обрывалась на раскладке ключей, когда база уже заменена. Там, где rsync стоит в системе, не проверить
+if ! command -v rsync >/dev/null; then
+    new_sim
+    n 'check-ready 20'
+    check_that 'программы узла на месте' said ok 'Программы для переезда установлены' ''
+    WITH_TOOLS="$NODE_EXTRA"; NODE_EXTRA="$STUBS/only-flock:"
+    n 'check-load 20'
+    check_that 'нет rsync — видно до загрузки' said fail 'Программы для переезда установлены' 'не хватает: rsync'
+    NODE_EXTRA="$WITH_TOOLS"
+fi
+
+new_sim
+( HERE="$HERE/.."; ROOT="$SIM/node1"; BACK="$ROOT/opt/april/back"; . "$HERE/node/files.sh"; NAMES="$SIM/names"; mkdir -p "$NAMES/папка" "$NAMES/спор"
+  two=$(printf 'договор\xd0\xb8\xcc\x86.doc'); one=$(printf 'договор\xd0\xb9.doc')
+  echo 1 > "$NAMES/папка/$two"; echo 2 > "$NAMES/$two"; echo 2 > "$NAMES/$one"
+  plain_names "$NAMES" > /dev/null || exit 1
+  [ -f "$NAMES/папка/$one" ] && [ ! -e "$NAMES/папка/$two" ] && [ -f "$NAMES/$one" ] && [ ! -e "$NAMES/$two" ] || exit 2
+  echo 3 > "$NAMES/спор/$two"; echo 4 > "$NAMES/спор/$one"
+  ! plain_names "$NAMES" > /dev/null 2>&1 && [ "$(cat "$NAMES/спор/$two")" = 3 ] || exit 3 )
+check_that 'имена файлов копии — в одной записи, разные файлы не теряются' [ $? = 0 ]

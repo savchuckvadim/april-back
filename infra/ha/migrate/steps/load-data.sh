@@ -9,6 +9,7 @@ step_check() {
     on_all 'Проверить узел' check-load "$MIN_FREE_GB"
     check_proven_copy
     check_proven_redis
+    check_redis_foreign # отказ нужен здесь, до замены базы: в самой загрузке Redis он пришёл бы слишком поздно
 }
 step_run() {
     local others="" n
