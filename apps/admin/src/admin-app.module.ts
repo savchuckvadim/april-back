@@ -4,6 +4,7 @@ import { DeletionAdminModule } from './deletion/deletion-admin.module';
 import { AdminAppModule } from './app/app.module';
 import { AdminPortalModule } from './portal/portal.module';
 import { PortalBitrixLoadModule } from './portal/bitrix-load/portal-bitrix-load.module';
+import { PortalSourceCheckModule } from './portal/source-check/portal-source-check.module';
 import { BtxDealModule } from './portal/btx-deals/btx-deal.module';
 import { BtxLeadModule } from './portal/btx-leads/btx-lead.module';
 import { BtxCompanyModule } from './portal/btx-companies/btx-company.module';
@@ -111,6 +112,9 @@ import {
         AdminAppModule,
         AdminPortalModule,
         PortalBitrixLoadModule,
+        // Сверка карты портала Laravel со своей сборкой перед переводом портала
+        // (настройка portal_source): только чтение.
+        PortalSourceCheckModule,
         BtxDealModule,
         BtxLeadModule,
         BtxCompanyModule,

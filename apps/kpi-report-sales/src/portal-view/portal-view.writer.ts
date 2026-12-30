@@ -1,9 +1,9 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { PortalService } from '@lib/portal-lib/portal/portal.service';
 import {
     EnumPortalAppCode,
     PortalAppSettingsService,
 } from '@lib/portal-lib/store/app-settings';
+import { PortalStoreService } from '@lib/portal-lib/store/portal-store.service';
 import type {
     PortalViewSettingsPatch,
     PortalViewState,
@@ -19,7 +19,7 @@ import { viewFromSettings } from './portal-view.util';
 export class PortalViewWriter {
     constructor(
         private readonly appSettings: PortalAppSettingsService,
-        private readonly portals: PortalService,
+        private readonly portals: PortalStoreService,
     ) {}
 
     async write(
@@ -33,7 +33,7 @@ export class PortalViewWriter {
             );
         }
         const saved = await this.appSettings.save(
-            portal.id,
+            Number(portal.id),
             EnumPortalAppCode.kpiSales,
             patch,
         );

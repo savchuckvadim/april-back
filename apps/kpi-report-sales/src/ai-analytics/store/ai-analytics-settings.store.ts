@@ -1,12 +1,12 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from 'generated/prisma';
 import { AiService } from '@lib/call-lib';
-import { PortalService } from '@lib/portal-lib/portal/portal.service';
 import {
     EnumPortalAppCode,
     PortalAppSettingsPatch,
     PortalAppSettingsService,
 } from '@lib/portal-lib/store/app-settings';
+import { PortalStoreService } from '@lib/portal-lib/store/portal-store.service';
 import { parseAiLevels } from '@lib/sales-ai-analytics/settings/ai-settings.parse';
 import type { AiSettingsKeyName } from '@lib/sales-ai-analytics/settings/ai-settings.types';
 import {
@@ -104,7 +104,7 @@ export class AiAnalyticsSettingsStore {
     constructor(
         private readonly aiService: AiService,
         private readonly appSettings: PortalAppSettingsService,
-        private readonly portals: PortalService,
+        private readonly portals: PortalStoreService,
     ) {}
 
     /**
@@ -158,7 +158,7 @@ export class AiAnalyticsSettingsStore {
                 `Портал ${domain} не найден — настройки сохранять некуда`,
             );
         }
-        return portal.id;
+        return Number(portal.id);
     }
 
     /** Сохраняет полный список уровней в ais; возвращает id записи. */

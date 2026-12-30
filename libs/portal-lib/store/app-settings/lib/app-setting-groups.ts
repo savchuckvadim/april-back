@@ -121,6 +121,14 @@ export const PORTAL_APP_SETTING_GROUPS = {
             'установленными вручную.',
         links: [],
     },
+    portal_map: {
+        title: 'Карта портала: поля, стадии и номера в Битрикс24',
+        description:
+            'Откуда серверы берут соответствие наших кодов номерам полей, ' +
+            'стадий и смарт-процессов портала: со старого сервера Laravel ' +
+            'или из нашей базы.',
+        links: [LINK.dealFields, LINK.companyFields, LINK.leadFields],
+    },
     people_parts: {
         title: 'Сотрудники: принадлежность',
         description:
@@ -593,6 +601,7 @@ const GROUP_RULES: Record<EnumPortalAppCode, readonly GroupRule[]> = {
                 'entities_installed_manually',
             ],
         },
+        { group: 'portal_map', codes: ['portal_source'] },
         {
             group: 'people_parts',
             codes: Object.values(PEOPLE_PART_SETTING_CODES),

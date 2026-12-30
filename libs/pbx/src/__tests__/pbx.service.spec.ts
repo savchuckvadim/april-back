@@ -23,9 +23,7 @@ type FactoryMock = jest.Mocked<Pick<BitrixServiceFactory, 'create'>>;
 type SettingsMock = jest.Mocked<
     Pick<PortalAppSettingsService, 'resolve' | 'resolveWithStored'>
 >;
-type PortalServiceMock = jest.Mocked<
-    Pick<PortalService, 'getPortalByDomain' | 'getModelByDomain'>
->;
+type PortalServiceMock = jest.Mocked<Pick<PortalService, 'getPortalByDomain'>>;
 type TokenMock = jest.Mocked<
     Pick<MarketplaceTokenService, 'hasActiveInstall' | 'getFreshAccessToken'>
 >;
@@ -98,7 +96,6 @@ describe('PBXService.init (marketplace-ветка vs legacy)', () => {
         };
         portalService = {
             getPortalByDomain: jest.fn().mockResolvedValue(LEGACY_PORTAL),
-            getModelByDomain: jest.fn().mockResolvedValue(portalModelInstance),
         };
         modelFactory = {
             create: jest.fn().mockReturnValue(portalModelInstance),
@@ -187,6 +184,56 @@ describe('PBXService.init (marketplace-ветка vs legacy)', () => {
 
             expect(portalService.getPortalByDomain).toHaveBeenCalledTimes(1);
         });
+    });
+
+    describe('портал на своей сборке (portal_source = own)', () => {
+        const OWN_PORTAL = {
+            domain: 'legacy.bitrix24.ru',
+            key: 'rest/1/nestcode',
+            deals: [{ id: 1 }],
+            measures: [],
+        } as unknown as IPortal;
+
+        beforeEach(() => {
+            settings.resolve.mockResolvedValue({
+                ...portalDefaults,
+                portalSource: 'own',
+            });
+            builder.buildByDomain.mockResolvedValue(OWN_PORTAL);
+        });
+
+        it('вебхук: карта и ключ свои, Laravel не вызывается', async () => {
+            const result = await build().init('legacy.bitrix24.ru');
+
+            expect(portalService.getPortalByDomain).not.toHaveBeenCalled();
+            expect(result.portal).toEqual(OWN_PORTAL);
+            expect(modelFactory.create).toHaveBeenCalledWith(result.portal);
+            expect(factory.create).toHaveBeenCalledWith(
+                expect.objectContaining({ key: 'rest/1/nestcode' }),
+                BxAuthType.HOOK,
+            );
+        });
+
+        it('приложение: карта своя, Laravel не вызывается', async () => {
+            token.hasActiveInstall.mockResolvedValue(true);
+
+            const result = await build().init('mp.bitrix24.ru');
+
+            expect(portalService.getPortalByDomain).not.toHaveBeenCalled();
+            expect(result.portal.deals).toHaveLength(1);
+        });
+    });
+
+    it('Laravel не ответил, в nestKey вебхук — запрос портала не падает', async () => {
+        portalService.getPortalByDomain.mockRejectedValue(new Error('timeout'));
+        builder.buildByDomain.mockResolvedValue({
+            ...INTERNAL_PORTAL,
+            key: 'rest/1/nestcode',
+        });
+
+        const result = await build().init('legacy.bitrix24.ru');
+
+        expect(result.portal.key).toBe('rest/1/nestcode');
     });
 
     it('legacy-домен: прежний HOOK-путь через online-API', async () => {

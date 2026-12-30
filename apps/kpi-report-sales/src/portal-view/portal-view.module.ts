@@ -3,6 +3,7 @@ import { PBXModule } from 'src/modules/pbx/pbx.module';
 import { PortalSessionModule } from '@lib/auth';
 import { MethodologyModule } from '@lib/call-lib';
 import { PortalAppSettingsModule } from '@lib/portal-lib/store/app-settings';
+import { PortalStoreModule } from '@lib/portal-lib/store/portal-store.module';
 import { EventTagTitlesReader } from '../report';
 import { CallListPointsProvider } from '../ai-analytics/calls/calls-list-points.provider';
 import { AiAnalyticsCoreModule } from '../ai-analytics/core/ai-analytics-core.module';
@@ -37,6 +38,8 @@ import { PortalViewWriter } from './portal-view.writer';
         PBXModule,
         PortalSessionModule,
         PortalAppSettingsModule,
+        // id портала по домену для записи настроек (модуль без контроллеров)
+        PortalStoreModule,
         PortalViewReaderModule,
         MethodologyModule,
         AiAnalyticsCoreModule,

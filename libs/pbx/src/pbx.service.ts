@@ -16,8 +16,9 @@ import { knownPortals } from '@lib/metrics/portal-requests/known-portals';
 import { PortalAppSettingsService } from '@lib/portal-lib/store/app-settings';
 import { PortalRateLimitResolver } from './lib/portal-rate-limit.resolver';
 import { PortalBitrixAuthModeResolver } from './lib/portal-bitrix-auth-mode.resolver';
-import { fillPortalGapsFromInternal } from './lib/portal-gap-fill';
 import { MarketplacePortalResolver } from './lib/marketplace-portal.resolver';
+import { PortalSnapshotResolver } from './lib/portal-snapshot.resolver';
+import { PortalSourceResolver } from './lib/portal-source.resolver';
 import { PBX_INIT_STEP, countInit, timeInitStep } from './lib/pbx-init-metrics';
 
 /**
@@ -36,17 +37,18 @@ const INTERNAL_PORTAL_TTL_MS = 60_000;
  *    (MarketplacePortalResolver), но запросы идут токеном. Отключается
  *    env PBX_MARKETPLACE_AUTH_FIRST=false.
  *
- * 2. LEGACY: портал из online-API (кэш Redis) + вебхук (BxAuthType.HOOK) —
- *    без изменений.
+ * 2. LEGACY: вебхук (BxAuthType.HOOK). Карта портала — слепок online-API
+ *    (кэш Redis) или своя сборка из БД, по настройке портала `portal_source`
+ *    (PortalSnapshotResolver).
  *
  * Инстанс bitrix создаётся per-call и НЕ оседает в this (batch-команды
  * копятся в том инстансе, который вернул init — см. правила проекта).
  *
  * init() дополнительно отдаёт `internalPortal` — локально собранную из БД
- * модель IPortal (backend-builder). Это задел для отказа от внешнего Laravel-
- * портала: пока внешний (`portal`) и внутренний (`internalPortal`) отдаются
- * оба, потребители переключаются на внутренний поштучно. Сборка best-effort:
- * если локальных данных нет — internalPortal = undefined, init не падает.
+ * модель IPortal (backend-builder). У портала с `portal_source = own` она же
+ * приходит и в `portal`: так порталы по одному уходят со слепка Laravel.
+ * Сборка best-effort: если локальных данных нет — internalPortal = undefined,
+ * init не падает.
  */
 @Injectable()
 export class PBXService {
@@ -76,11 +78,21 @@ export class PBXService {
             appSettings,
             this.logger,
         );
+        const sources = new PortalSourceResolver(appSettings, this.logger);
+        this.snapshots = new PortalSnapshotResolver(
+            portal,
+            sources,
+            this.logger,
+        );
         this.marketplacePortals = new MarketplacePortalResolver(
             portal,
+            sources,
             this.logger,
         );
     }
+
+    /** Карта портала для вебхука: слепок Laravel или своя сборка. */
+    private readonly snapshots: PortalSnapshotResolver;
 
     /** Модель портала для OAuth-пути — та же, что на вебхуке. */
     private readonly marketplacePortals: MarketplacePortalResolver;
@@ -171,21 +183,9 @@ export class PBXService {
             return this.initMarketplace(domain, internalPortal);
         }
 
-        const externalPortal = await timeInitStep(
-            PBX_INIT_STEP.externalPortal,
-            () => this.portal.getPortalByDomain(domain),
+        const portal = await timeInitStep(PBX_INIT_STEP.externalPortal, () =>
+            this.snapshots.resolve(domain, internalPortal),
         );
-        // Внешний слепок бывает неполным — пустые секции берутся из
-        // локальной сборки (правило — fillPortalGapsFromInternal).
-        const { portal, filled } = fillPortalGapsFromInternal(
-            externalPortal,
-            internalPortal,
-        );
-        if (filled.length) {
-            this.logger.log(
-                `[portal] ${domain}: внешний слепок неполон (${filled.join(', ')}) — данные взяты из локальной сборки (БД)`,
-            );
-        }
         const PortalModel = await timeInitStep(PBX_INIT_STEP.portalModel, () =>
             this.modelFactory.create(portal),
         );
@@ -224,7 +224,7 @@ export class PBXService {
         // Потребитель считает модель неполной — локальная сборка тоже
         // перечитывается из БД, а не берётся из минутного кэша.
         this.internalPortalCache.delete(domain);
-        await this.portal.refreshByDomain(domain);
+        await this.snapshots.refresh(domain);
         return this.init(domain, authType);
     }
 

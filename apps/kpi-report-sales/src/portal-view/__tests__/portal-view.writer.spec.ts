@@ -1,9 +1,9 @@
 import { NotFoundException } from '@nestjs/common';
-import type { PortalService } from '@lib/portal-lib/portal/portal.service';
 import {
     EnumPortalAppCode,
     type PortalAppSettingsService,
 } from '@lib/portal-lib/store/app-settings';
+import type { PortalStoreService } from '@lib/portal-lib/store/portal-store.service';
 import { PortalViewWriter } from '../portal-view.writer';
 import { DEFAULT_VIEW, DOMAIN, settingValues } from './portal-view.fixtures';
 
@@ -12,7 +12,7 @@ function build() {
     const portals = { getPortalByDomain: jest.fn() };
     const writer = new PortalViewWriter(
         appSettings as unknown as PortalAppSettingsService,
-        portals as unknown as PortalService,
+        portals as unknown as PortalStoreService,
     );
     return { writer, appSettings, portals };
 }
@@ -26,7 +26,7 @@ const patch = {
 describe('PortalViewWriter', () => {
     it('пишет патч в ключи kpi-sales портала и возвращает вид отчёта после записи', async () => {
         const { writer, appSettings, portals } = build();
-        portals.getPortalByDomain.mockResolvedValue({ id: 15 });
+        portals.getPortalByDomain.mockResolvedValue({ id: '15' });
         appSettings.save.mockResolvedValue(
             settingValues({
                 reportViewChartsEnabled: false,

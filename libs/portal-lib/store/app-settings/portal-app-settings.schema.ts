@@ -71,6 +71,10 @@ import {
 } from './lib/report-sheet.const';
 import { TRANSCRIPTION_CHUNKING_DEFAULTS } from './lib/transcription-chunking.const';
 import { EVENT_TAG_LIMITS } from './lib/event-tags.const';
+import {
+    PORTAL_SOURCE,
+    PORTAL_SOURCE_DEFAULT,
+} from './lib/portal-source.const';
 
 /** Статусы движения сделок словами — для описаний настроек. */
 const DEAL_MOVEMENT_STATUS_LIST_TEXT = (
@@ -327,6 +331,26 @@ export const PORTAL_APP_SETTINGS_SCHEMA = {
                     code: 'auto',
                     name: 'Автоматически: приложение, если установлено',
                 },
+            ],
+        }),
+        // Уход со слепка Laravel (29.12.2026): читает PBXService.init, кэш
+        // минута. Порталы переводятся по одному, возврат — тем же ключом.
+        portalSource: setting({
+            code: 'portal_source',
+            name: 'Откуда серверы берут карту портала',
+            description:
+                'Карта портала — какому полю, стадии, смарт-процессу и ' +
+                'списку Битрикс24 соответствует каждый наш код. «Laravel» — ' +
+                'как раньше: со старого сервера, пробелы дополняются из ' +
+                'нашей базы. «Своя сборка» — целиком из нашей базы, старый ' +
+                'сервер не нужен. Перед переключением сверьте две карты: ' +
+                'POST admin/portal-source-check/{portalId}. Переключение и ' +
+                'возврат действуют в течение минуты.',
+            type: 'string',
+            default: PORTAL_SOURCE_DEFAULT,
+            options: [
+                { code: PORTAL_SOURCE.laravel, name: 'Laravel (как раньше)' },
+                { code: PORTAL_SOURCE.own, name: 'Своя сборка из базы' },
             ],
         }),
         enabledParts: setting({

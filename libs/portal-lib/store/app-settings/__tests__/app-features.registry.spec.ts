@@ -44,6 +44,7 @@ const NOT_FEATURE_GROUPS: readonly PortalAppSettingGroupCode[] = [
     'portal_app',
     'people_parts',
     'portal_bitrix_limits',
+    'portal_map',
     'support_monitor',
     'sales_visibility',
     'other',
