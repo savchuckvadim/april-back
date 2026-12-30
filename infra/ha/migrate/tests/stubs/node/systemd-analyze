@@ -1,0 +1,2 @@
+#!/usr/bin/env bash
+printf '# /etc/systemd/journald.conf\n[Journal]\n#SystemMaxUse=\n\n# /etc/systemd/journald.conf.d/90-april.conf\n[Journal]\nSystemMaxUse=500M\n'

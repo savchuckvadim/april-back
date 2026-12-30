@@ -1,0 +1,2 @@
+#!/usr/bin/env bash
+printf 'Status: active\nLogging: on (low)\nDefault: deny (incoming), allow (outgoing), deny (routed)\n'

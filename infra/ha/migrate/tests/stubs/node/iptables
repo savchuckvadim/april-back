@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Цепочка DOCKER-USER узла — строки в sim/docker-user, в том же виде, что печатает iptables -S
+F="$MIGRATE_NODE_ROOT/sim/docker-user"
+case "$1" in
+    -S) echo '-N DOCKER-USER'; cat "$F" 2>/dev/null ;;
+    -I) shift 3; { echo "-A DOCKER-USER $*"; cat "$F" 2>/dev/null; } > "$F.new"; mv "$F.new" "$F" ;;
+    -D) shift 2; grep -vxF -- "-A DOCKER-USER $*" "$F" > "$F.new"; mv "$F.new" "$F" ;;
+    -N) exit 1 ;;
+esac
+exit 0

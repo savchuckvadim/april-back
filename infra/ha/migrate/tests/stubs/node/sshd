@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Правила входа для root снаружи — sim/sshd. Без -C настоящий sshd не учёл бы блоки Match — тут это отказ
+case "$*" in '-T -C user=root,'*) ;; *) exit 1 ;; esac
+cat "$MIGRATE_NODE_ROOT/sim/sshd" 2>/dev/null || printf 'permitrootlogin without-password\npasswordauthentication no\nkbdinteractiveauthentication no\n'
