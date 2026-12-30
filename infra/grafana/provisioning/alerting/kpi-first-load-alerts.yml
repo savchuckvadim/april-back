@@ -1,6 +1,8 @@
 # Тревоги по замерам отчёта KPI: первые загрузки, ворота нашей базы, очередь.
-# Контакт и корневая политика уведомлений заданы в bitrix-alerts.yml — здесь
-# только правила (второй блок policies перетёр бы первый).
+# Контакт и корневая политика уведомлений заданы в contact.yml — здесь
+# только правила (второй блок policies перетёр бы первый). Файл подключает и
+# сервер мониторинга узлов (infra/ha/monitoring/compose.yml): там у каждого
+# приложения три экземпляра, по одному на узел.
 # В Telegram уходит только название и summary, поэтому «что посмотреть» и
 # ссылка на экран — в нём.
 # События редкие: у каждого правила порог по числу событий. «cur unless offset»
@@ -160,6 +162,7 @@ groups:
               expr: >-
                 sum by (queue) (((queue_jobs_stalled_total{} unless queue_jobs_stalled_total{} offset 15m) * 1 or increase(queue_jobs_stalled_total{}[15m])))
                 unless on () (time() - max(process_start_time_seconds{app="kpi-report-sales"}) < 1200)
+                unless on () (count(last_over_time(process_start_time_seconds{app="kpi-report-sales"}[20m])) > count(process_start_time_seconds{app="kpi-report-sales"}))
               instant: true
               range: false
           - refId: B
@@ -188,4 +191,6 @@ groups:
           description: >-
             Воркер перестал отвечать по задаче, хотя приложение не перезапускалось.
             Первые 20 минут после старта kpi-report-sales не считаются: выкладка
-            обрывает задачи, и они выполняются заново сами.
+            обрывает задачи, и они выполняются заново сами. То же, если
+            экземпляр приложения пропал, а другие работают: на трёх узлах
+            брошенную задачу находит сосед, пока прежний ещё запускается.

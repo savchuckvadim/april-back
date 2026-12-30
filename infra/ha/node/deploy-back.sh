@@ -14,7 +14,8 @@
 # Настройки узла лежат ВНЕ каталога infra (его целиком заменяет выкладка):
 #   /opt/april/back/.env        окружение приложений — то же, что корневой .env прода
 #   /opt/april/back/ports.env   порты приложений на 127.0.0.1 (по infra/compose/ports.env.example)
-#   /opt/april/back/node.env    своё у узла: NODE_ID, WG_IP, GHCR_OWNER, HA_DATABASE_URL, HA_REDIS_PASSWORD
+#   /opt/april/back/node.env    своё у узла: NODE_ID, WG_IP, GHCR_OWNER, HA_DATABASE_URL, HA_REDIS_PASSWORD,
+#                               HA_CLICKHOUSE_URL и HA_PROMETHEUS_URL — если журнал и метрики на сервере мониторинга
 set -euo pipefail
 
 TAG="${1:?укажи тег образов (sha коммита)}"
@@ -55,6 +56,13 @@ clean_images() {
 CONFIG_JSON="$(compose config --format json)"
 ALL_APPS="$(jq -r '.services | to_entries[] | select((.value.image // "") | test("/april-")) | .key' <<<"$CONFIG_JSON" | sort | tr '\n' ' ')"
 [ -n "$ALL_APPS" ] || die "не удалось прочитать список приложений из compose"
+# Куда приложения пишут журнал: свой ClickHouse узла (значение по умолчанию в compose.ha.yml) или общий.
+# В адресе общего нужны имя и пароль: без них приложения пойдут туда с паролем своего, получат отказ,
+# и журнал пропадёт молча
+LOCAL_LOGS=http://clickhouse:8123
+LOGS_URL="$(jq -r '.services.back.environment.CLICKHOUSE_URL // ""' <<<"$CONFIG_JSON")"
+[ "$LOGS_URL" = "$LOCAL_LOGS" ] || [[ "$LOGS_URL" =~ ^http://[^:@/]+:[^:@/]+@[^@/]+(/|$) ]] ||
+    die "HA_CLICKHOUSE_URL в node.env — нужен вид http://<имя>:<пароль>@10.10.0.10:8123/logs"
 if [ "$1" = all ]; then ASKED_ALL=1; APPS="$ALL_APPS"; else ASKED_ALL=0; APPS="$*"; fi
 for app in $APPS; do
     case " $ALL_APPS " in *" $app "*) ;; *) die "нет приложения «$app». Есть: $ALL_APPS" ;; esac
@@ -134,7 +142,8 @@ clean_images
 
 # Вспомогательные сервисы: приложения стартуют с --no-deps и сами их не поднимут.
 # Redis, Prometheus и Grafana на узле не запускаются (compose.ha.yml): Redis кластерный, мониторинг — на своём сервере
-compose up -d gotenberg clickhouse node-exporter
+compose up -d gotenberg node-exporter
+[ "$LOGS_URL" != "$LOCAL_LOGS" ] || compose up -d clickhouse
 compose up -d cadvisor || log "cadvisor не поднялся — метрик по контейнерам с этого узла не будет"
 
 for app in $APPS; do
@@ -149,6 +158,22 @@ for app in $APPS; do
     wait_healthy "$app" || die "$app не поднялся — выкладка остановлена. Откат: $0 <прошлый тег> $app"
     log "$app: скачивание $((pulled - started)) с, запуск $(($(date +%s) - pulled)) с"
 done
+
+# Журнал общий — свой ClickHouse больше не нужен. Убираем его последним: приложение, которое не обновилось
+# в этот раз, до перезапуска пишет по прежнему адресу. Том с прежним журналом остаётся (rm без -v)
+if [ "$LOGS_URL" != "$LOCAL_LOGS" ]; then
+    writers=""
+    for app in $ALL_APPS; do
+        # Не grep -q: он закрыл бы трубу раньше, чем docker допишет, и pipefail счёл бы это ошибкой
+        if docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "app-$app" 2>/dev/null |
+            grep -xF "CLICKHOUSE_URL=$LOCAL_LOGS" >/dev/null; then writers="$writers $app"; fi
+    done
+    if [ -n "$writers" ]; then
+        log "свой ClickHouse узла пока работает: в него ещё пишут$writers. Уберётся выкладкой, которая обновит и их"
+    else
+        compose rm -sf clickhouse || log "свой ClickHouse узла не убрался — уберёт следующая выкладка"
+    fi
+fi
 
 clean_images
 compose ps --format 'table {{.Name}}\t{{.Status}}'
