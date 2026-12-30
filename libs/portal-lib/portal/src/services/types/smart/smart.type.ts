@@ -1,6 +1,5 @@
 export type SmartType =
     | 'service_offer'
-    | 'service_month'
     // Excel-шаблон смарта презентаций (install/sales/smart/presentation).
     | 'presentation'
     | 'service_act'

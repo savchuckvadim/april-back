@@ -6,7 +6,7 @@ import { CallingEventType } from '../types/calling-event.enum';
 import { ServiceCompanyFieldCode as Field } from '../types/service-company-field.enum';
 import { CallEventContext } from './call-event.context';
 import { deadlineText, OpenTask } from './open-tasks.util';
-import { toShortDateTime } from './service-dates.util';
+import { isSameMonth, toShortDateTime } from './service-dates.util';
 
 /** Поля компании по кодам. Те же поля с теми же именами есть у сделки. */
 export type ClientFields = Partial<Record<Field, BatchFieldValue>>;
@@ -73,9 +73,15 @@ export class ClientFieldsBuilder {
         return this.history().includes(this.historyEntry());
     }
 
-    /** Исходящих коммуникаций за месяц — сколько в карточке сейчас. */
+    /**
+     * Исходящих коммуникаций за месяц — сколько в карточке сейчас. Последний
+     * звонок был в прошлом месяце — счёт начинается заново.
+     */
     get factCount(): number {
-        return this.count(Field.ork_communication_fact_count);
+        const lastCall = this.current(Field.ork_last_call_date);
+        return isSameMonth(lastCall, this.ctx.receivedAt)
+            ? this.count(Field.ork_communication_fact_count)
+            : 0;
     }
 
     build(): ClientFields {

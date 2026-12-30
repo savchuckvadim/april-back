@@ -1,5 +1,9 @@
 import { BitrixDateTime, ETimeZone } from '@lib/shared/lib/date';
-import { monthRange, toShortDateTime } from '../lib/service-dates.util';
+import {
+    isSameMonth,
+    monthRange,
+    toShortDateTime,
+} from '../lib/service-dates.util';
 
 const at = (iso: string, timezone = ETimeZone.EUROPE_MOSCOW): BitrixDateTime =>
     BitrixDateTime.fromInstant(new Date(iso), timezone);
@@ -38,5 +42,16 @@ describe('даты отдела сервиса', () => {
             from: '2027-01-01T00:00:00+07:00',
             to: '2027-02-01T00:00:00+07:00',
         });
+    });
+
+    it.each([
+        ['тот же месяц', '2026-12-01T00:00:00+03:00', true],
+        ['прошлый месяц', '2026-11-30T23:59:59+03:00', false],
+        ['тот же месяц прошлого года', '2025-12-28T12:00:00+03:00', false],
+        ['следующий месяц', '2027-01-01T00:00:00+03:00', false],
+        ['поле пустое', '', false],
+        ['поля нет на портале', undefined, false],
+    ])('дата поля — %s', (_, value, expected) => {
+        expect(isSameMonth(value, at('2026-12-28T12:04:05Z'))).toBe(expected);
     });
 });

@@ -5,6 +5,7 @@ import { CallEventModule } from './call-event/call-event.module';
 import { SsRestoreModule } from './ss-restore/ss-restore.module';
 import { OrkSupplyTaskModule } from './ork-supply-task/ork-supply-task.module';
 import { ServiceSignalsModule } from './service-signals/service-signals.module';
+import { TaskGroupsModule } from './task-groups/task-groups.module';
 
 @Module({
     imports: [
@@ -14,6 +15,7 @@ import { ServiceSignalsModule } from './service-signals/service-signals.module';
         SsRestoreModule,
         OrkSupplyTaskModule,
         ServiceSignalsModule,
+        TaskGroupsModule,
     ],
     exports: [
         DealsScheduleModule,
@@ -22,6 +24,7 @@ import { ServiceSignalsModule } from './service-signals/service-signals.module';
         SsRestoreModule,
         OrkSupplyTaskModule,
         ServiceSignalsModule,
+        TaskGroupsModule,
     ],
 })
 export class EventServiceAppModule {}

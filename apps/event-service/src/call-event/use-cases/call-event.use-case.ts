@@ -37,18 +37,26 @@ export class CallEventUseCase {
             new CallReportWriter(bitrix, ctx).write(isRepeat),
         );
         const client = await new ClientStateReader(bitrix, ctx).load();
+        let monthReport = '';
         await this.updateAll([
             () =>
                 steps.run(CallEventStep.clientFields, isRepeat =>
                     new ClientFieldsWriter(bitrix, ctx, client).write(isRepeat),
                 ),
-            () => new MonthReportService(bitrix, ctx).refresh(client),
+            async () => {
+                monthReport = await new MonthReportService(bitrix, ctx).refresh(
+                    client,
+                );
+            },
         ]);
 
-        this.logger.log(eventDoneText(event.dto, steps.lines), {
-            telegram: true,
-            domain,
-        });
+        this.logger.log(
+            eventDoneText(event.dto, [...steps.lines, monthReport]),
+            {
+                telegram: true,
+                domain,
+            },
+        );
     }
 
     /** Сбой одного обновления не мешает другому: они не связаны. */

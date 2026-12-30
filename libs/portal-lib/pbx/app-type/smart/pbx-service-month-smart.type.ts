@@ -2,15 +2,18 @@
  * Типизация смарт-процесса «Отчёт за месяц» (service_month) отдела сервиса.
  *
  * Поля смарта на портале резолвятся по коду через
- * `PortalModel.getSmartByType('service_month')` +
+ * `PortalModel.getSmartByName(PBX_SERVICE_MONTH_SMART_NAME)` +
  * `PortalModel.getSmartFieldByCode(smart, code)`. Чтобы не плодить магические
  * строки, перечисляем все коды полей, которые использует поток отчёта
  * (legacy `get_smart_field_by_code`).
  */
 
-/** Тип смарт-процесса «Отчёт за месяц» (значение `IPSmart.type`). */
-export const PBX_SERVICE_MONTH_SMART_TYPE = 'service_month' as const;
-export type PbxServiceMonthSmartType = typeof PBX_SERVICE_MONTH_SMART_TYPE;
+/**
+ * Имя смарт-процесса «Отчёт за месяц» (`IPSmart.name`). Ищем по имени, а не
+ * по типу: тип у него общий, `base_report` (gsr, 29.12.2026).
+ */
+export const PBX_SERVICE_MONTH_SMART_NAME = 'service_month' as const;
+export type PbxServiceMonthSmartName = typeof PBX_SERVICE_MONTH_SMART_NAME;
 
 /** Коды полей смарта service_month (как на портале, без магических строк). */
 export enum PbxServiceMonthFieldCode {

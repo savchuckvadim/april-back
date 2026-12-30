@@ -6,6 +6,7 @@ import {
     ValidateNested,
     IsArray,
     IsEnum,
+    IsUUID,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
@@ -522,4 +523,19 @@ export class CallingEventDto {
     @ValidateNested()
     @Type(() => CallingBxDto)
     bx: CallingBxDto;
+
+    @ApiPropertyOptional({
+        description:
+            'Номер отправки (UUID): форма даёт его отчёту один раз. Если ' +
+            'ответ потерялся и менеджер отправил тот же отчёт снова, второй ' +
+            'раз он не обрабатывается, а сорвавшийся продолжается с места ' +
+            'сбоя. Номер помнится сутки, у сорвавшегося — неделю. Не ' +
+            'передан — каждый запрос считается новым отчётом.',
+        example: '0f2b7d0e-2a1e-4a63-9a0a-9f1f2a3b4c5d',
+        type: String,
+        format: 'uuid',
+    })
+    @IsOptional()
+    @IsUUID()
+    operationId?: string;
 }

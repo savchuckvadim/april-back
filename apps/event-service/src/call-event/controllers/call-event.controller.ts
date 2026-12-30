@@ -21,7 +21,9 @@ export class CallEventController {
             'Принимает отчёт менеджера отдела сервиса из приложения в ' +
             'Битрикс24, ставит его в очередь и сразу отвечает resultCode=0. ' +
             'Обработка идёт следом: задачи, таймлайн, «ОРК История», поля ' +
-            'компании и сделки, карточки «Отчёт за месяц».',
+            'компании и сделки, карточки «Отчёт за месяц». Повтор с тем же ' +
+            'operationId получает такой же ответ, но второй раз не ' +
+            'обрабатывается; сорвавшийся отчёт продолжается с места сбоя.',
     })
     @ApiBody({
         type: CallingEventDto,
@@ -37,7 +39,8 @@ export class CallEventController {
         @Body() dto: CallingEventDto,
     ): Promise<CallingEventResponseDto> {
         this.logger.log(
-            `calling: domain=${dto.domain}, company=${dto.bx?.companyId}, deal=${dto.bx?.dealId}`,
+            `calling: domain=${dto.domain}, company=${dto.bx?.companyId}, ` +
+                `deal=${dto.bx?.dealId}, operation=${dto.operationId ?? 'нет'}`,
         );
         await this.queueService.enqueue(dto);
         return { resultCode: 0 };

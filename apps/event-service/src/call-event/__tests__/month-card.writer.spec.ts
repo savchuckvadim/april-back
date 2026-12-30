@@ -1,4 +1,5 @@
 import { IBXItem } from '@/modules/bitrix';
+import { PBX_SERVICE_MONTH_SMART_NAME } from '@lib/portal-lib/pbx';
 import { MonthCardWriter } from '../services/month-report/month-card.writer';
 import { MonthCard } from '../services/month-report/month-report.type';
 import { FakeServicePortal } from './helpers/fake-service-portal';
@@ -26,7 +27,7 @@ describe('запись карточек месяца', () => {
         found: IBXItem[],
         portal = new FakeServicePortal(),
     ): Promise<FakeServicePortal> => {
-        const smart = portal.model.getSmartByType('service_month');
+        const smart = portal.model.getSmartByName(PBX_SERVICE_MONTH_SMART_NAME);
         if (!smart) throw new Error('в поддельном портале нет смарта');
         await new MonthCardWriter(portal.bitrix, portal.model, smart).write(
             cards,

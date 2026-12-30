@@ -94,6 +94,23 @@ describe('тело отчёта старого фронта', () => {
         expect(dto.plan.isActive).toBe(true);
     });
 
+    it('номер отправки необязателен, но если есть — это UUID', async () => {
+        const body = oldFrontBody();
+        expect((await accept(body)).operationId).toBeUndefined();
+
+        const operationId = '0f2b7d0e-2a1e-4a63-9a0a-9f1f2a3b4c5d';
+        expect((await accept({ ...body, operationId })).operationId).toBe(
+            operationId,
+        );
+
+        // Одинаковый мусор вместо номера склеил бы разные отчёты в один.
+        for (const broken of ['undefined', {}, '']) {
+            await expect(
+                accept({ ...body, operationId: broken }),
+            ).rejects.toThrow();
+        }
+    });
+
     it('лишние поля карточек дальше не идут', async () => {
         const dto = await accept(oldFrontBody());
         expect(dto.departament.currentUser).toEqual({ ID: 5 });
