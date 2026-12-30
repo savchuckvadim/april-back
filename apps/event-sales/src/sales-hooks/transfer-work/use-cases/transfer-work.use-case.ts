@@ -25,6 +25,7 @@ import { setManagerOp } from '../../../shared/lead-request/manager-op.util';
 import { dealLeadIds } from '../../../cold-hook-v2/lib/deal-link-fields';
 import { dealFailStageId } from '../../../shared/deal-stage';
 import { closedSatelliteLabel } from '../lib/closed-satellite-label';
+import { tmcDealFollowsWork } from '../lib/tmc-deal-follows-work';
 import { PbxPresentationSmartService } from '@lib/portal-lib/pbx/pbx-presentation-smart';
 import { TransferPresentationsService } from '../services/transfer-presentations.service';
 
@@ -72,8 +73,9 @@ const SATELLITE_CATEGORIES = new Set<PbxDealCategoryCodeEnum>([
  * Правила (решения ТЗ): sales_base — передаём (стадию не трогаем, опция
  * moveMainDealToCold); открытые презентации (сделки и элементы смарта) —
  * передаём; ХО — ЗАКРЫВАЕМ в fail-стадию своей
- * категории; tmc/service — только смена ответственного; чужие воронки не
- * трогаем; KPI/списки не трогаем; задачи получают GROUP_ID группы ОП и
+ * категории; tmc — остаётся у сотрудника ТМЦ, если работу передают не от
+ * него (tmc-deal-follows-work); service — только смена ответственного; чужие
+ * воронки не трогаем; KPI/списки не трогаем; задачи получают GROUP_ID группы ОП и
  * нового ответственного, название не меняется (в нём тип события — см.
  * цикл задач); дедлайны как есть.
  * Повторяемость бесконечная: каждый шаг — установка в целевое значение.
@@ -281,6 +283,18 @@ export class TransferWorkUseCase
                         this.textOf((scoped.deal as unknown as BxRow).TITLE),
                     ),
                 );
+                continue;
+            }
+
+            // Клиента ОП передали другому менеджеру ОП — заявка осталась
+            // работой сотрудника ТМЦ, который её подал.
+            if (
+                scoped.categoryCode === PbxDealCategoryCodeEnum.tmc_base &&
+                !tmcDealFollowsWork(
+                    scoped.deal,
+                    baseDeals.map(({ deal }) => deal),
+                )
+            ) {
                 continue;
             }
 

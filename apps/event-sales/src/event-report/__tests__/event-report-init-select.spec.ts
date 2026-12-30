@@ -56,6 +56,15 @@ describe('buildDealListSelect', () => {
         }
     });
 
+    it('читает «Менеджера ТМЦ» — по нему презентация засчитывается сотруднику ТМЦ', () => {
+        expect(
+            buildDealListSelect(portalStub({ manager_tmc: 'MANAGER_TMC' })),
+        ).toContain('UF_CRM_MANAGER_TMC');
+        expect(buildDealListSelect(portalStub({}))).not.toContain(
+            'UF_CRM_MANAGER_TMC',
+        );
+    });
+
     it('резолвит накопительные поля (read-modify-write)', () => {
         const select = buildDealListSelect(fullPortal());
         expect(select).toContain('UF_CRM_PRES_COUNT');

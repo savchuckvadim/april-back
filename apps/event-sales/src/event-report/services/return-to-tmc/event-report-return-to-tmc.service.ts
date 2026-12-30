@@ -4,6 +4,7 @@ import { EBXTaskStatus } from '@/modules/bitrix/domain/tasks/task/interface/task
 import { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
 import { EventReportContext } from '../context/event-report.context';
 import { positiveId } from '../deal/deal-notice.util';
+import { tmcManagerIdOf } from '../deal/tmc-manager.util';
 
 /** Через сколько ТМЦ-менеджер должен снова позвонить (легаси: сутки). */
 const RETURN_CALL_AFTER_HOURS = 24;
@@ -19,7 +20,8 @@ const TMC_TASK_TITLE_PART = 'Презентация';
  * идёт обычным отказом по сделкам ОП (deal-flow), ТМЦ-сделка в батче не
  * трогается (TmcDealService), а ЗДЕСЬ — после основного батча, прямыми
  * вызовами, как в легаси:
- *  1. у ТМЦ-менеджера (ответственный ТМЦ-сделки) ищется открытая задача
+ *  1. у ТМЦ-менеджера («Менеджер ТМЦ» сделки, без него — её
+ *     ответственный) ищется открытая задача
  *     «Презентация» по этой компании и ТМЦ-сделке в группе задач обзвона —
  *     ей ставится срок «сутки от сейчас» и название «Звонок: вернули из ОП»;
  *  2. компания переназначается на ТМЦ-менеджера.
@@ -43,7 +45,7 @@ export class EventReportReturnToTmcService {
         if (!ctx.isNeedReturnToTmc) return;
         const tmcDeal = this.resolveTmcDeal(ctx);
         const tmcDealId = positiveId(tmcDeal?.ID);
-        const tmcManagerId = positiveId(tmcDeal?.ASSIGNED_BY_ID);
+        const tmcManagerId = tmcManagerIdOf(this.portal, tmcDeal);
         if (!tmcDeal || !tmcDealId || !tmcManagerId) {
             this.logger.warn(
                 `return-to-tmc: ${ctx.domain} — ТМЦ-сделка или её ответственный не определены, возврат не выполнен`,
