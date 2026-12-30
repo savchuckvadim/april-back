@@ -11,7 +11,7 @@ export const PORTAL_SOURCE_CHECK_MESSAGES: Record<PortalSourceVerdict, string> =
         no_webhook:
             'В nestKey нет вебхука — своя сборка не заработает, пока его не задать.',
         laravel_failed:
-            'Laravel не отдал слепок — сравнивать не с чем. Причина в журнале.',
+            'Laravel не отдал слепок — сравнивать не с чем. Проживёт ли портал без него, говорит поле ownReady.',
         own_failed:
             'Своя сборка не получилась — портал пока держится на Laravel. Причина в журнале.',
     };

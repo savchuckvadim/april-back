@@ -4,7 +4,10 @@ import { PBXService } from '../pbx.service';
 import { PortalService } from '@lib/portal-lib/portal/portal.service';
 import { PortalModelFactory } from '@lib/portal-lib/portal/factory/potal-model.factory';
 import { BackendPortalBuilderService } from '@lib/portal-lib/builder';
-import { IPortal } from '@lib/portal-lib/portal/interfaces/portal.interface';
+import {
+    IPDeal,
+    IPortal,
+} from '@lib/portal-lib/portal/interfaces/portal.interface';
 import {
     MarketplaceAuthRepository,
     MarketplaceTokenService,
@@ -23,7 +26,7 @@ type FactoryMock = jest.Mocked<Pick<BitrixServiceFactory, 'create'>>;
 type SettingsMock = jest.Mocked<
     Pick<PortalAppSettingsService, 'resolve' | 'resolveWithStored'>
 >;
-type PortalServiceMock = jest.Mocked<Pick<PortalService, 'getPortalByDomain'>>;
+type PortalServiceMock = jest.Mocked<Pick<PortalService, 'getSharedPortal'>>;
 type TokenMock = jest.Mocked<
     Pick<MarketplaceTokenService, 'hasActiveInstall' | 'getFreshAccessToken'>
 >;
@@ -95,7 +98,7 @@ describe('PBXService.init (marketplace-ветка vs legacy)', () => {
             create: jest.fn().mockResolvedValue(bitrixInstance),
         };
         portalService = {
-            getPortalByDomain: jest.fn().mockResolvedValue(LEGACY_PORTAL),
+            getSharedPortal: jest.fn().mockResolvedValue(LEGACY_PORTAL),
         };
         modelFactory = {
             create: jest.fn().mockReturnValue(portalModelInstance),
@@ -135,10 +138,11 @@ describe('PBXService.init (marketplace-ветка vs legacy)', () => {
         );
         expect(result.bitrix).toBe(bitrixInstance);
         // действующий портал на OAuth видит те же данные, что на вебхуке
-        expect(portalService.getPortalByDomain).toHaveBeenCalledWith(
+        expect(portalService.getSharedPortal).toHaveBeenCalledWith(
             'mp.bitrix24.ru',
         );
         expect(result.portal.key).toBe('webhook-key');
+        expect(result.PortalModel).toBe(portalModelInstance);
         expect(modelFactory.create).toHaveBeenCalledWith(result.portal);
     });
 
@@ -146,7 +150,7 @@ describe('PBXService.init (marketplace-ветка vs legacy)', () => {
         beforeEach(() => {
             setAuthMode('app');
             token.hasActiveInstall.mockResolvedValue(true);
-            portalService.getPortalByDomain.mockRejectedValue(
+            portalService.getSharedPortal.mockRejectedValue(
                 new Error('portal not found'),
             );
         });
@@ -182,7 +186,7 @@ describe('PBXService.init (marketplace-ветка vs legacy)', () => {
             await service.init('mp.bitrix24.ru');
             await service.init('mp.bitrix24.ru');
 
-            expect(portalService.getPortalByDomain).toHaveBeenCalledTimes(1);
+            expect(portalService.getSharedPortal).toHaveBeenCalledTimes(1);
         });
     });
 
@@ -205,8 +209,9 @@ describe('PBXService.init (marketplace-ветка vs legacy)', () => {
         it('вебхук: карта и ключ свои, Laravel не вызывается', async () => {
             const result = await build().init('legacy.bitrix24.ru');
 
-            expect(portalService.getPortalByDomain).not.toHaveBeenCalled();
+            expect(portalService.getSharedPortal).not.toHaveBeenCalled();
             expect(result.portal).toEqual(OWN_PORTAL);
+            expect(result.PortalModel).toBe(portalModelInstance);
             expect(modelFactory.create).toHaveBeenCalledWith(result.portal);
             expect(factory.create).toHaveBeenCalledWith(
                 expect.objectContaining({ key: 'rest/1/nestcode' }),
@@ -219,13 +224,13 @@ describe('PBXService.init (marketplace-ветка vs legacy)', () => {
 
             const result = await build().init('mp.bitrix24.ru');
 
-            expect(portalService.getPortalByDomain).not.toHaveBeenCalled();
+            expect(portalService.getSharedPortal).not.toHaveBeenCalled();
             expect(result.portal.deals).toHaveLength(1);
         });
     });
 
     it('Laravel не ответил, в nestKey вебхук — запрос портала не падает', async () => {
-        portalService.getPortalByDomain.mockRejectedValue(new Error('timeout'));
+        portalService.getSharedPortal.mockRejectedValue(new Error('timeout'));
         builder.buildByDomain.mockResolvedValue({
             ...INTERNAL_PORTAL,
             key: 'rest/1/nestcode',
@@ -433,6 +438,7 @@ describe('PBXService.init (marketplace-ветка vs legacy)', () => {
         expect(result.portal.lead).toEqual(localLead);
         // Остальные поля внешнего портала не тронуты.
         expect(result.portal.key).toBe('webhook-key');
+        expect(result.PortalModel).toBe(portalModelInstance);
         expect(modelFactory.create).toHaveBeenCalledWith(result.portal);
     });
 
@@ -440,7 +446,7 @@ describe('PBXService.init (marketplace-ветка vs legacy)', () => {
         const externalLead = {
             bitrixfields: [{ code: 'op_lead_status', bitrixId: 'EXTERNAL' }],
         };
-        portalService.getPortalByDomain.mockResolvedValue({
+        portalService.getSharedPortal.mockResolvedValue({
             ...LEGACY_PORTAL,
             lead: externalLead,
         } as never);
@@ -476,7 +482,7 @@ describe('PBXService.init (marketplace-ветка vs legacy)', () => {
 
         it('init упал — портала может не быть, место не занимает', async () => {
             const domain = 'no-such.bitrix24.ru';
-            portalService.getPortalByDomain.mockRejectedValue(
+            portalService.getSharedPortal.mockRejectedValue(
                 new Error('портал не найден'),
             );
 
@@ -526,6 +532,17 @@ describe('PBXService.init (marketplace-ветка vs legacy)', () => {
             const second = await service.init('legacy.bitrix24.ru');
 
             expect(second.internalPortal).toEqual(INTERNAL_PORTAL);
+        });
+
+        it('правка карты одним потребителем не видна следующему', async () => {
+            const service = build();
+
+            const first = await service.init('legacy.bitrix24.ru');
+            first.portal.key = 'испорчено';
+            first.portal.deals.push({} as IPDeal);
+            const second = await service.init('legacy.bitrix24.ru');
+
+            expect(second.portal).toEqual(LEGACY_PORTAL);
         });
 
         it('экземпляр Bitrix создаётся на каждый init — кэшируются только данные', async () => {

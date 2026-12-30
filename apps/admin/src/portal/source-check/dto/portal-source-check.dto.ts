@@ -73,6 +73,14 @@ export class PortalSourceCheckDto implements PortalSourceCheck {
 
     @ApiProperty({
         description:
+            'Своя сборка получилась и вебхук в nestKey задан — портал работает без Laravel. Поле не зависит от ответа Laravel, поэтому годится для проверки и после его выключения (verdict тогда laravel_failed).',
+        type: Boolean,
+        example: true,
+    })
+    ownReady!: boolean;
+
+    @ApiProperty({
+        description:
             'Основной вебхук Laravel против nestKey: same — один и тот же; different — разные; missing_own — nestKey пуст; missing_laravel — в Laravel пусто. null — одну из карт получить не удалось.',
         enum: PORTAL_WEBHOOK_MATCHES,
         nullable: true,

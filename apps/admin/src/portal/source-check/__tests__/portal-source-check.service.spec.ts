@@ -91,6 +91,32 @@ describe('PortalSourceCheckService', () => {
         });
     });
 
+    it('Laravel выключен — видно, что портал живёт на своей карте', async () => {
+        laravel.getByDomain.mockRejectedValue(new Error('ECONNREFUSED'));
+
+        await expect(service.checkOne(12)).resolves.toMatchObject({
+            verdict: 'laravel_failed',
+            ownReady: true,
+        });
+    });
+
+    it('Laravel выключен, вебхука в nestKey нет — портал не готов', async () => {
+        laravel.getByDomain.mockRejectedValue(new Error('ECONNREFUSED'));
+        builder.buildByDomain.mockResolvedValue(portalMap({ key: '' }));
+
+        await expect(service.checkOne(12)).resolves.toMatchObject({
+            ownReady: false,
+        });
+    });
+
+    it('своя сборка не получилась — портал не готов', async () => {
+        builder.buildByDomain.mockRejectedValue(new Error('сбой'));
+
+        await expect(service.checkOne(12)).resolves.toMatchObject({
+            ownReady: false,
+        });
+    });
+
     it('портала нет — 404', async () => {
         portals.findById.mockResolvedValue(null);
 

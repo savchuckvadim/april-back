@@ -24,7 +24,7 @@ const ownPortal = (key = 'rest/1/nest'): IPortal =>
 
 describe('PortalSnapshotResolver', () => {
     let portals: jest.Mocked<
-        Pick<PortalService, 'getPortalByDomain' | 'refreshByDomain'>
+        Pick<PortalService, 'getSharedPortal' | 'refreshByDomain'>
     >;
     let source: PortalSource;
     let warn: jest.SpyInstance;
@@ -41,7 +41,7 @@ describe('PortalSnapshotResolver', () => {
     beforeEach(() => {
         source = 'laravel';
         portals = {
-            getPortalByDomain: jest.fn().mockResolvedValue(LARAVEL),
+            getSharedPortal: jest.fn().mockResolvedValue(LARAVEL),
             refreshByDomain: jest.fn().mockResolvedValue(LARAVEL),
         };
         jest.spyOn(Logger.prototype, 'log').mockImplementation();
@@ -54,12 +54,12 @@ describe('PortalSnapshotResolver', () => {
         it('слепок Laravel, пробелы — из своей сборки', async () => {
             const portal = await build().resolve(DOMAIN, ownPortal());
 
-            expect(portals.getPortalByDomain).toHaveBeenCalledWith(DOMAIN);
+            expect(portals.getSharedPortal).toHaveBeenCalledWith(DOMAIN);
             expect(portal.deals).toEqual([{ code: 'sales_base' }]);
         });
 
         it('Laravel не ответил — работаем на своей сборке, запрос не падает', async () => {
-            portals.getPortalByDomain.mockRejectedValue(new Error('timeout'));
+            portals.getSharedPortal.mockRejectedValue(new Error('timeout'));
             const own = ownPortal();
 
             await expect(build().resolve(DOMAIN, own)).resolves.toBe(own);
@@ -69,20 +69,20 @@ describe('PortalSnapshotResolver', () => {
         });
 
         it('простой Laravel запоминается: следующий вызов его не ждёт', async () => {
-            portals.getPortalByDomain.mockRejectedValue(new Error('timeout'));
+            portals.getSharedPortal.mockRejectedValue(new Error('timeout'));
             const resolver = build();
 
             await resolver.resolve(DOMAIN, ownPortal());
             await resolver.resolve(DOMAIN, ownPortal());
 
-            expect(portals.getPortalByDomain).toHaveBeenCalledTimes(1);
+            expect(portals.getSharedPortal).toHaveBeenCalledTimes(1);
         });
 
         it.each([
             ['своей сборки нет', undefined],
             ['в своей сборке нет вебхука', ownPortal('')],
         ])('Laravel не ответил, %s — ошибка, как раньше', async (_, own) => {
-            portals.getPortalByDomain.mockRejectedValue(new Error('timeout'));
+            portals.getSharedPortal.mockRejectedValue(new Error('timeout'));
 
             await expect(build().resolve(DOMAIN, own)).rejects.toThrow(
                 'timeout',
@@ -90,7 +90,7 @@ describe('PortalSnapshotResolver', () => {
         });
 
         it('после ошибки без замены Laravel спрашиваем снова', async () => {
-            portals.getPortalByDomain
+            portals.getSharedPortal
                 .mockRejectedValueOnce(new Error('timeout'))
                 .mockResolvedValueOnce(LARAVEL);
             const resolver = build();
@@ -111,7 +111,7 @@ describe('PortalSnapshotResolver', () => {
             const own = ownPortal();
 
             await expect(build().resolve(DOMAIN, own)).resolves.toBe(own);
-            expect(portals.getPortalByDomain).not.toHaveBeenCalled();
+            expect(portals.getSharedPortal).not.toHaveBeenCalled();
         });
 
         it.each([

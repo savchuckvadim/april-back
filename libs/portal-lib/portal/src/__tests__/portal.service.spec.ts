@@ -5,7 +5,7 @@ import { PortalService } from '../portal.service';
 
 const DOMAIN = 'april-dev.bitrix24.ru';
 const KEY = `portal_${DOMAIN}`;
-const portalOf = (id: number) => ({ id, domain: DOMAIN });
+const portalOf = (id: number) => ({ id, domain: DOMAIN, deals: [] });
 
 /** Redis в памяти: только то, чем пользуется сервис. */
 class FakeRedis {
@@ -75,6 +75,32 @@ describe('PortalService: слепок Laravel', () => {
             'timeout',
         );
         expect(redis.store.get(KEY)).toBe(JSON.stringify(portalOf(1)));
+        await expect(service.getPortalByDomain(DOMAIN)).resolves.toEqual(
+            portalOf(1),
+        );
+    });
+
+    it('из Redis карта разбирается один раз, дальше все читают один объект', async () => {
+        redis.store.set(KEY, JSON.stringify(portalOf(1)));
+        const read = jest.spyOn(redis, 'get');
+
+        const first = await service.getSharedPortal(DOMAIN);
+        const second = await service.getSharedPortal(DOMAIN);
+
+        expect(second).toBe(first);
+        expect(read).toHaveBeenCalledTimes(1);
+        expect(request).not.toHaveBeenCalled();
+    });
+
+    it('своя копия: правка не видна ни общей карте, ни следующему', async () => {
+        redis.store.set(KEY, JSON.stringify(portalOf(1)));
+
+        const own = await service.getPortalByDomain(DOMAIN);
+        own.domain = 'испорчено';
+
+        await expect(service.getSharedPortal(DOMAIN)).resolves.toEqual(
+            portalOf(1),
+        );
         await expect(service.getPortalByDomain(DOMAIN)).resolves.toEqual(
             portalOf(1),
         );

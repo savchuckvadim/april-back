@@ -42,6 +42,11 @@ export interface PortalSourceCheck {
     domain: string;
     verdict: PortalSourceVerdict;
     message: string;
+    /**
+     * Своя сборка получилась, вебхук в `nestKey` есть. От Laravel не зависит:
+     * по этому полю портал проверяют и после его выключения.
+     */
+    ownReady: boolean;
     /** Основной вебхук; `null` — одну из карт получить не удалось. */
     webhook: PortalWebhookMatch | null;
     /** Вебхук структуры компании (`C_REST_WEB_HOOK_URL`). */

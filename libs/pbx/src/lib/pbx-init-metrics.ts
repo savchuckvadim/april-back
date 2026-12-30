@@ -22,8 +22,11 @@ export const PBX_INIT_STEP = {
     marketplaceCheck: 'marketplace_check',
     /** Слепок портала из online (кэш Redis). */
     externalPortal: 'external_portal',
-    /** Сборка PortalModel из слепка. */
-    portalModel: 'portal_model',
+    /**
+     * Личная копия карты: снимается при первом чтении `portal`, модели или
+     * `internalPortal`, поэтому в `total` не входит.
+     */
+    portalCopy: 'portal_copy',
     /** Клиент Битрикса вместе с лимитом портала из его настроек. */
     bitrixClient: 'bitrix_client',
     /** Весь init. */
@@ -60,6 +63,9 @@ const total = getOrCreate(
         }),
 );
 
+const observeStep = (step: PbxInitStep, startedAt: number): void =>
+    duration.observe({ step }, (performance.now() - startedAt) / 1000);
+
 /** Замерить шаг init; результат шага отдаётся как есть. */
 export const timeInitStep = async <T>(
     step: PbxInitStep,
@@ -69,7 +75,17 @@ export const timeInitStep = async <T>(
     try {
         return await work();
     } finally {
-        duration.observe({ step }, (performance.now() - startedAt) / 1000);
+        observeStep(step, startedAt);
+    }
+};
+
+/** То же для шага без ожидания (копия карты при первом чтении). */
+export const timeInitStepSync = <T>(step: PbxInitStep, work: () => T): T => {
+    const startedAt = performance.now();
+    try {
+        return work();
+    } finally {
+        observeStep(step, startedAt);
     }
 };
 
