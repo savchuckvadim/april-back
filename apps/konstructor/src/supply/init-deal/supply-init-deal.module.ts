@@ -3,7 +3,6 @@ import { InitDealController } from './init-deal.controller';
 import { InitDealUseCase } from './init-deal.use-case';
 import { PBXModule } from '@lib/pbx';
 import { CopyInnerDealService } from './services/copy-inner-deal.service';
-import { OnlineModule } from '@lib/online/client/online/api-online.module';
 import { TelegramModule } from '@lib/telegram/telegram.module';
 import { QueueModule } from '@lib/queue/queue.module';
 import { InitDealProcessor } from './processor/init-deal.processor';
@@ -29,7 +28,6 @@ import { InitDealRescueScheduler } from './rescue/init-deal-rescue.scheduler';
 @Module({
     imports: [
         PBXModule,
-        OnlineModule,
         TelegramModule,
         QueueModule,
         OrkHistoryBxListModule,
