@@ -44,6 +44,13 @@ import { AdminKeyGuard } from './lib/admin-key.guard';
 /**
  * Модуль маркетплейс-приложения «Менеджер Гарант».
  *
+ * Способов подключения два, и код у них общий:
+ *  - приложение из Маркета — одна карточка и одна пара ключей на все
+ *    порталы; готово, сейчас выключено (MARKETPLACE_SHARED_APP_ENABLED);
+ *  - локальное приложение — клиент создаёт его у себя в Битрикс24, ключи
+ *    свои у каждого портала; им подключаем сейчас.
+ * Чем они отличаются и где код их различает — README.md, раздел 1.1.
+ *
  * Полный install-флоу на СОБСТВЕННЫХ таблицах (marketplace_installs,
  * portal_products, marketplace_install_components, bitrix_app_events);
  * легаси bitrix_apps/bitrix_tokens и apps/cabinet
