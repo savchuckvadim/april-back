@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import {
     BitrixAuthServerClient,
     TokenOwnerResult,
@@ -77,5 +78,19 @@ describe('PortalRenameReporterService (портал сменил адрес)', (
 
         expect(repository.logEvent).not.toHaveBeenCalled();
         expect(notifier.notifyDaily).not.toHaveBeenCalled();
+    });
+
+    it('в фоне: сбой уходит в лог, а не человеку', async () => {
+        const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+        const { service, notifier } = setup(
+            ownerOf('new.bitrix24.ru', 'member-1'),
+        );
+        notifier.notifyDaily.mockRejectedValue(new Error('нет связи'));
+
+        service.reportInBackground(KNOWN, REQUEST);
+        await new Promise(resolve => setImmediate(resolve));
+
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('нет связи'));
+        warn.mockRestore();
     });
 });

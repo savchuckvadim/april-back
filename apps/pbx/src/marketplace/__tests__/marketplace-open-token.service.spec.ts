@@ -3,6 +3,7 @@ import {
     PortalRequest,
 } from '../lib/parse-install-params.util';
 import { MarketplaceInstallRepository } from '../persistence/marketplace-install.repository';
+import { MarketplaceLocalAppService } from '../services/marketplace-local-app.service';
 import { MarketplaceOpenTokenService } from '../services/marketplace-open-token.service';
 
 const OPEN: PortalRequest = {
@@ -14,24 +15,30 @@ const OPEN: PortalRequest = {
     member_id: 'member-1',
 };
 
-function setup() {
+const PORTAL = { id: BigInt(1) };
+const USUAL = { isFirstConnection: false };
+const FIRST = { isFirstConnection: true };
+
+function setup({ created = false }: { created?: boolean } = {}) {
     const repository = {
-        upsertPortal: jest
-            .fn()
-            .mockResolvedValue({ portal: { id: BigInt(1) }, created: false }),
+        upsertPortal: jest.fn().mockResolvedValue({ portal: PORTAL, created }),
         upsertInstall: jest.fn().mockResolvedValue({ id: 'install-uuid' }),
+    };
+    const localApp = {
+        onPortalInstalled: jest.fn().mockResolvedValue(undefined),
     };
     const service = new MarketplaceOpenTokenService(
         repository as unknown as MarketplaceInstallRepository,
+        localApp as unknown as MarketplaceLocalAppService,
     );
-    return { service, repository };
+    return { service, repository, localApp };
 }
 
 describe('MarketplaceOpenTokenService (токен из открытия приложения)', () => {
     it('токен сохранён, дату установки не трогаем', async () => {
         const { service, repository } = setup();
 
-        const result = await service.store(OPEN);
+        const result = await service.store(OPEN, USUAL);
 
         expect(result).toMatchObject({
             status: 'success',
@@ -46,13 +53,38 @@ describe('MarketplaceOpenTokenService (токен из открытия прил
         );
     });
 
+    it('обычное открытие: режим авторизации портала не трогаем', async () => {
+        const { service, localApp } = setup();
+        await service.store(OPEN, USUAL);
+        expect(localApp.onPortalInstalled).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['новый портал', true],
+        ['действующий портал', false],
+    ])(
+        'подключение без мастера установки, %s: правила те же, что при установке',
+        async (_, created) => {
+            const { service, localApp } = setup({ created });
+
+            await service.store(OPEN, FIRST);
+
+            expect(localApp.onPortalInstalled).toHaveBeenCalledWith({
+                portal: PORTAL,
+                created,
+                domain: 'portal.bitrix24.ru',
+                memberId: 'member-1',
+            });
+        },
+    );
+
     it('нет токена обновления в запросе — отказ, в базу не пишем', async () => {
         const { service, repository } = setup();
 
-        const result = await service.store({
-            ...OPEN,
-            refresh_token: undefined,
-        });
+        const result = await service.store(
+            { ...OPEN, refresh_token: undefined },
+            FIRST,
+        );
 
         expect(result).toMatchObject({
             status: 'fail',
@@ -62,12 +94,13 @@ describe('MarketplaceOpenTokenService (токен из открытия прил
     });
 
     it('сбой базы — отказ с причиной, а не исключение', async () => {
-        const { service, repository } = setup();
+        const { service, repository, localApp } = setup();
         repository.upsertInstall.mockRejectedValue(new Error('db down'));
 
-        await expect(service.store(OPEN)).resolves.toMatchObject({
+        await expect(service.store(OPEN, FIRST)).resolves.toMatchObject({
             status: 'fail',
             message: 'db down',
         });
+        expect(localApp.onPortalInstalled).not.toHaveBeenCalled();
     });
 });

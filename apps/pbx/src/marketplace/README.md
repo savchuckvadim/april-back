@@ -40,7 +40,7 @@ lib/request-refusal.const.ts       Причины отказа проверки:
 lib/bitrix-request-logger.middleware.ts  Сквозной лог BitrixInbound (вход/выход)
 lib/mask-payload.util.ts           Маскирование токенов для журнала/логов
 lib/install-finish-page.util.ts    HTML-финал установки (same-origin, BX24.installFinish)
-lib/widget-stub-page.util.ts       HTML-заглушка виджета «Приложение пока не готово»
+lib/widget-stub-page.util.ts       HTML-страница: почему приложение или вкладка не открылись
 lib/admin-key.guard.ts             Guard admin-ручек (X-Admin-Key)
 lib/portal-session.guard.ts        Guard portal-context сессии (Bearer, role=CLIENT)
 clients/marketplace-bx.client.ts   Тонкий REST-клиент Битрикса (stateless; TODO → libs/bitrix)
@@ -53,8 +53,9 @@ services/
   portal-rename-reporter.service.ts     Портал сменил адрес: журнал + сообщение вендору
   marketplace-vendor-notifier.service.ts  Сообщения вендору в Telegram (best-effort)
   marketplace-install.service.ts        Пайплайн установки (5 шагов, state machine)
-  marketplace-router.service.ts         Открытия: проверка → токены → сессия → redirect
-                                        + readiness-гейт виджетов (заглушка «не готово»)
+  marketplace-router.service.ts         Куда отправить фрейм: кабинет или страница с причиной;
+                                        прежние привязки виджетов и хуки списков
+  marketplace-app-open.service.ts       Открытие приложения: проверка → токены → сессия
   marketplace-open-token.service.ts     Сохранение токенов из открытия приложения
   marketplace-session.service.ts        Состояние допуска, JWT, one-time code
   marketplace-onboarding.service.ts     Заявка клиента (организация+email) + уведомление
@@ -92,7 +93,7 @@ controllers/  install | router | session | onboarding | cabinet | event | admin
 | Endpoint | Назначение |
 |---|---|
 | `POST/GET /install` | Установка (ONAPPINSTALL callback + iframe мастера). Сначала проверка запроса (раздел 3.1), затем пайплайн: [1] портал (member_id-first, fallback domain, дозаполнение legacy) + `marketplace_installs` (токены шифруются crypt.util/APP_KEY) + правила локального приложения (закрепить `bitrix_auth_mode`: новому порталу `app`, действующему `webhook`, если админ не выбирал; секрет `garant_local:<домен>` → `garant_local:mid:<member_id>`) → [2] event.bind-синхронизация → **виджеты НЕ ставятся** (с 07.11.2026: только кнопкой «Обновить виджеты» по списку `app_widgets` портала) → [3] умные сценарии (ставит сам Битрикс из архива карточки; компоненты skipped/bitrix_archive) → [4] агрегат pbx-сущностей pending/awaiting_approval (при переустановке на портале с активным sales — НЕ сбрасывается) → `installed`. Iframe получает **HTML-финал с этого же origin** (redirect на чужой origin ломает installFinish — родитель Битрикса отвечает только зарегистрированному origin; доказано живым тестом 2026-07-14). Пустой GET/HEAD → 200 (валидатор кабинета) |
-| `POST/GET /app` | Основное приложение: проверка запроса (раздел 3.1) → свежие токены сохраняются (бесплатный refresh) → 302 на кабинет `?domain&lang&status&state&code` (state: onboarding/pending/active/blocked/unauthorized; сырой member_id НЕ передаётся). На state=onboarding в сессию кладётся email из `user.current` (префилл формы) |
+| `POST/GET /app` | Основное приложение: проверка запроса (раздел 3.1; отказ — страница с причиной) → свежие токены сохраняются (бесплатный refresh); первое подключение без мастера — те же правила локального приложения, что у `/install` → 302 на кабинет `?domain&lang&status&state&code` (state: onboarding/pending/active/blocked/unauthorized; сырой member_id НЕ передаётся). На state=onboarding в сессию кладётся email из `user.current` (префилл формы) |
 | `POST/GET /placement/:code` | Виджеты (коды — закрытый enum из эталона): токены → **readiness-гейт** (агрегат pbx_entities продукта installed? легаси-порталы пропускаются) → 302 на `frontUrl` виджета (адрес — админка → «Подключение» → «Виджеты приложения», ключ `MARKETPLACE_WIDGET_URL_<КОД>`, там же название и места встройки — `MARKETPLACE_WIDGET_TITLE_/PLACES_<КОД>`; запасной путь — env с тем же именем; без деплоя и перепривязки) + `placement_options`; не готов/blocked/удалён → same-origin HTML-заглушка (200) |
 | `POST /session/exchange` | Обмен одноразового кода (Redis, TTL 60с, сжигается) на `{token, state, domain, memberId, user}`; token = portal-context JWT |
 | `GET /onboarding/state`, `POST /onboarding` | Состояние допуска / подача заявки (организация+email). ТОЛЬКО под PortalSessionGuard (Bearer). Заявка идемпотентна, уведомляет вендора (Telegram + журнал) |
@@ -112,12 +113,15 @@ controllers/  install | router | session | onboarding | cabinet | event | admin
    карточке портала в админке.
 2. **Токен действует.** Живой вызов `profile` на этом адресе.
 3. **Подключение то же.** `APPLICATION_TOKEN` совпал с сохранённым — принято.
-   Ключ другой или портал новый — владельца токена называет сервер
-   авторизации Битрикса (`app.info`): портал и приложение должны быть те,
-   что у нас. Действующее подключение заменяет только администратор портала.
+   Ключ другой или портал новый — подключает только администратор портала, а
+   владельца токена называет сервер авторизации Битрикса (`app.info`): портал
+   и приложение должны быть те, что у нас.
 
-Причина отказа — в `reason` адреса кабинета, на странице установки и в логе
-(`REQUEST_REFUSAL_MESSAGES`).
+Пайплайн `/install` запускает только администратор портала.
+
+Причину отказа человек видит на странице (`REQUEST_REFUSAL_MESSAGES`), код
+причины — в логе. Открыли не из Битрикс24 — говорит кабинет
+(`state=unauthorized`).
 
 ## 4. Статусные оси (не смешивать)
 

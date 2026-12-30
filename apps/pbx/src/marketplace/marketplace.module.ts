@@ -27,6 +27,7 @@ import { MarketplaceOnboardingService } from './services/marketplace-onboarding.
 import { MarketplaceCabinetService } from './services/marketplace-cabinet.service';
 import { MarketplaceInviteService } from './services/marketplace-invite.service';
 import { MarketplaceLocalAppService } from './services/marketplace-local-app.service';
+import { MarketplaceAppOpenService } from './services/marketplace-app-open.service';
 import { MarketplaceOpenTokenService } from './services/marketplace-open-token.service';
 import { MarketplaceRequestVerifierService } from './services/marketplace-request-verifier.service';
 import { MarketplaceVendorNotifierService } from './services/marketplace-vendor-notifier.service';
@@ -90,6 +91,7 @@ import { AdminKeyGuard } from './lib/admin-key.guard';
         PortalRenameReporterService,
         MarketplaceVendorNotifierService,
         MarketplaceInstallService,
+        MarketplaceAppOpenService,
         MarketplaceOpenTokenService,
         MarketplaceRouterService,
         MarketplaceLifecycleService,

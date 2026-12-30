@@ -1,6 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { BITRIX_APP_CODES } from '@lib/bitrix-setup/app/enums/bitrix-app.enum';
-import { MarketplaceAppSecretsResolver } from '@lib/marketplace-core';
+import {
+    MarketplaceAppSecretsResolver,
+    PortalSecretIdentity,
+} from '@lib/marketplace-core';
 import { BitrixAuthServerClient } from '../clients/bitrix-auth-server.client';
 import {
     BxProfileResult,
@@ -25,7 +28,13 @@ import { MarketplaceInstallRepository } from '../persistence/marketplace-install
 import { PortalRenameReporterService } from './portal-rename-reporter.service';
 
 export type RequestVerdict =
-    | { ok: true; request: PortalRequest; profile: BxProfileResult }
+    | {
+          ok: true;
+          request: PortalRequest;
+          profile: BxProfileResult;
+          /** Действующей установки до этого запроса не было */
+          isFirstConnection: boolean;
+      }
     | { ok: false; reason: RequestRefusalReason; message: string };
 
 /**
@@ -38,8 +47,8 @@ export type RequestVerdict =
  *  2. живой REST-вызов `profile`: токен действует, и видно, чей он;
  *  3. ключ приложения (application_token) тот же, что при установке, —
  *     Битрикс присылает его каждый раз, и этого достаточно. Ключ другой
- *     или портал новый — чей это токен, говорит сервер авторизации
- *     Битрикса, а действующее подключение заменяет только администратор.
+ *     или портал новый — подключает только администратор портала, а чей
+ *     это токен, говорит сервер авторизации Битрикса.
  */
 @Injectable()
 export class MarketplaceRequestVerifierService {
@@ -58,6 +67,20 @@ export class MarketplaceRequestVerifierService {
     ) {}
 
     async verify(payload: BitrixOpenPayload): Promise<RequestVerdict> {
+        try {
+            return await this.check(payload);
+        } catch (error) {
+            // Сорвалась сама проверка (база, ключи): человеку нужен текст,
+            // а не ответ 500.
+            this.logger.error(
+                `Проверка запроса сорвалась: портал ${payload.domain ?? '-'}`,
+                error instanceof Error ? error.stack : String(error),
+            );
+            return this.refuse('check_failed', payload);
+        }
+    }
+
+    private async check(payload: BitrixOpenPayload): Promise<RequestVerdict> {
         if (!hasPortalContext(payload)) {
             return this.refuse('no_context', payload);
         }
@@ -69,7 +92,7 @@ export class MarketplaceRequestVerifierService {
         const addressReason = checkAddress(known, payload);
         if (addressReason) {
             if (known && addressReason === 'domain_changed') {
-                await this.renameReporter.report(known, payload);
+                this.renameReporter.reportInBackground(known, payload);
             }
             return this.refuse(addressReason, payload);
         }
@@ -89,7 +112,12 @@ export class MarketplaceRequestVerifierService {
             : await this.checkNewConnection(known, payload, profile.isAdmin);
         return reason
             ? this.refuse(reason, payload)
-            : { ok: true, request: payload, profile };
+            : {
+                  ok: true,
+                  request: payload,
+                  profile,
+                  isFirstConnection: !known?.install,
+              };
     }
 
     /**
@@ -104,10 +132,7 @@ export class MarketplaceRequestVerifierService {
         ) {
             return false;
         }
-        return this.appSecrets.hasLocalKeys({
-            memberId: request.member_id,
-            domain: request.domain,
-        });
+        return this.appSecrets.hasLocalKeys(identityOf(request));
     }
 
     /** Портал известен полностью, и ключ приложения совпал с сохранённым. */
@@ -136,9 +161,8 @@ export class MarketplaceRequestVerifierService {
     ): Promise<RequestRefusalReason | null> {
         // С прежним ключом приложения подключение не меняется, а только
         // дозаполняется: хватит подтверждения сервера авторизации.
-        const replacesInstall =
-            !!known?.install && !this.hasSavedAppToken(known, request);
-        if (replacesInstall && !isAdmin) return 'admin_required';
+        const isSameApp = !!known && this.hasSavedAppToken(known, request);
+        if (!isSameApp && !isAdmin) return 'admin_required';
 
         const result = await this.authServer.findTokenOwner(
             request.access_token,
@@ -173,10 +197,17 @@ export class MarketplaceRequestVerifierService {
         clientId: string,
         request: PortalRequest,
     ): Promise<boolean> {
-        const identity = {
-            memberId: request.member_id,
-            domain: request.domain,
-        };
+        const identity = identityOf(request);
+        if (!(await this.hasOtherKeys(clientId, identity))) return false;
+        // Новые ключи могли внести только что, а в памяти ещё прежние.
+        this.appSecrets.forget(identity);
+        return this.hasOtherKeys(clientId, identity);
+    }
+
+    private async hasOtherKeys(
+        clientId: string,
+        identity: PortalSecretIdentity,
+    ): Promise<boolean> {
         if (!(await this.appSecrets.hasLocalKeys(identity))) return false;
         const { secrets } = await this.appSecrets.resolve(identity);
         return secrets.clientId !== clientId;
@@ -191,6 +222,10 @@ export class MarketplaceRequestVerifierService {
         );
         return { ok: false, reason, message: REQUEST_REFUSAL_MESSAGES[reason] };
     }
+}
+
+function identityOf(request: PortalRequest): PortalSecretIdentity {
+    return { memberId: request.member_id, domain: request.domain };
 }
 
 /** Можно ли отправлять проверку токена на адрес из запроса; null — можно. */

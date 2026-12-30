@@ -176,7 +176,19 @@ describe('parseInstallParams: реальный payload живого теста 2
         expect(payload.domain).toBe('april-dev.bitrix24.ru');
         expect(payload.member_id).toBe('30aedf93f9c0e53a21143710eba8d95f');
         expect(payload.lang).toBe('ru');
+        expect(payload.app_status).toBe('S');
         expect(isInstallable(payload)).toBe(true);
+    });
+
+    it.each([
+        ['вложенный объект', { auth: { status: BITRIX_LOCAL_APP_STATUS } }],
+        ['плоские ключи', { 'auth[status]': BITRIX_LOCAL_APP_STATUS }],
+    ])('событие установки: вид приложения из auth (%s)', (_, auth) => {
+        const payload = parseInstallParams(
+            { event: 'ONAPPINSTALL', ...auth },
+            undefined,
+        );
+        expect(payload.app_status).toBe(BITRIX_LOCAL_APP_STATUS);
     });
 
     it('без APPLICATION_TOKEN ключа приложения нет: APP_SID — ID сеанса, он каждый раз новый', () => {

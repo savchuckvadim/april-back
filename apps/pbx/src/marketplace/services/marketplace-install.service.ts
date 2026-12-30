@@ -13,6 +13,7 @@ import {
     toUpsertInstallInput,
 } from '../lib/install-upsert.util';
 import { maskedJson } from '../lib/mask-payload.util';
+import { REQUEST_REFUSAL_MESSAGES } from '../lib/request-refusal.const';
 import { MarketplaceInstallResultDto } from '../dto/marketplace-install.dto';
 import {
     InstallStatus,
@@ -104,9 +105,12 @@ export class MarketplaceInstallService {
             );
         }
         const verdict = await this.verifier.verify(payload);
-        return verdict.ok
+        if (!verdict.ok) return this.reject(payload, verdict.message);
+        // Открывать приложение вправе любой сотрудник, а ставить — нет:
+        // установка сбрасывает виджеты и события портала.
+        return verdict.profile.isAdmin
             ? this.runInstallPipeline(verdict.request)
-            : this.reject(payload, verdict.message);
+            : this.reject(payload, REQUEST_REFUSAL_MESSAGES.admin_required);
     }
 
     /**

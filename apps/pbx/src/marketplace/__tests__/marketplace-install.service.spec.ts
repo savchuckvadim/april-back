@@ -62,6 +62,7 @@ describe('MarketplaceInstallService (пайплайн установки)', () =
                     ok: true,
                     request: payload as PortalRequest,
                     profile: { ok: true, isAdmin: true },
+                    isFirstConnection: true,
                 }),
             ),
         };
@@ -218,6 +219,28 @@ describe('MarketplaceInstallService (пайплайн установки)', () =
                 errorDetail: message,
             }),
         );
+    });
+
+    it('ставит не администратор → fail: виджеты и события портала не сбрасываем', async () => {
+        verifier.verify.mockImplementation(payload =>
+            Promise.resolve({
+                ok: true,
+                request: payload as PortalRequest,
+                profile: { ok: true, isAdmin: false },
+                isFirstConnection: false,
+            }),
+        );
+
+        const result = await service.installFromBitrixRequest(
+            onAppInstallBody,
+            undefined,
+        );
+
+        expect(result.status).toBe('fail');
+        expect(result.message).toMatch(/администратор/);
+        expect(repo.upsertInstall).not.toHaveBeenCalled();
+        expect(repo.markPlacementsDropped).not.toHaveBeenCalled();
+        expect(eventSync.syncEvents).not.toHaveBeenCalled();
     });
 
     it('ошибка синхронизации событий → status=error с шагом events', async () => {

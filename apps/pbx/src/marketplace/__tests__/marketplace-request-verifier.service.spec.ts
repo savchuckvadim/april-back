@@ -7,6 +7,7 @@ import { MarketplaceBxClient } from '../clients/marketplace-bx.client';
 import {
     BitrixOpenPayload,
     InstallChannel,
+    parseInstallParams,
 } from '../lib/parse-install-params.util';
 import { RequestRefusalReason } from '../lib/request-refusal.const';
 import {
@@ -78,11 +79,12 @@ function setup({
         resolve: jest
             .fn()
             .mockResolvedValue({ secrets: { clientId: OWN_CLIENT_ID } }),
+        forget: jest.fn(),
     };
     const profile = { ok: profileOk, id: '7', isAdmin };
     const bx = { getProfile: jest.fn().mockResolvedValue(profile) };
     const authServer = { findTokenOwner: jest.fn().mockResolvedValue(owner) };
-    const renames = { report: jest.fn().mockResolvedValue(undefined) };
+    const renames = { reportInBackground: jest.fn() };
     const service = new MarketplaceRequestVerifierService(
         knownPortals as unknown as KnownPortalRepository,
         installs as unknown as MarketplaceInstallRepository,
@@ -105,10 +107,11 @@ describe('MarketplaceRequestVerifierService (можно ли верить зап
 
             const verdict = await service.verify(OPEN);
 
-            expect(verdict).toMatchObject({
+            expect(verdict).toEqual({
                 ok: true,
                 request: OPEN,
-                profile: { id: '7', isAdmin: false },
+                profile: { ok: true, id: '7', isAdmin: false },
+                isFirstConnection: false,
             });
             expect(bx.getProfile).toHaveBeenCalledWith(HOST, 'at');
             expect(authServer.findTokenOwner).not.toHaveBeenCalled();
@@ -139,7 +142,10 @@ describe('MarketplaceRequestVerifierService (можно ли верить зап
 
             expectRefused(await service.verify(moved), 'domain_changed');
 
-            expect(renames.report).toHaveBeenCalledWith(KNOWN, moved);
+            expect(renames.reportInBackground).toHaveBeenCalledWith(
+                KNOWN,
+                moved,
+            );
             expect(bx.getProfile).not.toHaveBeenCalled();
         });
 
@@ -172,23 +178,33 @@ describe('MarketplaceRequestVerifierService (можно ли верить зап
     });
 
     describe('новое подключение: чей токен, говорит сервер авторизации', () => {
-        it('незнакомый портал из облака, владелец сошёлся — принято', async () => {
-            const { service, authServer } = setup({ known: null });
-            await expect(service.verify(OPEN)).resolves.toMatchObject({
-                ok: true,
-            });
-            expect(authServer.findTokenOwner).toHaveBeenCalledWith('at');
-        });
+        it.each<[string, KnownPortal | null]>([
+            ['незнакомый портал из облака', null],
+            [
+                'наш портал, приложения ещё нет или его удалили',
+                { ...KNOWN, install: null },
+            ],
+        ])(
+            '%s — подключает администратор, сотруднику отказ',
+            async (_, known) => {
+                const byStaff = setup({ known });
+                expectRefused(
+                    await byStaff.service.verify(OPEN),
+                    'admin_required',
+                );
+                expect(
+                    byStaff.authServer.findTokenOwner,
+                ).not.toHaveBeenCalled();
 
-        it('приложение удаляли, открыли снова — тоже новое подключение', async () => {
-            const { service, authServer } = setup({
-                known: { ...KNOWN, install: null },
-            });
-            await expect(service.verify(OPEN)).resolves.toMatchObject({
-                ok: true,
-            });
-            expect(authServer.findTokenOwner).toHaveBeenCalledTimes(1);
-        });
+                const byAdmin = setup({ known, isAdmin: true });
+                await expect(
+                    byAdmin.service.verify(OPEN),
+                ).resolves.toMatchObject({ ok: true, isFirstConnection: true });
+                expect(byAdmin.authServer.findTokenOwner).toHaveBeenCalledWith(
+                    'at',
+                );
+            },
+        );
 
         it('номер портала ещё не сохранён — ключа приложения мало, сверяем владельца', async () => {
             const { service } = setup({
@@ -238,15 +254,16 @@ describe('MarketplaceRequestVerifierService (можно ли верить зап
             ['номер портала', ownerOf(HOST, null)],
             ['адрес', ownerOf(null, 'member-1')],
         ])(
-            'сервер не назвал %s — подключить может только администратор',
+            'ключ приложения прежний, но сервер не назвал %s — решает администратор',
             async (_, owner) => {
-                const byStaff = setup({ known: null, owner });
+                const known = { ...KNOWN, memberId: null };
+                const byStaff = setup({ known, owner });
                 expectRefused(
                     await byStaff.service.verify(OPEN),
                     'admin_required',
                 );
 
-                const byAdmin = setup({ known: null, owner, isAdmin: true });
+                const byAdmin = setup({ known, owner, isAdmin: true });
                 await expect(
                     byAdmin.service.verify(OPEN),
                 ).resolves.toMatchObject({ ok: true });
@@ -310,6 +327,21 @@ describe('MarketplaceRequestVerifierService (можно ли верить зап
             expect(bx.getProfile).not.toHaveBeenCalled();
         });
 
+        it('установку из Маркета отличаем так же, как открытие', async () => {
+            const { service } = setup({ isAdmin: true });
+            const install = parseInstallParams(
+                {
+                    PLACEMENT: 'DEFAULT',
+                    AUTH_ID: 'at',
+                    REFRESH_ID: 'rt',
+                    member_id: 'member-1',
+                    status: 'S',
+                },
+                { DOMAIN: HOST },
+            );
+            expectRefused(await service.verify(install), 'another_app');
+        });
+
         it('токен выдан не тому приложению, чьи ключи внесены, — отказ и администратору', async () => {
             const { service } = setup({
                 savedAppToken: 'old-token',
@@ -319,9 +351,29 @@ describe('MarketplaceRequestVerifierService (можно ли верить зап
             expectRefused(await service.verify(OPEN), 'another_app');
         });
 
+        it('ключи только что сменили, а в памяти прежние — перечитываем и принимаем', async () => {
+            const { service, appSecrets } = setup({
+                savedAppToken: 'old-token',
+                isAdmin: true,
+                owner: ownerOf(HOST, 'member-1', OWN_CLIENT_ID),
+            });
+            appSecrets.resolve.mockResolvedValueOnce({
+                secrets: { clientId: 'local.previous' },
+            });
+
+            await expect(service.verify(OPEN)).resolves.toMatchObject({
+                ok: true,
+            });
+            expect(appSecrets.forget).toHaveBeenCalledWith({
+                memberId: 'member-1',
+                domain: HOST,
+            });
+        });
+
         it('токен выдан приложению с внесёнными ключами — принято', async () => {
             const { service } = setup({
                 known: { ...KNOWN, install: null },
+                isAdmin: true,
                 owner: ownerOf(HOST, 'member-1', OWN_CLIENT_ID),
             });
             await expect(service.verify(OPEN)).resolves.toMatchObject({
@@ -332,6 +384,7 @@ describe('MarketplaceRequestVerifierService (можно ли верить зап
         it('ключи ещё не внесены — приложение сверять не с чем, принято', async () => {
             const { service, appSecrets } = setup({
                 known: null,
+                isAdmin: true,
                 hasLocalKeys: false,
                 owner: ownerOf(HOST, 'member-1', 'local.any'),
             });
@@ -355,6 +408,17 @@ describe('MarketplaceRequestVerifierService (можно ли верить зап
             ).resolves.toMatchObject({ ok: true });
             expect(appSecrets.hasLocalKeys).not.toHaveBeenCalled();
         });
+    });
+
+    it('сорвалась сама проверка — отказ с текстом, а не исключение', async () => {
+        const { service, knownPortals, bx } = setup();
+        knownPortals.find.mockRejectedValue(new Error('db down'));
+
+        const verdict = await service.verify(OPEN);
+
+        expectRefused(verdict, 'check_failed');
+        expect(verdict.ok ? '' : verdict.message).toMatch(/Повторите/);
+        expect(bx.getProfile).not.toHaveBeenCalled();
     });
 
     it('у каждого отказа есть текст для человека', async () => {

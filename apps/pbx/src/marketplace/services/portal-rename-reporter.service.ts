@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { BitrixAuthServerClient } from '../clients/bitrix-auth-server.client';
 import { PortalRequest } from '../lib/parse-install-params.util';
 import { KnownPortal } from '../persistence/known-portal.repository';
@@ -14,11 +14,24 @@ import { MarketplaceVendorNotifierService } from './marketplace-vendor-notifier.
  */
 @Injectable()
 export class PortalRenameReporterService {
+    private readonly logger = new Logger(PortalRenameReporterService.name);
+
     constructor(
         private readonly authServer: BitrixAuthServerClient,
         private readonly repository: MarketplaceInstallRepository,
         private readonly notifier: MarketplaceVendorNotifierService,
     ) {}
+
+    /** Человек не ждёт: сервер авторизации может отвечать до 15 секунд. */
+    reportInBackground(known: KnownPortal, request: PortalRequest): void {
+        this.report(known, request).catch((error: unknown) =>
+            this.logger.warn(
+                `Переименование портала ${known.domain ?? '-'} не проверено: ${
+                    error instanceof Error ? error.message : String(error)
+                }`,
+            ),
+        );
+    }
 
     async report(known: KnownPortal, request: PortalRequest): Promise<void> {
         const result = await this.authServer.findTokenOwner(

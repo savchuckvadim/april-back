@@ -16,33 +16,17 @@ import {
     renderOutdatedWidgetPage,
     renderWidgetStubPage,
 } from '../lib/widget-stub-page.util';
-import { MarketplaceOpenTokenService } from './marketplace-open-token.service';
-import { MarketplaceRequestVerifierService } from './marketplace-request-verifier.service';
-import {
-    MarketplaceSessionService,
-    PortalSessionState,
-} from './marketplace-session.service';
+import { MarketplaceAppOpenService } from './marketplace-app-open.service';
 import { MarketplaceInstallRepository } from '../persistence/marketplace-install.repository';
 import { MarketplaceRouteResultDto } from '../dto/marketplace-router.dto';
-
-/** Состояние для кабинета, когда запрос не прошёл проверку. */
-const UNAUTHORIZED_STATE = 'unauthorized';
-
-interface AppOpenOutcome {
-    status: MarketplaceRouteResultDto['status'];
-    state: PortalSessionState | typeof UNAUTHORIZED_STATE;
-    /** Одноразовый код сессии */
-    code?: string;
-    /** Почему сессии нет */
-    reason?: string;
-}
 
 /**
  * Маршрутизация открытий приложения «April».
  *
  * Битрикс открывает основное приложение POST-ом (в теле — AUTH_ID/
- * REFRESH_ID/member_id/DOMAIN): сервис проверяет запрос, сохраняет токены
- * из открытия (бесплатный refresh) и переводит фрейм в кабинет.
+ * REFRESH_ID/member_id, в строке запроса — DOMAIN). Запрос проверяет
+ * MarketplaceAppOpenService; здесь — куда отправить фрейм: в кабинет или на
+ * страницу с причиной отказа.
  *
  * Виджеты сюда больше НЕ приходят: их обработчик — сам адрес фронта
  * (widgetHandlerUrl, @lib/marketplace-core). Маршрут placement/:code остался
@@ -56,9 +40,7 @@ export class MarketplaceRouterService {
     readonly appRedirectUrl: string;
 
     constructor(
-        private readonly verifier: MarketplaceRequestVerifierService,
-        private readonly openToken: MarketplaceOpenTokenService,
-        private readonly sessionService: MarketplaceSessionService,
+        private readonly appOpen: MarketplaceAppOpenService,
         private readonly configService: ConfigService,
         private readonly repository: MarketplaceInstallRepository,
         private readonly componentState: MarketplaceComponentStateRepository,
@@ -75,53 +57,42 @@ export class MarketplaceRouterService {
      * (onboarding/pending/active/blocked) и ОДНОРАЗОВЫЙ код сессии уезжают
      * на фронт в query; сырые member_id/т.п. фронту больше не передаются —
      * контекст он получает обменом кода (POST /session/exchange).
-     * Непройденная проверка → redirect state=unauthorized (без кода).
+     * Непройденная проверка → страница с причиной; открыли не из Битрикс24
+     * или установка не сохранилась → redirect state=unauthorized (без кода).
      */
     async handleAppOpen(
         body: BitrixInstallRequestSource,
         query: BitrixInstallRequestSource,
     ): Promise<MarketplaceRouteResultDto> {
         const payload = parseOpenParams(body, query);
-        const { status, state, code, reason } = await this.openApp(payload);
-        return {
+        const { message, status, state, code, reason } =
+            await this.appOpen.open(payload);
+        const result = {
             status,
+            domain: payload.domain,
+            memberId: payload.member_id,
+            placement: payload.placement,
+            state,
+        };
+        if (message) {
+            return {
+                ...result,
+                redirectUrl: '',
+                stubHtml: renderWidgetStubPage({
+                    title: 'Приложение April не открылось',
+                    message,
+                }),
+            };
+        }
+        return {
+            ...result,
             redirectUrl: this.buildRedirectUrl(
                 this.appRedirectUrl,
                 payload,
                 { status, state, code, reason },
                 { omitMemberId: true },
             ),
-            domain: payload.domain,
-            memberId: payload.member_id,
-            placement: payload.placement,
-            state,
         };
-    }
-
-    /** Сначала проверка, потом запись токенов и сессия. */
-    private async openApp(payload: BitrixOpenPayload): Promise<AppOpenOutcome> {
-        const verdict = await this.verifier.verify(payload);
-        if (!verdict.ok) {
-            return {
-                status: 'fail',
-                state: UNAUTHORIZED_STATE,
-                reason: verdict.reason,
-            };
-        }
-        const { request, profile } = verdict;
-        const stored = await this.openToken.store(request);
-        const session = await this.sessionService.openSession(request, profile);
-        return session.ok
-            ? {
-                  status: stored.status,
-                  state: session.state,
-                  code: session.code,
-              }
-            : {
-                  status: 'fail',
-                  state: UNAUTHORIZED_STATE,
-                  reason: session.reason,
-              };
     }
 
     /**

@@ -40,6 +40,11 @@ export interface BitrixInstallTokenPayload {
     /** Выданные права (APPLICATION_SCOPE / auth.scope) */
     scope?: string;
     lang?: string;
+    /**
+     * Вид приложения (поле `status` Битрикса, в событии — `auth.status`):
+     * {@link BITRIX_LOCAL_APP_STATUS} — локальное, F/D/T/P/S — из Маркета.
+     */
+    app_status?: string;
 }
 
 interface BitrixInstallAuthPayload {
@@ -50,6 +55,7 @@ interface BitrixInstallAuthPayload {
     domain?: string;
     member_id?: string;
     scope?: string;
+    status?: string;
 }
 
 function getStringValue(
@@ -94,6 +100,7 @@ const EVENT_AUTH_KEYS = [
     'domain',
     'member_id',
     'scope',
+    'status',
 ] as const satisfies readonly (keyof BitrixInstallAuthPayload)[];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -129,6 +136,7 @@ function parseEventAuth(
         domain: portalHost(getStringValue(auth, 'domain')) ?? undefined,
         member_id: getStringValue(auth, 'member_id'),
         scope: getStringValue(auth, 'scope'),
+        status: getStringValue(auth, 'status'),
     };
 }
 
@@ -176,6 +184,7 @@ export function parseInstallParams(
             member_id: auth.member_id ?? memberId,
             scope: auth.scope ?? scope,
             lang,
+            app_status: auth.status,
         };
     }
 
@@ -190,6 +199,7 @@ export function parseInstallParams(
             member_id: memberId,
             scope,
             lang,
+            app_status: pick(body, query, 'status'),
         };
     }
 
@@ -201,11 +211,6 @@ export interface BitrixOpenPayload extends BitrixInstallTokenPayload {
     placement?: string;
     /** Контекст встройки (PLACEMENT_OPTIONS, JSON-строка) */
     placementOptions?: string;
-    /**
-     * Вид приложения, которое открыли (поле `status` Битрикса):
-     * {@link BITRIX_LOCAL_APP_STATUS} — локальное, F/D/T/P/S — из Маркета.
-     */
-    app_status?: string;
 }
 
 /** Запрос, в котором названы портал и токен: его можно проверять. */

@@ -63,7 +63,7 @@ export class MarketplaceRouteResultDto {
 
     @ApiPropertyOptional({
         description:
-            'HTML-заглушка «приложение пока не готово»: если задана — контроллер отдаёт её (200) ВМЕСТО redirect (readiness-гейт виджетов)',
+            'HTML-страница с причиной (запрос не прошёл проверку, вкладка осталась от прежней установки): если задана — контроллер отдаёт её (200) вместо перехода',
         type: String,
     })
     @IsOptional()

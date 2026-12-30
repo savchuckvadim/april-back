@@ -54,7 +54,8 @@ export class MarketplaceRouterController {
             'Открытие основного приложения (левое меню Битрикса) → redirect на кабинет фронта',
     })
     @ApiOkResponse({
-        description: 'Redirect (302) на фронт кабинета',
+        description:
+            'Переход (302) в кабинет; запрос не прошёл проверку — страница с причиной (200)',
         type: MarketplaceRouteResultDto,
     })
     @Post('app')
@@ -70,7 +71,8 @@ export class MarketplaceRouterController {
 
     @ApiOperation({ summary: 'GET-вариант открытия основного приложения' })
     @ApiOkResponse({
-        description: 'Redirect (302) на фронт кабинета',
+        description:
+            'Переход (302) в кабинет; запрос не прошёл проверку — страница с причиной (200)',
         type: MarketplaceRouteResultDto,
     })
     @Get('app')
@@ -173,7 +175,8 @@ export class MarketplaceRouterController {
     }
 
     private redirect(res: Response, result: MarketplaceRouteResultDto) {
-        // Прежняя привязка виджета — same-origin HTML-страница вместо 302.
+        // Отказ или прежняя привязка виджета — same-origin страница с
+        // причиной вместо 302.
         if (result.stubHtml) {
             return res
                 .status(HttpStatus.OK)
