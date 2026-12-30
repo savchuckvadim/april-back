@@ -1,11 +1,12 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsArray, IsNumber, IsString, ValidateNested } from 'class-validator';
+import { PartEntity } from '../mappers/part-without-repeats.util';
 import { BitrixListModel } from '../mappers/pbx-entity.mapper';
 import { FieldDto } from './field.dto';
 
 /** Универсальный список Битрикс, как его отдавал Laravel BitrixlistResource. */
-export class BitrixListDto implements BitrixListModel {
+export class BitrixListDto implements PartEntity<BitrixListModel> {
     @ApiProperty({
         description: 'ID списка в нашей БД',
         example: 6,

@@ -14,6 +14,7 @@ import { UserDto } from './user.dto';
  * Части портала по запросу (POST front/portal/parts). В ответе есть только
  * запрошенные части — остальных ключей нет. Форма каждой части та же, что в
  * полной модели (FrontPortalDto), так что из частей собирается тот же объект.
+ * Нет только повторов: `bitrixfielditems` у полей и `fields` у смартов.
  */
 export class FrontPortalPartsDto {
     @ApiProperty({
