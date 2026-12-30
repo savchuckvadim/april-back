@@ -1177,3 +1177,254 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.message, "Synchronization with replica 10.10.0.1:6379 succeeded. Что дальше? Ждём")
+  - name: "маскируется: печать объекта Node.js"
+    inputs:
+      - insert_at: container_rows
+        type: log
+        log_fields:
+          "container_name": "april-kpi-sales-prod"
+          "message": "  access_token: 'probasecret1',"
+          "stream": "stdout"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "probasecret1"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "abcdefghijklmnop"), "не замаскировано")
+  - name: "маскируется: печать объекта, ключ в кавычках"
+    inputs:
+      - insert_at: container_rows
+        type: log
+        log_fields:
+          "container_name": "april-kpi-sales-prod"
+          "message": "  'refresh_token': 'probasecret1',"
+          "stream": "stdout"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "probasecret1"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "abcdefghijklmnop"), "не замаскировано")
+  - name: "маскируется: печать параметров адреса"
+    inputs:
+      - insert_at: container_rows
+        type: log
+        log_fields:
+          "container_name": "april-kpi-sales-prod"
+          "message": "URLSearchParams { 'DOMAIN' => 'x.bitrix24.ru', 'AUTH_ID' => 'probasecret1' }"
+          "stream": "stdout"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "probasecret1"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "abcdefghijklmnop"), "не замаскировано")
+  - name: "маскируется: параметры адреса без знака вопроса"
+    inputs:
+      - insert_at: container_rows
+        type: log
+        log_fields:
+          "container_name": "april-kpi-sales-prod"
+          "message": "logServer info install { query: 'DOMAIN=x.bitrix24.ru&APP_SID=probasecret1&LANG=ru' }"
+          "stream": "stdout"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "probasecret1"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "abcdefghijklmnop"), "не замаскировано")
+  - name: "маскируется: JSON внутри строки"
+    inputs:
+      - insert_at: container_rows
+        type: log
+        log_fields:
+          "container_name": "april-kpi-sales-prod"
+          "message": "body: \"{\\\"auth_id\\\":\\\"probasecret1\\\",\\\"id\\\":1}\""
+          "stream": "stdout"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "probasecret1"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "abcdefghijklmnop"), "не замаскировано")
+  - name: "маскируется: JSON внутри JSON внутри строки"
+    inputs:
+      - insert_at: container_rows
+        type: log
+        log_fields:
+          "container_name": "april-kpi-sales-prod"
+          "message": "x: {\\\\\\\"token\\\\\\\":\\\\\\\"probasecret1\\\\\\\"}"
+          "stream": "stdout"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "probasecret1"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "abcdefghijklmnop"), "не замаскировано")
+  - name: "маскируется: cookie в заголовках"
+    inputs:
+      - insert_at: container_rows
+        type: log
+        log_fields:
+          "container_name": "april-kpi-sales-prod"
+          "message": "    cookie: 'april_session=probasecret1; lang=ru; other=probasecret12',"
+          "stream": "stdout"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "probasecret1"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "abcdefghijklmnop"), "не замаскировано")
+  - name: "маскируется: cookie строкой"
+    inputs:
+      - insert_at: container_rows
+        type: log
+        log_fields:
+          "container_name": "april-kpi-sales-prod"
+          "message": "Cookie: lang=ru; april_session=probasecret1"
+          "stream": "stdout"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "probasecret1"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "abcdefghijklmnop"), "не замаскировано")
+  - name: "маскируется: set-cookie"
+    inputs:
+      - insert_at: container_rows
+        type: log
+        log_fields:
+          "container_name": "april-kpi-sales-prod"
+          "message": "'set-cookie': 'april_session=probasecret1; Path=/; HttpOnly',"
+          "stream": "stdout"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "probasecret1"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "abcdefghijklmnop"), "не замаскировано")
+  - name: "маскируется: cookie парой имя-значение"
+    inputs:
+      - insert_at: container_rows
+        type: log
+        log_fields:
+          "container_name": "april-kpi-sales-prod"
+          "message": "RequestCookies {\"april_session\":{\"name\":\"april_session\",\"value\":\"probasecret1\"}}"
+          "stream": "stdout"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "probasecret1"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "abcdefghijklmnop"), "не замаскировано")
+  - name: "маскируется: cookie парой в печати объекта"
+    inputs:
+      - insert_at: container_rows
+        type: log
+        log_fields:
+          "container_name": "april-kpi-sales-prod"
+          "message": "    cookie: { name: 'cookie', value: 'lang=ru; april_session=probasecret1' },"
+          "stream": "stdout"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "probasecret1"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "abcdefghijklmnop"), "не замаскировано")
+  - name: "маскируется: вход Basic"
+    inputs:
+      - insert_at: container_rows
+        type: log
+        log_fields:
+          "container_name": "april-kpi-sales-prod"
+          "message": "    authorization: 'Basic probasecret1eDp5',"
+          "stream": "stdout"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "probasecret1"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "abcdefghijklmnop"), "не замаскировано")
+  - name: "маскируется: вебхук Битрикса без цифр в ключе"
+    inputs:
+      - insert_at: container_rows
+        type: log
+        log_fields:
+          "container_name": "april-kpi-sales-prod"
+          "message": "POST https://x.bitrix24.ru/rest/17/abcdefghijklmnop/crm.deal.list 401 "
+          "stream": "stdout"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "probasecret1"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "abcdefghijklmnop"), "не замаскировано")
+  - name: "имя портала рядом с ключом остаётся"
+    inputs:
+      - insert_at: container_rows
+        type: log
+        log_fields:
+          "container_name": "april-kpi-sales-prod"
+          "message": "URLSearchParams { 'DOMAIN' => 'x.bitrix24.ru', 'AUTH_ID' => 'probasecret1' }"
+          "stream": "stdout"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(contains(string!(.message), "'DOMAIN' => 'x.bitrix24.ru'"), "пропало нужное: 'DOMAIN' => 'x.bitrix24.ru'")
+  - name: "метод Битрикса после ключа вебхука остаётся"
+    inputs:
+      - insert_at: container_rows
+        type: log
+        log_fields:
+          "container_name": "april-kpi-sales-prod"
+          "message": "POST https://x.bitrix24.ru/rest/17/abcdefghijklmnop/crm.deal.list 401 "
+          "stream": "stdout"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(contains(string!(.message), "/rest/17/***/crm.deal.list 401"), "пропало нужное: /rest/17/***/crm.deal.list 401")
+  - name: "подробности остаются верным JSON при кавычках обоих видов"
+    inputs:
+      - insert_at: nginx_access_rows
+        type: log
+        log_fields:
+          "message": "{\"time\":\"2026-12-30T20:50:16+03:00\",\"ip\":\"203.0.113.5\",\"host\":\"next.april-app.ru\",\"method\":\"GET\",\"path\":\"/\",\"status\":200,\"bytes\":10,\"took\":0.05,\"upstream\":\"127.0.0.1:5031\",\"agent\":\"x token='probasecret1' \\\"secret\\\":\\\"probasecret1\\\" cookie: a=probasecret1\"}"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "probasecret1"), "не замаскировано")
+              assert_eq!(object!(parse_json!(string!(.meta))).status, 200)
+              assert_eq!(object!(parse_json!(string!(.meta))).host, "next.april-app.ru")
+  - name: "слова рядом с правилами не портятся"
+    inputs:
+      - insert_at: container_rows
+        type: log
+        log_fields:
+          "container_name": "april-kpi-sales-prod"
+          "message": "Basic check done, name: 'отчёт', cookie consent, session opened, tokens 15"
+          "stream": "stdout"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "Basic check done, name: 'отчёт', cookie consent, session opened, tokens 15")
