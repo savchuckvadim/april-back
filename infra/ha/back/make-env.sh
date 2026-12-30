@@ -59,7 +59,7 @@ else
         echo "# standby — кроны и очереди стоят (до переезда); active — рабочий узел"
         echo "APP_ROLE=standby"
         echo "# соединений: 12 приложений × 3 узла × 9 = 324 при пределе базы 500"
-        echo "HA_DATABASE_URL=mysql://april_app:$pass@mysql-router:6446/online?connection_limit=9&pool_timeout=20"
+        echo "HA_DATABASE_URL=mysql://april_app:$pass@mysql-router:6446/online?connection_limit=9&pool_timeout=30"
         echo "HA_REDIS_PASSWORD=$REDIS_PASSWORD"
         echo "GOTENBERG_REPLICAS=2"
         echo "# Общий журнал приложений на сервере мониторинга; без него журнал остаётся на узле (infra/ha/README.md)"
