@@ -134,7 +134,9 @@ services:
       - ../../grafana/provisioning/dashboards/json/apps.json:/etc/grafana/dashboards-apps/apps.json:ro
       - ../../grafana/provisioning/dashboards/json/bitrix-load.json:/etc/grafana/dashboards-apps/bitrix-load.json:ro
       - ../../grafana/provisioning/dashboards/json/kpi-first-load.json:/etc/grafana/dashboards-apps/kpi-first-load.json:ro
-      - ../../grafana/provisioning/dashboards/json/logs.json:/etc/grafana/dashboards-apps/logs.json:ro
+      # Дашборд журнала — своя копия с фильтром по узлу (колонка node есть только в общем журнале; общий файл
+      # остаётся старому серверу, у его таблицы колонки нет). После отключения старого сервера общий файл убрать
+      - ./dashboards-apps/logs.json:/etc/grafana/dashboards-apps/logs.json:ro
       - grafana-data:/var/lib/grafana
     ports: ['127.0.0.1:3000:3000']
     mem_limit: 512m

@@ -5,6 +5,11 @@
 -- Ретеншен: TTL 30 дней — старые партиции ClickHouse удаляет сам,
 -- диск не переполняется. Изменить срок на живой таблице:
 --   ALTER TABLE logs.app_logs MODIFY TTL toDateTime(timestamp) + INTERVAL 60 DAY DELETE;
+--
+-- node — узел, на котором работало приложение (node1…node3); пусто у строк с одного сервера и у
+-- прежнего журнала. Колонка последняя и со значением по умолчанию: приложения, которые её не знают,
+-- пишут как раньше. У таблицы, созданной до этой правки, колонки нет — добавить на живой таблице:
+--   ALTER TABLE logs.app_logs ADD COLUMN IF NOT EXISTS node LowCardinality(String) DEFAULT '';
 
 CREATE DATABASE IF NOT EXISTS logs;
 
@@ -16,7 +21,8 @@ CREATE TABLE IF NOT EXISTS logs.app_logs (
     context String,
     message String,
     meta String,
-    trace String
+    trace String,
+    node LowCardinality(String) DEFAULT ''
 )
 ENGINE = MergeTree
 PARTITION BY toYYYYMM(timestamp)

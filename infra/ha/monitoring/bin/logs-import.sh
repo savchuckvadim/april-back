@@ -52,9 +52,10 @@ load() {
     [[ "$HAVE_FIRST" > "$OLD_FIRST" ]] || die 'в общем журнале уже есть строки тех же дней — похоже, журнал перенесён. Ничего не сделано'
     before=$HAVE_ROWS
     echo 'переношу…'
-    # -T -: поток уходит по мере чтения, целиком в памяти не держится. Сжатый поток ClickHouse распаковывает сам
+    # -T -: поток уходит по мере чтения, целиком в памяти не держится. Сжатый поток ClickHouse распаковывает сам.
+    # Колонки названы явно: у прежней таблицы их восемь, у общей есть ещё node (узел) — у прежних строк она пустая
     old logs | curl -sS --fail-with-body -X POST -T - -H 'Content-Encoding: gzip' -K <(printf 'user = "%s"\n' "$LOGIN") \
-        "http://$HOST/?database=$BASE&query=INSERT%20INTO%20app_logs%20FORMAT%20Native" ||
+        "http://$HOST/?database=$BASE&query=INSERT%20INTO%20app_logs%20(timestamp,app,env,level,context,message,meta,trace)%20FORMAT%20Native" ||
         die 'загрузка оборвалась. Часть строк могла лечь — перед повтором сверить числа командой check'
     after=$(ask 'SELECT count() FROM app_logs')
     echo "готово: добавлено $((after - before)) строк, на старом сервере на начало было $OLD_ROWS (строки старше 30 дней таблица уберёт сама)"
