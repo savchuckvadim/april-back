@@ -32,6 +32,7 @@ import {
     TmcBaseDealService,
 } from '../services/tmc-base-deal.service';
 import { TmcCloseOtherDealsService } from '../services/tmc-close-other-deals.service';
+import { TmcOpenRequestLookup } from '../services/tmc-open-request.lookup';
 import { TmcPresentationRequestService } from '../services/tmc-presentation-request.service';
 import { buildTmcPresentationRequestJob } from '../services/tmc-presentation-request-job.builder';
 
@@ -117,6 +118,13 @@ export class EventReportTmcUseCase {
         // Легаси: до батча — лишние открытые сделки менеджера по компании.
         const closed = await closeOthers.apply(ctx);
 
+        // Ждущая заявка по этой сделке — тоже прямым чтением, до батча.
+        const openRequest = request.isPresentationRequest(ctx)
+            ? await new TmcOpenRequestLookup(bitrix, portal).find(
+                  Number(ctx.currentBaseDeal?.ID) || 0,
+              )
+            : null;
+
         // Закрытие текущей задачи — до команд сделок: сделка, ушедшая в
         // финал, иначе закрывала задачу раньше нас (см. queueClose).
         taskFlow.queueClose(ctx);
@@ -124,7 +132,7 @@ export class EventReportTmcUseCase {
         const deals = tmcDealFlow.queue(ctx);
         taskFlow.queue(ctx, deals);
         await kpiFlow.queue(ctx, deals, batch.buffer);
-        const rpaCmd = request.queue(ctx, deals.baseDealId);
+        const rpaCmd = request.queue(ctx, deals.baseDealId, openRequest);
         // Таймлайн — после сделки: её id при создании приезжает подстановкой.
         timeline.queue(ctx, deals);
 

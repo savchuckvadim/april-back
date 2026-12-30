@@ -84,7 +84,13 @@ const makeBitrix = (
                 add: rec('listItem.add'),
                 update: rec('listItem.update'),
             },
-            rpaItem: { add: rec('rpaItem.add') },
+            rpaItem: {
+                add: rec('rpaItem.add'),
+                update: rec('rpaItem.update'),
+            },
+        },
+        rpaItem: {
+            list: jest.fn(() => Promise.resolve({ result: { items: [] } })),
         },
         deal: {
             getList: jest.fn<

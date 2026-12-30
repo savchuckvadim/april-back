@@ -40,3 +40,6 @@ export type RpaPresentationFieldCode =
  * `code` стадии в `rpa.stage.listForType`.
  */
 export const RPA_PRESENTATION_APPROVED_STAGE_CODE = 'rpa_pres_success';
+
+/** Стадия РПА «Отклонено»: руководитель или менеджер заявку не принял. */
+export const RPA_PRESENTATION_REJECTED_STAGE_CODE = 'rpa_pres_fail';
