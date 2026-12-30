@@ -63,6 +63,22 @@ EOT
     echo "ssl_session_cache shared:april_ssl:10m;"
 }
 
+# Журнал запросов для общей базы (infra/ha/logs): сайт, код ответа и время — в штатном access.log их нет.
+# Строки запроса здесь нет намеренно: в ней приезжают ключи Битрикса и одноразовые ссылки.
+# Удачные проверки готовности — три четверти всех запросов, их не пишем.
+ACCESS_LOG="${ACCESS_LOG:-/var/log/nginx/april-access.log}"
+emit_access_log() {
+    cat <<'EOT'
+
+map $request_uri $april_path { default $request_uri; "~^(?<april_head>[^?]*)\?" $april_head; }
+map "$status:$april_path" $april_logged { default 1; "~^2\d\d:/api/health" 0; }
+log_format april escape=json '{"time":"$time_iso8601","ip":"$remote_addr","host":"$host","method":"$request_method",'
+    '"path":"$april_path","status":"$status","bytes":"$body_bytes_sent","took":"$request_time",'
+    '"upstream":"$upstream_addr","agent":"$http_user_agent"}';
+EOT
+    echo "access_log $ACCESS_LOG april if=\$april_logged;"
+}
+
 emit_upstreams() {
     local port peer
     for port in "${UP_PORTS[@]}"; do
@@ -169,6 +185,7 @@ emit_site() { # $1 индекс
 render() {
     echo "# Создано infra/ha/nginx/render.sh из таблиц $SITES_DIR/*.sites. Руками не править — перезапишется."
     emit_http_common
+    emit_access_log
     emit_upstreams
     cat <<'EOT'
 
@@ -209,6 +226,8 @@ render > "$NEW"
 HAD_OLD=0
 if [ -f "$OUT" ]; then cp -p "$OUT" "$BACKUP"; HAD_OLD=1; fi
 install -m 644 "$NEW" "$OUT"
+# nginx создал бы журнал открытым на чтение всем; дальше права держит штатный logrotate
+[ -e "$ACCESS_LOG" ] || install -m 640 -o www-data -g adm /dev/null "$ACCESS_LOG"
 if ! nginx -t 2>/tmp/april-nginx-test.log; then
     cat /tmp/april-nginx-test.log >&2
     if [ "$HAD_OLD" = 1 ]; then cp -p "$BACKUP" "$OUT"; else rm -f "$OUT"; fi

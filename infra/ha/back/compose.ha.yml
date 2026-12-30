@@ -180,8 +180,14 @@ services:
 
   # Сборщики метрик узла: порт только на адресе WireGuard — снаружи не виден, а сервер мониторинга
   # опрашивает его по закрытой сети. WG_IP — в окружении узла, тот же, что в /opt/april/cluster/.env
+  # Связь с соседями, трафик и безопасность сервера он берёт из файлов службы april-metrics
+  # (infra/ha/node/metrics.sh): сам он в сети Docker и видит только свой интерфейс.
   node-exporter:
     ports: ['${WG_IP:?задай WG_IP в окружении узла}:9100:9100']
+    command:
+      - '--path.rootfs=/host'
+      - '--collector.filesystem.mount-points-exclude=^/(dev|proc|sys|run|var/lib/docker/.+)($$|/)'
+      - '--collector.textfile.directory=/host/var/lib/april/metrics'
   cadvisor:
     ports: ['${WG_IP}:8080:8080']
 

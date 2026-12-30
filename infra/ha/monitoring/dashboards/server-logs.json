@@ -1,0 +1,744 @@
+{
+  "uid": "april-server-logs",
+  "title": "Журналы серверов",
+  "description": "Системный журнал, nginx, база, Redis, контейнеры и входы по SSH со всех серверов (logs.system_logs, хранится 90 дней). Журнал самих приложений — дашборд «Логи приложений».",
+  "tags": [
+    "logs",
+    "ha"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": true,
+  "refresh": "1m",
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "node",
+        "label": "Сервер",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-clickhouse-datasource",
+          "uid": "clickhouse-logs"
+        },
+        "query": "SELECT DISTINCT node FROM logs.system_logs WHERE timestamp > now() - INTERVAL 7 DAY ORDER BY node",
+        "definition": "SELECT DISTINCT node FROM logs.system_logs WHERE timestamp > now() - INTERVAL 7 DAY ORDER BY node",
+        "includeAll": true,
+        "multi": true,
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "refresh": 2,
+        "sort": 1
+      },
+      {
+        "name": "source",
+        "label": "Источник (для журнала)",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-clickhouse-datasource",
+          "uid": "clickhouse-logs"
+        },
+        "query": "SELECT DISTINCT source FROM logs.system_logs WHERE timestamp > now() - INTERVAL 7 DAY ORDER BY source",
+        "definition": "SELECT DISTINCT source FROM logs.system_logs WHERE timestamp > now() - INTERVAL 7 DAY ORDER BY source",
+        "includeAll": true,
+        "multi": true,
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "refresh": 2,
+        "sort": 1
+      },
+      {
+        "name": "unit",
+        "label": "Служба (для журнала)",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-clickhouse-datasource",
+          "uid": "clickhouse-logs"
+        },
+        "query": "SELECT DISTINCT unit FROM logs.system_logs WHERE timestamp > now() - INTERVAL 7 DAY ORDER BY unit",
+        "definition": "SELECT DISTINCT unit FROM logs.system_logs WHERE timestamp > now() - INTERVAL 7 DAY ORDER BY unit",
+        "includeAll": true,
+        "multi": true,
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "refresh": 2,
+        "sort": 1
+      },
+      {
+        "name": "level",
+        "label": "Уровень (для журнала)",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-clickhouse-datasource",
+          "uid": "clickhouse-logs"
+        },
+        "query": "SELECT DISTINCT level FROM logs.system_logs WHERE timestamp > now() - INTERVAL 7 DAY ORDER BY level",
+        "definition": "SELECT DISTINCT level FROM logs.system_logs WHERE timestamp > now() - INTERVAL 7 DAY ORDER BY level",
+        "includeAll": true,
+        "multi": true,
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "refresh": 2,
+        "sort": 1
+      },
+      {
+        "name": "search",
+        "label": "Поиск по тексту (для журнала)",
+        "type": "textbox",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "table",
+      "title": "Журналы доходят",
+      "description": "Нет сервера в списке или последняя строка старше 15 минут — сборщик на нём не работает: infra/ha/logs/setup.sh check.",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse-logs"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-logs"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 1,
+          "rawSql": "SELECT node AS \"Сервер\", toDateTime(max(timestamp)) AS \"Последняя строка\", count() AS \"Строк\", countIf(level = 'error') AS \"Ошибок\" FROM logs.system_logs WHERE $__timeFilter(timestamp) AND node IN (${node:singlequote}) GROUP BY node ORDER BY node"
+        }
+      ],
+      "options": {
+        "showHeader": true
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "нет данных"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Последняя строка"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 175
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Строк"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 85
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Ошибок"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 85
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Ошибки по службам",
+      "description": "",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse-logs"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 16,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-logs"
+          },
+          "editorType": "sql",
+          "queryType": "timeseries",
+          "format": 0,
+          "rawSql": "SELECT $__timeInterval(timestamp) AS time, concat(node, ' ', unit) AS service, count() AS errors FROM logs.system_logs WHERE $__timeFilter(timestamp) AND node IN (${node:singlequote}) AND level = 'error' GROUP BY time, service ORDER BY time"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "ошибок нет",
+          "displayName": "${__field.labels.service}",
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 80,
+            "lineWidth": 1,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Ответы сайтов по кодам",
+      "description": "",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse-logs"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-logs"
+          },
+          "editorType": "sql",
+          "queryType": "timeseries",
+          "format": 0,
+          "rawSql": "SELECT $__timeInterval(timestamp) AS time, concat(toString(intDiv(JSONExtractInt(meta, 'status'), 100)), 'xx') AS code, count() AS requests FROM logs.system_logs WHERE $__timeFilter(timestamp) AND node IN (${node:singlequote}) AND source = 'nginx' AND unit = 'access' GROUP BY time, code ORDER BY time"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "запросов не было",
+          "displayName": "${__field.labels.code}",
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 80,
+            "lineWidth": 1,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Время ответа сайтов: 95 % быстрее",
+      "description": "Сайты, где за шаг графика было хотя бы 5 запросов. Долгие соединения socket.io не считаются.",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse-logs"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-logs"
+          },
+          "editorType": "sql",
+          "queryType": "timeseries",
+          "format": 0,
+          "rawSql": "SELECT $__timeInterval(timestamp) AS time, JSONExtractString(meta, 'host') AS site, quantile(0.95)(JSONExtractFloat(meta, 'took')) AS took FROM logs.system_logs WHERE $__timeFilter(timestamp) AND node IN (${node:singlequote}) AND source = 'nginx' AND unit = 'access' AND JSONExtractInt(meta, 'status') != 101 GROUP BY time, site HAVING count() >= 5 ORDER BY time"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "noValue": "запросов не было",
+          "displayName": "${__field.labels.site}",
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 0,
+            "lineWidth": 2
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 5,
+      "type": "table",
+      "title": "Где отвечают ошибкой",
+      "description": "",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse-logs"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-logs"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 1,
+          "rawSql": "SELECT JSONExtractString(meta, 'host') AS \"Сайт\", JSONExtractString(meta, 'path') AS \"Страница\", JSONExtractInt(meta, 'status') AS \"Код\", count() AS \"Раз\", uniqExact(node) AS \"Узлов\", toDateTime(max(timestamp)) AS \"Последний\" FROM logs.system_logs WHERE $__timeFilter(timestamp) AND node IN (${node:singlequote}) AND source = 'nginx' AND unit = 'access' AND JSONExtractInt(meta, 'status') >= 500 GROUP BY 1, 2, 3 ORDER BY \"Раз\" DESC LIMIT 50"
+        }
+      ],
+      "options": {
+        "showHeader": true
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "ошибок нет"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Код"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 60
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Раз"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 70
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Узлов"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 70
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Последний"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 175
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 6,
+      "type": "table",
+      "title": "События серверов",
+      "description": "",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse-logs"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-logs"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 1,
+          "rawSql": "SELECT timestamp AS \"Когда\", node AS \"Сервер\", multiIf(event = 'oom', 'не хватило памяти', event = 'unit_failed', 'служба упала', event = 'boot', 'загрузка сервера', 'пользователи') AS \"Что\", message AS \"Строка\" FROM logs.system_logs WHERE $__timeFilter(timestamp) AND node IN (${node:singlequote}) AND event IN ('oom', 'unit_failed', 'boot', 'user_changed') AND JSONExtractString(meta, 'name') NOT LIKE 'april-load-test%' ORDER BY timestamp DESC LIMIT 100"
+        }
+      ],
+      "options": {
+        "showHeader": true
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "событий не было"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Когда"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 175
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Сервер"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 100
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Что"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 170
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 7,
+      "type": "table",
+      "title": "Кто входил по SSH",
+      "description": "Незнакомый адрес или ключ — повод разбираться сразу: infra/ha/SECURITY.md, «Если сервер взломан».",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse-logs"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 25,
+        "w": 14,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-logs"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 1,
+          "rawSql": "SELECT JSONExtractString(meta, 'ip') AS \"Откуда\", JSONExtractString(meta, 'user') AS \"Пользователь\", right(JSONExtractString(meta, 'key'), 8) AS \"Ключ, конец\", count() AS \"Входов\", arrayStringConcat(arraySort(groupUniqArray(toString(node))), ', ') AS \"Серверы\", toDateTime(min(timestamp)) AS \"Первый\", toDateTime(max(timestamp)) AS \"Последний\" FROM logs.system_logs WHERE $__timeFilter(timestamp) AND node IN (${node:singlequote}) AND event = 'ssh_login' GROUP BY 1, 2, 3 ORDER BY \"Последний\" DESC LIMIT 50"
+        }
+      ],
+      "options": {
+        "showHeader": true
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "входов не было"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Откуда"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 130
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Пользователь"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 115
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Ключ, конец"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 115
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Входов"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 75
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Первый"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 170
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Последний"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 170
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Отказы во входе и блокировки",
+      "description": "Подбор паролей идёт на любой сервер в интернете. Вход только по ключу, поэтому сами отказы не страшны.",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse-logs"
+      },
+      "gridPos": {
+        "x": 14,
+        "y": 25,
+        "w": 10,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-logs"
+          },
+          "editorType": "sql",
+          "queryType": "timeseries",
+          "format": 0,
+          "rawSql": "SELECT $__timeInterval(timestamp) AS time, concat(node, if(event = 'ban', ' блокировки', ' отказы')) AS what, count() AS n FROM logs.system_logs WHERE $__timeFilter(timestamp) AND node IN (${node:singlequote}) AND event IN ('ssh_refused', 'ban') GROUP BY time, what ORDER BY time"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "нет данных",
+          "displayName": "${__field.labels.what}",
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 80,
+            "lineWidth": 1,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 9,
+      "type": "logs",
+      "title": "Журнал (последние 500 строк по фильтрам)",
+      "description": "",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse-logs"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 34,
+        "w": 24,
+        "h": 18
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-logs"
+          },
+          "editorType": "sql",
+          "queryType": "logs",
+          "format": 2,
+          "rawSql": "SELECT timestamp, concat(toString(node), '  ', unit, '  ', message) AS body, level, node, source, unit, event FROM logs.system_logs WHERE $__timeFilter(timestamp) AND node IN (${node:singlequote}) AND source IN (${source:singlequote}) AND unit IN (${unit:singlequote}) AND level IN (${level:singlequote}) AND ('${search}' = '' OR positionCaseInsensitiveUTF8(message, '${search}') > 0) ORDER BY timestamp DESC LIMIT 500"
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": true,
+        "dedupStrategy": "none"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      }
+    }
+  ]
+}

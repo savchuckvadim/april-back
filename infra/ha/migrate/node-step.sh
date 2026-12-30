@@ -20,6 +20,7 @@ HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 . "$HERE/node/files.sh"
 . "$HERE/node/copy.sh"
 . "$HERE/node/web.sh"
+. "$HERE/node/security.sh"
 . "$HERE/node/mail.sh"
 . "$HERE/node/portal.sh"
 . "$HERE/node/jobs.sh"
@@ -85,11 +86,12 @@ check_place() { # <ГБ>
 case "$ACTION" in
     # ---------- только чтение ----------
     check-ready)   takes "$NUM"; check_place "${ARGS[0]}"; check_db; check_redis; check_files; check_web
-                   check_apps standby; check_fronts; check_egress closed; check_never_active; check_cluster_rules; check_leftover_jobs ;;
+                   check_apps standby; check_fronts; check_egress closed; check_never_active; check_cluster_rules; check_leftover_jobs; check_security ;;
     check-load)    takes "$NUM"; check_place "${ARGS[0]}"; check_db; check_files; check_idle fresh ;;
     check-switch)  takes "$NUM" 'first|again'; check_place "${ARGS[0]}"; check_db; check_redis; check_files; check_web; check_cluster_rules
                    [ "${ARGS[1]}" = again ] || { check_idle fresh; check_leftover_jobs; } ;;
-    check-active)  takes; check_apps active; check_egress open; check_fronts; check_db; check_redis; check_files ;;
+    check-active)  takes; check_apps active; check_egress open; check_fronts; check_db; check_redis; check_files; check_security soft ;;
+    check-security) takes; check_security ;;
     check-sites)   takes; check_sites ;;
     check-mail)    takes 'node|apps'; check_mail "${ARGS[0]}" ;;
     check-portal)  takes 'node|apps'; check_portal_source "${ARGS[0]}" ;;

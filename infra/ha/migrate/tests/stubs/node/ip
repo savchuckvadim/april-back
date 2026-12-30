@@ -1,0 +1,2 @@
+#!/usr/bin/env bash
+echo "1.1.1.1 via 203.0.113.1 dev $(cat "$MIGRATE_NODE_ROOT/sim/ext-if" 2>/dev/null || echo eth0) src 203.0.113.9 uid 0"

@@ -1,0 +1,37 @@
+# Compose-проект «logs» — сборщик системных журналов. Стоит на каждом узле и на сервере мониторинга,
+# пишет в общий ClickHouse (таблица logs.system_logs) по закрытой сети.
+#
+# Запуск — infra/ha/logs/setup.sh: он готовит /opt/april/logs/.env и проверяет, что строки дошли.
+# Приложения свой журнал пишут в ClickHouse сами (logs.app_logs), здесь от них — только аварийный вывод.
+name: logs
+
+services:
+  vector:
+    image: mirror.gcr.io/timberio/vector:0.63.0-debian
+    restart: unless-stopped
+    logging: {driver: json-file, options: {max-size: '10m', max-file: '3'}}
+    command: [--config, /etc/vector/vector.yaml]
+    environment:
+      TZ: Europe/Moscow
+      VECTOR_LOG: warn
+      LOGS_NODE: ${LOGS_NODE:?имя сервера в журналах, задаёт setup.sh}
+    volumes:
+      - ./vector.yaml:/etc/vector/vector.yaml:ro
+      - /opt/april/logs/secrets:/etc/vector/secrets:ro
+      # Журнал systemd, nginx и fail2ban — только чтение
+      - /var/log:/var/log:ro
+      - /etc/machine-id:/etc/machine-id:ro
+      # Вывод контейнеров. Доступ к сокету равен правам root, поэтому контейнер ничего не слушает
+      # и ходит только в закрытую сеть; у cadvisor доступ такой же
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      # Место, до которого прочитано, и очередь на диске: связь пропала — строки дождутся
+      - data:/var/lib/vector
+    read_only: true
+    cap_drop: [ALL]
+    # Файлы журналов принадлежат разным пользователям
+    cap_add: [DAC_READ_SEARCH]
+    security_opt: ['no-new-privileges:true']
+    mem_limit: 256m
+
+volumes:
+  data: {}

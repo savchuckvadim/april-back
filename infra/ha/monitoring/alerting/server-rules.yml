@@ -1,0 +1,361 @@
+# Тревоги по серверам: журналы (logs.system_logs в ClickHouse, сборщик infra/ha/logs) и нагрузка (Prometheus).
+# Только для сервера мониторинга: в лаборатории общего журнала нет. Метка kind — как в ha-rules.yml.
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: Серверы и журналы
+    folder: HA
+    interval: 1m
+    rules:
+      - uid: logs-silent
+        title: Сервер — журналы не приходят
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            # Минут с последней строки. Список серверов явный: замолчавший совсем иначе просто исчез бы из ответа
+            datasourceUid: clickhouse-logs
+            model:
+              refId: A
+              editorType: sql
+              queryType: table
+              format: 1
+              rawSql: >-
+                SELECT s.node AS node, toFloat64(if(l.lines = 0, 1440, dateDiff('minute', l.last, now()))) AS minutes
+                FROM (SELECT arrayJoin(['node1', 'node2', 'node3', 'monitoring']) AS node) AS s
+                LEFT JOIN (SELECT toString(node) AS node, max(timestamp) AS last, count() AS lines FROM logs.system_logs
+                WHERE timestamp > now() - INTERVAL 1 DAY GROUP BY node) AS l ON s.node = l.node
+          - refId: B
+            relativeTimeRange: {from: 0, to: 0}
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [15]}
+        noDataState: OK
+        execErrState: KeepLast
+        for: 2m
+        labels: {kind: down}
+        annotations:
+          summary: '{{ $labels.node }}: журналов нет уже {{ printf "%.0f" $values.A.Value }} мин'
+          description: >-
+            Сервер выключен, сборщик остановлен или нет связи с сервером мониторинга. Пока журналов нет, взлом и аварию
+            на этом сервере можно не заметить. На сервере: bash /opt/april/back/infra/ha/logs/setup.sh check.
+
+      - uid: logs-ssh-new-source
+        title: Вход по SSH — новый адрес или ключ
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            # Адрес или ключ, которых за 30 дней до этого не было ни на одном сервере. Ключ, которым входят с пяти и
+            # более адресов, — выкладка с серверов GitHub: у неё новый адрес каждый раз, о нём не сообщаем
+            datasourceUid: clickhouse-logs
+            model:
+              refId: A
+              editorType: sql
+              queryType: table
+              format: 1
+              rawSql: >-
+                WITH before AS (SELECT JSONExtractString(meta, 'ip') AS ip, JSONExtractString(meta, 'key') AS key FROM logs.system_logs
+                WHERE event = 'ssh_login' AND timestamp BETWEEN now() - INTERVAL 30 DAY AND now() - INTERVAL 10 MINUTE)
+                SELECT toString(node) AS node, JSONExtractString(meta, 'ip') AS ip, right(JSONExtractString(meta, 'key'), 8) AS key_end, toFloat64(count()) AS logins
+                FROM logs.system_logs WHERE event = 'ssh_login' AND timestamp > now() - INTERVAL 10 MINUTE
+                AND (JSONExtractString(meta, 'key') NOT IN (SELECT key FROM before)
+                OR (JSONExtractString(meta, 'ip') NOT IN (SELECT ip FROM before)
+                AND JSONExtractString(meta, 'key') NOT IN (SELECT key FROM before GROUP BY key HAVING uniqExact(ip) >= 5)))
+                GROUP BY node, ip, key_end
+          - refId: B
+            relativeTimeRange: {from: 0, to: 0}
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+        noDataState: OK
+        execErrState: KeepLast
+        for: 0s
+        labels: {kind: event}
+        annotations:
+          summary: 'вход на {{ $labels.node }} с адреса {{ $labels.ip }}, ключ …{{ $labels.key_end }}'
+          description: >-
+            Раньше так не входили. Свой вход из нового места — ничего делать не нужно. Не свой — сразу
+            infra/ha/SECURITY.md, «Если сервер взломан».
+
+      - uid: logs-user-changed
+        title: Сервер — изменились пользователи
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            # Созданы, удалены, изменены пользователи или группы, сменён пароль
+            datasourceUid: clickhouse-logs
+            model:
+              refId: A
+              editorType: sql
+              queryType: table
+              format: 1
+              rawSql: >-
+                SELECT toString(node) AS node, toFloat64(count()) AS changes FROM logs.system_logs
+                WHERE event = 'user_changed' AND timestamp > now() - INTERVAL 10 MINUTE GROUP BY node
+          - refId: B
+            relativeTimeRange: {from: 0, to: 0}
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+        noDataState: OK
+        execErrState: KeepLast
+        for: 0s
+        labels: {kind: event}
+        annotations:
+          summary: '{{ $labels.node }}: изменений пользователей {{ printf "%.0f" $values.A.Value }}'
+          description: >-
+            Бывает при установке программ. Если сейчас никто ничего не ставил — проверить, что именно: дашборд
+            «Журналы серверов», «События серверов».
+
+      - uid: logs-server-event
+        title: Сервер — упала служба или не хватило памяти
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            # april-load-test завершается с ошибкой, когда нагрузочный прогон остановился по правилу, — это не авария
+            datasourceUid: clickhouse-logs
+            model:
+              refId: A
+              editorType: sql
+              queryType: table
+              format: 1
+              rawSql: >-
+                SELECT toString(node) AS node, if(event = 'oom', 'не хватило памяти', JSONExtractString(meta, 'name')) AS what, toFloat64(count()) AS times
+                FROM logs.system_logs WHERE event IN ('oom', 'unit_failed') AND timestamp > now() - INTERVAL 10 MINUTE
+                AND (event = 'oom' OR JSONExtractString(meta, 'name') != '') AND JSONExtractString(meta, 'name') NOT LIKE 'april-load-test%'
+                GROUP BY node, what
+          - refId: B
+            relativeTimeRange: {from: 0, to: 0}
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+        noDataState: OK
+        execErrState: KeepLast
+        for: 0s
+        labels: {kind: event}
+        annotations:
+          summary: '{{ $labels.node }}: {{ $labels.what }}'
+          description: >-
+            Подробности — дашборд «Журналы серверов» или на сервере: systemctl status и journalctl -u с этим именем.
+
+      - uid: logs-site-errors
+        title: Сайт отвечает ошибками
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            # Доля ответов 5xx за 5 минут, %, если таких ответов хотя бы 20. Проверки готовности не считаем
+            datasourceUid: clickhouse-logs
+            model:
+              refId: A
+              editorType: sql
+              queryType: table
+              format: 1
+              rawSql: >-
+                SELECT toString(node) AS node, JSONExtractString(meta, 'host') AS site,
+                100 * countIf(JSONExtractInt(meta, 'status') >= 500) / count() AS percent
+                FROM logs.system_logs WHERE source = 'nginx' AND unit = 'access' AND timestamp > now() - INTERVAL 5 MINUTE
+                AND NOT startsWith(JSONExtractString(meta, 'path'), '/api/health') GROUP BY node, site
+                HAVING countIf(JSONExtractInt(meta, 'status') >= 500) >= 20
+          - refId: B
+            relativeTimeRange: {from: 0, to: 0}
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [5]}
+        noDataState: OK
+        execErrState: KeepLast
+        for: 1m
+        labels: {kind: down}
+        annotations:
+          summary: '{{ $labels.site }} на {{ $labels.node }}: ошибок {{ printf "%.0f" $values.A.Value }}%'
+          description: >-
+            Клиенты видят ошибку. Какие страницы — дашборд «Журналы серверов», «Где отвечают ошибкой», причина — «Логи
+            приложений» за те же минуты.
+
+      - uid: server-cpu-busy
+        title: Сервер — процессор занят
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            # Занято процессора, %. Дольше 15 минут: разбор звонков и сборка отчётов грузят его недолго
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: >-
+                100 * (1 - avg by (node) (rate(node_cpu_seconds_total{job="node", mode="idle"}[5m])))
+              instant: true
+              range: false
+          - refId: B
+            relativeTimeRange: {from: 0, to: 0}
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [90]}
+        noDataState: OK
+        execErrState: KeepLast
+        for: 15m
+        labels: {kind: warn}
+        annotations:
+          summary: '{{ $labels.node }}: процессор занят на {{ printf "%.0f" $values.A.Value }}% дольше 15 минут'
+          description: >-
+            Тяжёлый отчёт, зависшая задача или чужая программа (майнер). Кто занял — дашборд «Контейнеры»; если не
+            контейнер, на сервере: top.
+
+      - uid: server-traffic-out
+        title: Сервер — много исходящего трафика
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            # Мбит/с наружу. Обычный день — единицы; ночная копия и раскладка образов дают всплеск на минуты
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: >-
+                8 * rate(april_net_sent_bytes_total[5m]) / 1e6
+              instant: true
+              range: false
+          - refId: B
+            relativeTimeRange: {from: 0, to: 0}
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [100]}
+        noDataState: OK
+        execErrState: KeepLast
+        for: 15m
+        labels: {kind: warn}
+        annotations:
+          summary: '{{ $labels.node }}: наружу уходит {{ printf "%.0f" $values.A.Value }} Мбит/с дольше 15 минут'
+          description: >-
+            Если сейчас нет большой выгрузки, сервер могут использовать для рассылки или атаки. На сервере:
+            ss -tnp state established, затем infra/ha/SECURITY.md, «Если сервер взломан».
+
+      - uid: link-broken
+        title: Связь между узлами рвётся
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            # Секунд без связи за 10 минут: узел раз в секунду проверяет соседей по закрытой сети (node/metrics.sh)
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: >-
+                increase(april_link_broken_seconds_total[10m])
+              instant: true
+              range: false
+          - refId: B
+            relativeTimeRange: {from: 0, to: 0}
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [3]}
+        noDataState: OK
+        execErrState: KeepLast
+        for: 0s
+        labels: {kind: warn}
+        annotations:
+          summary: '{{ $labels.node }} → {{ $labels.peer }}: без связи {{ printf "%.0f" $values.A.Value }} с за 10 минут'
+          description: >-
+            Короткие обрывы база и Redis переживают; дольше 5 с узел могут исключить из группы. Повторяется — собрать
+            трассировку для хостера: infra/ha/monitoring/bin/link-watch.sh.
+
+      - uid: server-security
+        title: Сервер — безопасность не в порядке
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            # Невыполненных пунктов проверки. 99 — сама проверка не выполняется дольше трёх часов
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: >-
+                april_security_failed_count > 0 or 99 * (time() - april_security_checked_seconds > bool 10800) > 0
+              instant: true
+              range: false
+          - refId: B
+            relativeTimeRange: {from: 0, to: 0}
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+        noDataState: OK
+        execErrState: KeepLast
+        for: 10m
+        labels: {kind: warn}
+        annotations:
+          summary: '{{ $labels.node }}: не выполнено пунктов безопасности {{ printf "%.0f" $values.A.Value }}'
+          description: >-
+            Какие именно — дашборд «Узлы», «Безопасность: что не выполнено». Исправить: на сервере
+            bash /opt/april/back/infra/ha/node/security.sh apply.
+
+      - uid: server-metrics-silent
+        title: Сервер — нет чисел о связи и безопасности
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            # Служба april-metrics не пишет дольше 5 минут: без неё три тревоги выше молчат, что бы ни случилось
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: >-
+                time() - max by (node) (node_textfile_mtime_seconds{job="node", file=~".*server.prom"})
+              instant: true
+              range: false
+          - refId: B
+            relativeTimeRange: {from: 0, to: 0}
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [300]}
+        noDataState: OK
+        execErrState: KeepLast
+        for: 5m
+        labels: {kind: warn}
+        annotations:
+          summary: '{{ $labels.node }}: служба april-metrics не пишет числа'
+          description: >-
+            На сервере: systemctl status april-metrics; поставить заново — bash /opt/april/back/infra/ha/node/metrics.sh install.

@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Посторонний пользователь прочтёт только файлы из sim/open-files: права в Git Bash не настоящие.
+# Вид вызова: setpriv --reuid=65534 --regid=65534 --clear-groups sh -c <программа> sh <файлы…>
+[ "$1 $2 $3 $4 $5" = '--reuid=65534 --regid=65534 --clear-groups sh -c' ] || exit 1
+shift 7
+[ ! -s "$MIGRATE_NODE_ROOT/sim/open-files" ] || printf '%s\n' "$@" | grep -xFf <(sed "s#^#$MIGRATE_NODE_ROOT#" "$MIGRATE_NODE_ROOT/sim/open-files")
+echo checked

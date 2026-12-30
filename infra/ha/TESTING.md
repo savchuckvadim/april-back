@@ -40,6 +40,7 @@
 | Router на каждом полном узле | из сети `april`: `mysql -h mysql-router -P 6446 --ssl-mode=REQUIRED -e 'SELECT @@report_host'` | отвечает адрес главного |
 | Таймауты Router | `docker exec cluster-mysql-router-1 grep -E '^(connect_timeout\|read_timeout\|use_gr_notifications)=' /router/mysqlrouter.conf` | 1, 5, 0. С настройками по умолчанию запись после падения сервера стоит ~30 с вместо ~9 (README, «Выводы») |
 | Sentinel | `docker exec cluster-sentinel-1 redis-cli -p 26379 sentinel get-master-addr-by-name april` на каждом узле | у всех трёх один и тот же главный |
+| Безопасность сервера | на каждом узле: `bash /opt/april/back/infra/ha/node/security.sh check`; требования и ручные пункты — [SECURITY.md](SECURITY.md) | все строки «да»; `!` — только про ожидающую перезагрузку |
 | Перезагрузка | `sudo reboot` каждого узла по очереди | WireGuard, Docker и контейнеры поднялись сами; узел вернулся в группу ONLINE, Redis — репликой |
 
 Перезагрузка — самая полезная проверка этапа. Она ловит не включённый в автозапуск `wg-quick@wg0`,

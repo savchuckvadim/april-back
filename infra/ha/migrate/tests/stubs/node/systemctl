@@ -1,2 +1,9 @@
 #!/usr/bin/env bash
-case "$*" in *april-mirror-nightly*) exit 3 ;; esac
+# Всё включено и работает, кроме названного ниже. Служба april-ingress выполняет настоящий скрипт замка
+S="$MIGRATE_NODE_ROOT/sim"
+printf '%s\n' "$*" >> "$S/systemctl.log"
+case "$*" in
+    *april-mirror-nightly*) exit 3 ;;
+    is-enabled*april-ingress*) [ ! -e "$S/ingress-off" ] ;;
+    'restart april-ingress.service') "$MIGRATE_NODE_ROOT/usr/local/sbin/april-ingress" apply ;;
+esac

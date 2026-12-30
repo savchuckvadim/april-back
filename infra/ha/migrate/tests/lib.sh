@@ -34,9 +34,13 @@ MARKS_SMOKE=(--checked 'Страницы и отчёты открываются,
 make_node() { # <номер>
     local r="$SIM/node$1" back
     back="$r/opt/april/back"
-    mkdir -p "$r"/{sim,proc,etc/april,opt/april/cluster,opt/april/nginx/sites.d,opt/april/nginx/certs,var/tmp,var/log,var/lib/april-files,run/lock} \
+    mkdir -p "$r"/{sim,proc,etc/april,opt/april/cluster,opt/april/nginx/sites.d,opt/april/nginx/certs,var/tmp,var/log/journal,var/run,var/lib/april-files,run/lock} \
         "$back"/{keys,apps/bot,storage/public/site-media/platform} "$r/opt/april/front/apps/sales"
     echo "node=$1" > "$r/etc/april/node"
+    # Для проверки безопасности; остальное о сервере по умолчанию отвечают заглушки
+    printf 'root:x:0:0:root:/root:/bin/bash\nsync:x:4:65534:sync:/bin:/bin/sync\nnobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin\n' > "$r/etc/passwd"
+    echo '-A DOCKER-USER -i eth0 -m conntrack --ctstate NEW -m comment --comment april-ingress -j DROP' > "$r/sim/docker-user"
+    printf 'cluster-mysql-1|\napp-bot|127.0.0.1:8335->3000/tcp, 10.10.0.%s:8335->3000/tcp\n' "$1" > "$r/sim/docker-ports"
     printf 'MYSQL_ROOT_PASSWORD=%s\nREDIS_PASSWORD=%s\n' "$DB_SECRET" "$DB_SECRET" > "$r/opt/april/cluster/.env"
     printf 'DATABASE_URL=mysql://root:%s@10.9.9.9/online\nAPP_KEY=%s\n' "$OLD_DB_SECRET" "$APP_SECRET" > "$back/.env"
     printf 'MAIL_HOST=mail.example\nMAIL_PORT=465\nMAIL_LOGIN=box@mail.example\nMAIL_PASSWORD="%s"\n' "$APP_SECRET" >> "$back/.env"

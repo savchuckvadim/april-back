@@ -76,7 +76,7 @@ fake_redis() {
 }
 
 case "$1" in
-    ps) case "$*" in *project=back*) cat "$S/back" ;; *) cat "$S/front" ;; esac ;;
+    ps) case "$*" in *'{{.Ports}}'*) cat "$S/docker-ports" ;; *project=back*) cat "$S/back" ;; *) cat "$S/front" ;; esac ;;
     stop) shift 3; for name in "$@"; do turn "$name" exited; done ;;
     inspect)
         case "$3" in

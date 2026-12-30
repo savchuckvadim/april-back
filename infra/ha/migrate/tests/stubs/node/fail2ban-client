@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$MIGRATE_NODE_ROOT/sim/fail2ban.log"
+if [ "$*" = 'get sshd actions' ]; then
+    echo 'The jail sshd has the following actions:'
+    if grep -qs '^banaction = iptables-multiport' "$MIGRATE_NODE_ROOT/etc/fail2ban/jail.d/april.conf"; then echo iptables-multiport
+    else cat "$MIGRATE_NODE_ROOT/sim/f2b-action" 2>/dev/null || echo iptables-multiport; fi
+fi
+[ ! -e "$MIGRATE_NODE_ROOT/sim/no-jail" ] || [ "$1" != status ]
