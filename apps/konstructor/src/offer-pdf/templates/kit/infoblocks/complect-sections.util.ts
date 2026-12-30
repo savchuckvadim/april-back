@@ -1,5 +1,6 @@
 import { IOfferWordRenderData } from '@app/konstructor/offer-word/services/render-data-services/offer-render-data.service';
 import { printedAlternativeSets } from './alternative-sets.util';
+import { printedComparison } from './comparison/comparison.util';
 import { groupsWithItems } from './infoblock-description.util';
 import {
     printedSectionsOf,
@@ -24,8 +25,8 @@ export const printedComplectSections = (
 };
 
 /**
- * В документе есть что печатать в разделе наполнения: по комплектам, одним
- * списком или наполнение наборов для сравнения
+ * В документе есть что печатать в разделе наполнения: таблица сравнения,
+ * наполнение по комплектам, одним списком или наполнение наборов для сравнения
  */
 export const hasInfoblocksToPrint = (
     data: Pick<
@@ -35,8 +36,10 @@ export const hasInfoblocksToPrint = (
         | 'infoblocksByGroups'
         | 'IsAlternativeComplects'
         | 'AlternativeComplectSections'
+        | 'ComplectsComparison'
     >,
 ): boolean =>
+    printedComparison(data) !== null ||
     printedComplectSections(data) !== null ||
     groupsWithItems(data.infoblocksByGroups ?? []).length > 0 ||
     printedAlternativeSets(data) !== null;

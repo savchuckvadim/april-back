@@ -6,6 +6,7 @@ jest.mock('@react-pdf/renderer', () =>
         .createReactPdfMock(),
 );
 
+import { DIGIT_THEME } from '../templates/digit/digit.theme';
 import { FACET_PALETTES } from '../templates/facet/facet.theme';
 import { HALO_THEME } from '../templates/halo/halo.theme';
 import { ISKRA_THEME } from '../templates/iskra/iskra.theme';
@@ -18,10 +19,11 @@ import { MODERNE_THEME } from '../templates/moderne/moderne.theme';
 import { PEARL_THEME } from '../templates/pearl/pearl.theme';
 
 describe('черта подвала', () => {
-    it('по теме: рамка стиля, градиент темы или линия акцента', () => {
+    it('по теме: рамка стиля, своя в подложке, градиент темы или линия акцента', () => {
         expect(footerLineKind(PEARL_THEME)).toBe('accent');
         expect(footerLineKind(HALO_THEME)).toBe('gradient');
         expect(footerLineKind(FACET_PALETTES[0].theme)).toBe('border');
+        expect(footerLineKind(DIGIT_THEME)).toBe('own');
     });
 
     it('рамка стиля важнее градиента темы', () => {

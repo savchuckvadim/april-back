@@ -1,6 +1,11 @@
 import { InfoblockEntity, InfoblockService } from '@lib/garant/infoblock';
 import { Injectable } from '@nestjs/common';
 import { ComplectDto } from '../dto';
+import {
+    compareComplects,
+    type ComparisonSection,
+    type ComparisonSide,
+} from './utils/complect-comparison.util';
 import { toInfoblockRenderData } from './utils/infoblock-render-data.util';
 import { getRegionInfoblockData } from './utils/region-infoblock.util';
 import { getRegionsWithDescriptionData } from './utils/region-with-description-render-data.util';
@@ -103,6 +108,49 @@ export class InfoblocksRenderDataService {
 
         return renderDataByColumns;
     }
+    /**
+     * Таблица сравнения двух наполнений: разделы и пары блоков. Названия — те
+     * же, что в самом наполнении: каталог по коду, подпись блока (число
+     * запросов у Искры), название строки, если блока в каталоге нет.
+     */
+    public async getComparisonSections(
+        left: ComplectDto[],
+        right: ComplectDto[],
+    ): Promise<ComparisonSection[]> {
+        const [leftSide, rightSide] = await Promise.all([
+            this.getComparisonSide(left),
+            this.getComparisonSide(right),
+        ]);
+        return compareComplects(leftSide, rightSide);
+    }
+
+    private async getComparisonSide(
+        complect: ComplectDto[],
+    ): Promise<ComparisonSide> {
+        const {
+            totalRegionsBlocks,
+            hasAllRegions,
+            totalPreparedGroupsWithoutRegions,
+        } = getRegionInfoblockData(complect);
+        const infoblocks = await this.getComplectInfoblocks(
+            totalPreparedGroupsWithoutRegions,
+        );
+        return {
+            groups: totalPreparedGroupsWithoutRegions.map(group => ({
+                type: group.type,
+                name: group.groupsName,
+                blocks: group.value.flatMap(value => {
+                    const { name } = toInfoblockRenderData(value, infoblocks);
+                    return name ? [{ key: value.code || name, name }] : [];
+                }),
+            })),
+            regions: totalRegionsBlocks.map(
+                region => region.title || region.name,
+            ),
+            hasAllRegions,
+        };
+    }
+
     private async getComplectInfoblocks(
         complect: ComplectDto[],
     ): Promise<InfoblockEntity[]> {

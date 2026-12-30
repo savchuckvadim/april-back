@@ -18,6 +18,8 @@ export const MONOCHROME_THEME: OfferPdfTheme = {
         shade: '#E2E2DE',
         tableBorder: '#B5B5B0',
         paper: '#EFEFED',
+        // лист и подложка шапок уже серые: «блока нет» темнее обоих
+        absent: '#CDCDC7',
     },
     sizes: {
         xs: 7,

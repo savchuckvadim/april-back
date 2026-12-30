@@ -196,6 +196,35 @@ describe('поля страницы под шапку и подвал', () => {
         expect(fitPageFrame(withSideTab)).toBeNull();
     });
 
+    it('fixed внутри содержимого (шапка таблицы, которая повторяется на каждом листе) — часть таблицы, поля под неё не растут', () => {
+        const [content] = page(55, 48).children ?? [];
+        const table: LayoutNode = {
+            type: 'VIEW',
+            box: { top: 92, left: 44, width: 507, height: 600 },
+            children: [
+                {
+                    type: 'VIEW',
+                    props: { fixed: true },
+                    box: { top: 0, left: 0, width: 507, height: 40 },
+                },
+            ],
+        };
+        const withTable: LayoutNode = {
+            type: 'DOCUMENT',
+            children: content
+                ? [
+                      {
+                          ...content,
+                          children: [...(content.children ?? []), table],
+                      },
+                  ]
+                : [],
+        };
+
+        expect(measurePageChrome(withTable)?.headerBottom).toBe(26 + 55);
+        expect(fitPageFrame(withTable)).toBeNull();
+    });
+
     it('без страниц — ничего не меряет', () => {
         expect(
             measurePageChrome({ type: 'DOCUMENT', children: [] }),

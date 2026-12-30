@@ -109,12 +109,16 @@ interface FixedBlock {
     node: LayoutNode;
 }
 
-const fixedExtent = (node: LayoutNode, offsetTop: number): FixedBlock[] => {
-    if (!node.box) return [];
-    const top = offsetTop + node.box.top;
-    if (node.props?.fixed) return [{ box: { ...node.box, top }, node }];
-    return (node.children ?? []).flatMap(child => fixedExtent(child, top));
-};
+/**
+ * Оформление листа: fixed-блоки, которые лежат прямо на нём (шапка, подвал,
+ * подложка, номер). Fixed-блок внутри содержимого (шапка таблицы сравнения,
+ * которая повторяется на каждом её листе) — часть таблицы, поля под неё не
+ * подбираются.
+ */
+const chromeBlocksOf = (page: LayoutNode): FixedBlock[] =>
+    (page.children ?? []).flatMap(node =>
+        node.box && node.props?.fixed ? [{ box: node.box, node }] : [],
+    );
 
 export interface PageChrome {
     pageHeight: number;
@@ -162,8 +166,7 @@ export const isDecoration = (
 const chromeOf = (page: LayoutNode): PageChrome | null => {
     if (!page.box) return null;
     const pageHeight = page.box.height;
-    const fixed = (page.children ?? [])
-        .flatMap(child => fixedExtent(child, 0))
+    const fixed = chromeBlocksOf(page)
         .filter(block => !isDecoration(block.box, page, block.node))
         .map(block => block.box);
     // подложка во всю высоту листа не шапка и не подвал: обе проверки её отсекают
@@ -247,7 +250,7 @@ interface BodyLeaf {
     bottom: number;
 }
 
-/** Листовые блоки вне fixed-блоков (шапка, подвал и оформление не в счёт), в координатах листа */
+/** Листовые блоки вне fixed-блоков (шапка, подвал, оформление и повторённая шапка таблицы не в счёт), в координатах листа */
 const bodyLeaves = (node: LayoutNode, offsetTop = 0): BodyLeaf[] => {
     if (!node.box || node.props?.fixed) return [];
     const top = offsetTop + node.box.top;

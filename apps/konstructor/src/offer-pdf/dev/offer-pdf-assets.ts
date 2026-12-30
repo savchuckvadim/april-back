@@ -1,10 +1,10 @@
 /**
  * Подготовка картинок стилей КП из материалов владельца:
  *
- *   npm run offer-pdf:assets
+ *   npm run offer-pdf:assets [-- --only constellation,pulse]
  *
- * Читает storage/app/konstructor/for_new_templates (листы Canva и docx
- * вордовских шаблонов), уменьшает, обрезает и сжимает по манифесту и пишет
+ * Читает storage/app/konstructor/for_new_templates (листы Canva, docx
+ * вордовских шаблонов, обложки SVG), уменьшает, обрезает и сжимает по манифесту и пишет
  * в storage/app/konstructor/offer-pdf/<стиль>/. Папку offer-pdf владелец
  * заносит на сервер руками — в git картинок нет.
  */
@@ -25,6 +25,13 @@ import {
 const storageApp = defaultStorageAppDir();
 const SOURCES = join(storageApp, 'konstructor', 'for_new_templates');
 const TARGETS = join(storageApp, OFFER_PDF_ASSETS_SUBPATH);
+
+/** `--only pearl,halo` — только картинки этих стилей, остальные файлы не трогает */
+const readOnly = (): Set<string> | null => {
+    const index = process.argv.indexOf('--only');
+    const value = index >= 0 ? process.argv[index + 1] : undefined;
+    return value ? new Set(value.split(',')) : null;
+};
 
 const readSource = (source: OfferPdfAssetSource): Buffer => {
     if (source.file) return readFileSync(join(SOURCES, source.file));
@@ -86,8 +93,12 @@ const prepare = async (job: OfferPdfAssetJob): Promise<Buffer> => {
 };
 
 const main = async (): Promise<void> => {
+    const only = readOnly();
+    const jobs = OFFER_PDF_ASSET_JOBS.filter(
+        ({ target }) => !only || only.has(target.split('/')[0]),
+    );
     let total = 0;
-    for (const job of OFFER_PDF_ASSET_JOBS) {
+    for (const job of jobs) {
         const data = await prepare(job);
         const file = join(TARGETS, job.target);
         mkdirSync(dirname(file), { recursive: true });
@@ -96,7 +107,7 @@ const main = async (): Promise<void> => {
         console.log(`${job.target}: ${Math.round(data.length / 1024)} КБ`);
     }
     console.log(
-        `\nГотово: ${OFFER_PDF_ASSET_JOBS.length} файлов, ${Math.round(total / 1024)} КБ → ${TARGETS}`,
+        `\nГотово: ${jobs.length} файлов, ${Math.round(total / 1024)} КБ → ${TARGETS}`,
     );
 };
 

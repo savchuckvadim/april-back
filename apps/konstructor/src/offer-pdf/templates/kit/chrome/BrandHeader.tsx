@@ -12,6 +12,10 @@ export interface BrandHeaderProps extends OfferPdfChromeProps {
     iscraColor?: string;
     /** Дата справа; стиль, у которого справа картинка, её прячет */
     withDate?: boolean;
+    /** Цвет компании и даты, когда под шапкой тёмная полоса */
+    textColor?: string;
+    /** Доля ряда под логотип и компанию, когда справа стоит украшение стиля */
+    brandMaxWidth?: string;
 }
 
 /**
@@ -24,13 +28,22 @@ export const BrandHeader: FC<BrandHeaderProps> = ({
     logoColor,
     iscraColor,
     withDate = true,
+    textColor,
+    brandMaxWidth,
 }) => {
     const styles = brandHeaderStyles(theme);
+    const tint = textColor ? { color: textColor } : undefined;
     const logos = model.assets?.logos;
     const company = model.data.MyCompanyName || model.data.MyCompanyFullName;
     return (
         <View fixed style={styles.row}>
-            <View style={styles.brand}>
+            <View
+                style={
+                    brandMaxWidth
+                        ? [styles.brand, { maxWidth: brandMaxWidth }]
+                        : styles.brand
+                }
+            >
                 <BrandLogo
                     logo={logos?.garant}
                     color={logoColor ?? strongAccent(theme)}
@@ -44,10 +57,18 @@ export const BrandHeader: FC<BrandHeaderProps> = ({
                         height={14}
                     />
                 ) : null}
-                {company ? <Text style={styles.company}>{company}</Text> : null}
+                {company ? (
+                    <Text
+                        style={tint ? [styles.company, tint] : styles.company}
+                    >
+                        {company}
+                    </Text>
+                ) : null}
             </View>
             {withDate ? (
-                <Text style={styles.date}>{model.meta.date}</Text>
+                <Text style={tint ? [styles.date, tint] : styles.date}>
+                    {model.meta.date}
+                </Text>
             ) : null}
         </View>
     );

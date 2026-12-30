@@ -5,6 +5,8 @@ import {
 } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
+    ArrayMaxSize,
+    ArrayMinSize,
     IsArray,
     IsBoolean,
     IsEnum,
@@ -19,7 +21,9 @@ import {
     ProductRowDto,
     ProductRowSetDto,
     ComplectDto,
+    COMPARISON_SIDES,
     OfferAlternativeSetComplectsDto,
+    OfferComparisonSideDto,
     OfferComplectSectionDto,
     OfferComplectsModeEnum,
 } from '@app/konstructor/document-generate';
@@ -205,6 +209,21 @@ export class OfferWordByTemplateGenerateDto {
     @ValidateNested({ each: true })
     @Type(() => OfferAlternativeSetComplectsDto)
     alternativeComplects?: OfferAlternativeSetComplectsDto[];
+
+    @ApiPropertyOptional({
+        type: [OfferComparisonSideDto],
+        minItems: COMPARISON_SIDES,
+        maxItems: COMPARISON_SIDES,
+        description:
+            'Таблица сравнения двух наполнений: ровно две стороны, левая и правая. Блоки стоят друг напротив друга по разделам, ячейка стороны, где блока нет, закрашена серым. Печатается перед описанием наполнения. Блоки сопоставляются по коду, поэтому пакет энциклопедий клиент присылает раскрытым в отдельные энциклопедии: иначе пакет и входящая в него энциклопедия разойдутся по разным строкам. Word-шаблон получает таблицу в данных ComplectsComparison. Без поля КП печатается как раньше',
+    })
+    @IsOptional()
+    @IsArray()
+    @ArrayMinSize(COMPARISON_SIDES)
+    @ArrayMaxSize(COMPARISON_SIDES)
+    @ValidateNested({ each: true })
+    @Type(() => OfferComparisonSideDto)
+    complectsComparison?: OfferComparisonSideDto[];
 
     @ApiProperty({ description: 'Supply of the contract', type: SupplyDto })
     @ValidateNested()

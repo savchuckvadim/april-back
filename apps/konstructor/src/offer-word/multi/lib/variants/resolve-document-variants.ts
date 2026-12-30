@@ -19,6 +19,7 @@ export interface DocumentVariantsRequest
         | 'complects'
         | 'complectsMode'
         | 'alternativeComplects'
+        | 'complectsComparison'
         | 'contract'
         | 'supply'
         | 'rows'
@@ -60,6 +61,9 @@ export const variantFromDto = (
     ...(dto.complectsMode ? { complectsMode: dto.complectsMode } : {}),
     ...(dto.alternativeComplects
         ? { alternativeComplects: dto.alternativeComplects }
+        : {}),
+    ...(dto.complectsComparison
+        ? { complectsComparison: dto.complectsComparison }
         : {}),
     contract: dto.contract,
     supply: dto.supply,

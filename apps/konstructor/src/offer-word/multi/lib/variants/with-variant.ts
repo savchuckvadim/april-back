@@ -26,12 +26,13 @@ export const withVariant = <T extends DocumentVariantsRequest>(
     };
     delete base.composition;
     delete base.variants;
-    // комплекты, вид их печати и наполнение наборов для сравнения — «про
-    // комплект»: берутся только от участника, иначе наполнение одного участника
-    // попало бы в документ другого
+    // комплекты, вид их печати, наполнение наборов для сравнения и таблица
+    // сравнения — «про комплект»: берутся только от участника, иначе наполнение
+    // одного участника попало бы в документ другого
     delete base.complects;
     delete base.complectsMode;
     delete base.alternativeComplects;
+    delete base.complectsComparison;
 
     return {
         ...base,
@@ -43,6 +44,9 @@ export const withVariant = <T extends DocumentVariantsRequest>(
             : {}),
         ...(variant.alternativeComplects
             ? { alternativeComplects: variant.alternativeComplects }
+            : {}),
+        ...(variant.complectsComparison
+            ? { complectsComparison: variant.complectsComparison }
             : {}),
         contract: variant.contract,
         supply: variant.supply,

@@ -16,6 +16,8 @@ export interface OfferPdfTheme {
         readonly tableBorder: string;
         /** Цвет листа; не задан — белый */
         readonly paper?: string;
+        /** Ячейка таблицы сравнения, где блока нет; не задан — нейтральный серый */
+        readonly absent?: string;
         /** Светлый оттенок акцента — плашки, подложки */
         readonly accentSoft?: string;
         /** Насыщенный оттенок акцента — грани, заливки */
@@ -78,6 +80,8 @@ export interface OfferPdfTheme {
         readonly border?: { readonly width: number; readonly color: string };
         /** Толщина градиентной черты; не задана — 2 */
         readonly gradientHeight?: number;
+        /** Черты в подвале нет: стиль рисует её сам, в подложке листа */
+        readonly ownLine?: boolean;
         /** Цвет имени менеджера */
         readonly nameColor?: string;
     };

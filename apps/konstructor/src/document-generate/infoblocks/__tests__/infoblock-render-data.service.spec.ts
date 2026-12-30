@@ -343,3 +343,84 @@ describe('InfoblocksRenderDataService: региональная строка', (
         });
     });
 });
+
+/**
+ * Таблица сравнения берёт названия теми же правилами, что и наполнение:
+ * менеджер видит в таблице и в описании под ней одно и то же название.
+ */
+describe('InfoblocksRenderDataService: сравнение двух наполнений', () => {
+    const lt = (...value: ComplectInfoblockValueDto[]): ComplectDto => ({
+        groupsName: 'Legal Tech',
+        type: INFOBLOCK_GROUP_TYPE.LT,
+        value,
+    });
+
+    it('названия из каталога, региональные строки из законодательства региона', async () => {
+        const { service } = createService();
+        const sections = await service.getComparisonSections(
+            complectWith(root(STAV), region('msk', 'Москва', MSK)),
+            complectWith(root(MSK)),
+        );
+
+        expect(sections).toEqual([
+            {
+                name: 'Нормативно-правовые акты',
+                rows: [
+                    { left: 'Блок rus', right: 'Блок rus' },
+                    { left: MSK, right: MSK },
+                    { left: 'Блок npa2', right: 'Блок npa2' },
+                    { left: STAV, right: null },
+                ],
+            },
+            {
+                name: 'Консультационные материалы',
+                rows: [{ left: 'Блок cons1', right: 'Блок cons1' }],
+            },
+        ]);
+    });
+
+    it('подпись блока заменяет название из каталога, у каждой стороны своя', async () => {
+        const { service } = createService();
+        const [section] = await service.getComparisonSections(
+            [lt(block('iskra', { subtitle: 'Искра (20 запросов)' }))],
+            [lt(block('iskra', { subtitle: 'Искра (50 запросов)' }))],
+        );
+
+        expect(section.rows).toEqual([
+            { left: 'Искра (20 запросов)', right: 'Искра (50 запросов)' },
+        ]);
+    });
+
+    it('блока нет в каталоге — печатается название строки', async () => {
+        const infoblocks = {
+            getInfoblocksByCodse: jest.fn().mockResolvedValue([]),
+        };
+        const service = new InfoblocksRenderDataService(infoblocks as never);
+        const [section] = await service.getComparisonSections(
+            [lt(block('unknown', { title: 'Услуга вне каталога' }))],
+            [lt(block('unknown', { title: 'Услуга вне каталога' }))],
+        );
+
+        expect(section.rows).toEqual([
+            { left: 'Услуга вне каталога', right: 'Услуга вне каталога' },
+        ]);
+    });
+
+    it('все регионы у одной стороны: фраза напротив перечня другой, региональных блоков каталога не запрашивает', async () => {
+        const { service, infoblocks } = createService();
+        const [npaSection] = await service.getComparisonSections(
+            withRootAllRegions(),
+            complectWith(root(STAV)),
+        );
+
+        expect(npaSection.rows).toEqual([
+            { left: 'Блок rus', right: 'Блок rus' },
+            { left: ALL_REGIONS, right: STAV },
+            { left: 'Блок npa2', right: 'Блок npa2' },
+        ]);
+        expect(infoblocks.getInfoblocksByCodse).toHaveBeenCalledTimes(2);
+        for (const [codes] of infoblocks.getInfoblocksByCodse.mock.calls) {
+            expect(codes).toEqual(['rus', 'npa2', 'cons1']);
+        }
+    });
+});
