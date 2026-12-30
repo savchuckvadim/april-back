@@ -25,6 +25,31 @@ export class OfferPdfPaletteItemDto implements OfferPdfPaletteInfo {
     swatch: string;
 }
 
+export class OfferPdfTextPictureItemDto {
+    @ApiProperty({ description: 'Код картинки.', example: 'gift' })
+    code: string;
+
+    @ApiProperty({
+        description: 'Слово тега: подпись картинки в окне выбора.',
+        example: 'подарок',
+    })
+    word: string;
+
+    @ApiProperty({
+        description:
+            'Тег для текста: на его месте в КП печатается картинка. Работает во фразе об акции (settings.salePhrase), обращении и тексте письма (letter). Незнакомое слово в скобках печатается как есть.',
+        example: '[подарок]',
+    })
+    tag: string;
+
+    @ApiProperty({
+        description:
+            'Сама картинка, data URL (PNG): та же, что печатается в КП.',
+        example: 'data:image/png;base64,iVBORw0KGgo…',
+    })
+    image: string;
+}
+
 export class OfferPdfTemplateItemDto implements OfferPdfTemplateInfo {
     @ApiProperty({
         description: 'Код шаблона — передаётся в preview/generate.',

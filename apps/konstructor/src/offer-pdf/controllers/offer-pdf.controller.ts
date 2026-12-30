@@ -2,6 +2,7 @@ import {
     Body,
     Controller,
     Get,
+    Header,
     HttpCode,
     Param,
     ParseEnumPipe,
@@ -23,8 +24,10 @@ import { OfferPdfGenerateDto } from '../dto/offer-pdf-generate.dto';
 import {
     OfferPdfGenerateResponseDto,
     OfferPdfTemplateItemDto,
+    OfferPdfTextPictureItemDto,
 } from '../dto/offer-pdf-response.dto';
 import { OfferPdfTemplateCode } from '../model/offer-pdf-template-code';
+import { listTextPictures } from '../pictures/list-text-pictures.util';
 import { OfferPdfGenerateService } from '../services/offer-pdf-generate.service';
 import { OfferPdfStylePreviewService } from '../services/offer-pdf-style-preview.service';
 import { listOfferPdfTemplates } from '../templates/offer-pdf-template.registry';
@@ -50,6 +53,19 @@ export class OfferPdfController {
     @Get('templates')
     listTemplates(): OfferPdfTemplateItemDto[] {
         return listOfferPdfTemplates();
+    }
+
+    @ApiOperation({
+        summary: 'Картинки для текста КП',
+        description:
+            'Картинки, которые можно поставить во фразу об акции и письмо тегом «[подарок]». Конструктор показывает их в окне выбора и вставляет в текст тег.',
+    })
+    @ApiOkResponse({ type: [OfferPdfTextPictureItemDto] })
+    // список меняется только с выкладкой, а весит вместе с картинками сотни килобайт
+    @Header('Cache-Control', 'public, max-age=3600')
+    @Get('pictures')
+    listPictures(): OfferPdfTextPictureItemDto[] {
+        return listTextPictures();
     }
 
     @ApiOperation({
