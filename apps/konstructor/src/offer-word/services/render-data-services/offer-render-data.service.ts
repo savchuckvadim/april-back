@@ -3,9 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { ProviderService } from '@lib/portal-lib/konstructor/provider';
 
 import {
-    IAlternativeComplectsRenderData,
-    IComplectSectionsRenderData,
-    IInfoblocksRenderData,
+    IOfferInfoblocksRenderData,
     OfferRenderInfoblocksService,
 } from './offer-render-infoblocks.service';
 import {
@@ -43,9 +41,7 @@ export interface IOfferLetterRenderData {
 }
 
 export type IOfferWordRenderData = IOfferLetterRenderData &
-    IInfoblocksRenderData &
-    IComplectSectionsRenderData &
-    IAlternativeComplectsRenderData &
+    IOfferInfoblocksRenderData &
     IProductRenderData &
     IProviderRqRenderData &
     IOfferRenderRecipientData &
@@ -126,9 +122,7 @@ export class OfferRenderDataService {
     private createRenderData(
         letter: IOfferLetterRenderData,
         providerRq: IProviderRqRenderData,
-        infoblocks: IInfoblocksRenderData &
-            IComplectSectionsRenderData &
-            IAlternativeComplectsRenderData,
+        infoblocks: IOfferInfoblocksRenderData,
         productPrices: IProductRenderData,
         generalProduct: IGeneralProductRenderItemData,
         recipient: IOfferRenderRecipientData,
@@ -149,11 +143,7 @@ export class OfferRenderDataService {
 
     private async renderDoumentInfoblocks(
         dto: OfferRenderInput,
-    ): Promise<
-        IInfoblocksRenderData &
-            IComplectSectionsRenderData &
-            IAlternativeComplectsRenderData
-    > {
+    ): Promise<IOfferInfoblocksRenderData> {
         return await this.offerRenderInfoblocksService.renderInfoblocks(dto);
     }
 

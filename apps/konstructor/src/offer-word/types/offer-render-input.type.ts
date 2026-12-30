@@ -14,6 +14,7 @@ export type OfferRenderInput = Pick<
     | 'complects'
     | 'complectsMode'
     | 'alternativeComplects'
+    | 'complectsComparison'
     | 'rows'
     | 'contract'
     | 'clientType'

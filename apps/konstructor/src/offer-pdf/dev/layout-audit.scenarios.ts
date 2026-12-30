@@ -18,6 +18,7 @@ import {
     OfferPdfImages,
 } from '../model/offer-pdf-document.model';
 import { OfferPdfSettingsInput } from '../model/offer-pdf-settings';
+import { longComparison, officeAgainstLawyer } from './layout-audit.comparison';
 import { createAuditProviderImages } from './layout-audit.images';
 
 /** Крайние данные: на них старый PHP-подсчёт строк ошибался чаще всего. */
@@ -856,6 +857,55 @@ export const AUDIT_SCENARIOS: AuditScenario[] = [
             data: createOfferRenderDataFixture({
                 ProductRows: fourteenRows,
                 infoblocksByGroups: withRegions(12),
+            }),
+        },
+    },
+    // таблица сравнения двух комплектов перед описанием наполнения, следом
+    // наполнение второго набора; в таблице цен те же два набора
+    {
+        name: '42-comparison-two-complects',
+        settings: {},
+        model: {
+            data: createOfferRenderDataFixture({
+                ProductRows: productRowsWithSets(base.ProductRows.slice(0, 1), [
+                    [setRow('ГАРАНТ-Юрист')],
+                ]),
+                TotalRow: undefined,
+                ComplectsComparison: officeAgainstLawyer,
+                ...alternativeSets([
+                    [
+                        [
+                            'ГАРАНТ-Юрист',
+                            'Интернет 1 ОД',
+                            base.infoblocksByGroups.slice(1),
+                        ],
+                    ],
+                ]),
+            }),
+        },
+    },
+    // таблица сравнения на несколько листов: шапка повторяется на каждом
+    {
+        name: '43-comparison-long',
+        settings: {
+            viewMode: DocumentFieldViewMode.TABLE_WITH_GROUP,
+            descriptionMode: DocumentFieldDescriptionMode.MEDIUM,
+        },
+        model: {
+            data: createOfferRenderDataFixture({
+                ComplectsComparison: longComparison,
+            }),
+        },
+    },
+    // документ открывается таблицей сравнения: титульника, письма и страницы о
+    // системе нет, поля листа подбираются по первому листу с таблицей
+    {
+        name: '44-comparison-opens-document',
+        settings: { withLetter: false, withCover: false, withPromo: false },
+        model: {
+            data: createOfferRenderDataFixture({
+                ...longCompany,
+                ComplectsComparison: officeAgainstLawyer,
             }),
         },
     },

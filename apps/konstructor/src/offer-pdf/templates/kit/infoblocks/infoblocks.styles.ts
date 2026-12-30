@@ -14,10 +14,10 @@ import {
     COMPLECT_HEAD_PADDING,
     COMPLECT_TITLE_LINE_HEIGHT,
     complectTitleSize,
-    FRAME,
     GRID,
     nameColumnWidth,
 } from './infoblocks.layout';
+import { rowFrameOf } from './row-frame.util';
 
 const cellPadding = { paddingVertical: 3, paddingHorizontal: 4 } as const;
 
@@ -30,20 +30,7 @@ export const infoblocksStyles = themedStyles(theme => {
         titleSize > sizes.base * lineHeight
             ? { lineHeight: COMPLECT_TITLE_LINE_HEIGHT }
             : {};
-    /**
-     * Рамка таблицы — на строках, как в таблице цен: обёртка при разрыве
-     * тянется до низа листа, и её рамка рисовала пустую клетку под последней
-     * строкой. Соседние строки делят линию (marginTop: -GRID), поэтому
-     * таблица закрыта и на разрыве между строками.
-     */
-    const rowFrame = {
-        marginTop: -GRID,
-        borderLeftWidth: FRAME,
-        borderRightWidth: FRAME,
-        borderTopWidth: GRID,
-        borderBottomWidth: GRID,
-        borderColor: colors.tableBorder,
-    } as const;
+    const rowFrame = rowFrameOf(theme);
 
     return StyleSheet.create({
         complectName: {

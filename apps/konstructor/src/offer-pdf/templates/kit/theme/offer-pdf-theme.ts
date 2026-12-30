@@ -16,6 +16,8 @@ export interface OfferPdfTheme {
         readonly tableBorder: string;
         /** Цвет листа; не задан — белый */
         readonly paper?: string;
+        /** Ячейка таблицы сравнения, где блока нет; не задан — нейтральный серый */
+        readonly absent?: string;
         /** Светлый оттенок акцента — плашки, подложки */
         readonly accentSoft?: string;
         /** Насыщенный оттенок акцента — грани, заливки */

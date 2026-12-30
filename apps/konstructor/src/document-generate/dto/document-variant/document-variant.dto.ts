@@ -1,6 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
+    ArrayMaxSize,
+    ArrayMinSize,
     IsArray,
     IsEnum,
     IsInt,
@@ -10,6 +12,10 @@ import {
 } from 'class-validator';
 import { ComplectDto } from '../complect/complect.dto';
 import { OfferAlternativeSetComplectsDto } from '../complect/offer-alternative-set-complects.dto';
+import {
+    COMPARISON_SIDES,
+    OfferComparisonSideDto,
+} from '../complect/offer-comparison-side.dto';
 import { ContractGarantSectionDto } from '../complect/contract-garant-section.dto';
 import { OfferComplectsModeEnum } from '../complect/offer-complects-mode.type';
 import { ProductRowDto } from '../product-row/product-row.dto';
@@ -103,6 +109,21 @@ export class DocumentVariantDto {
     @ValidateNested({ each: true })
     @Type(() => OfferAlternativeSetComplectsDto)
     alternativeComplects?: OfferAlternativeSetComplectsDto[];
+
+    @ApiPropertyOptional({
+        type: [OfferComparisonSideDto],
+        minItems: COMPARISON_SIDES,
+        maxItems: COMPARISON_SIDES,
+        description:
+            'Таблица сравнения двух наполнений у этого варианта: ровно две стороны, левая и правая. Правила те же, что у поля `complectsComparison` запроса КП. Без поля таблицы нет. Таблицы разных вариантов не объединяются',
+    })
+    @IsOptional()
+    @IsArray()
+    @ArrayMinSize(COMPARISON_SIDES)
+    @ArrayMaxSize(COMPARISON_SIDES)
+    @ValidateNested({ each: true })
+    @Type(() => OfferComparisonSideDto)
+    complectsComparison?: OfferComparisonSideDto[];
 
     @ApiProperty({ type: ContractDto })
     @ValidateNested()

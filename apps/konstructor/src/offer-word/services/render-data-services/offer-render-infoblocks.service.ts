@@ -11,6 +11,10 @@ import {
     IInfblockRenderData,
     InfoblocksRenderDataService,
 } from '../../../document-generate/infoblocks/infoblock-render-data.service';
+import {
+    toComparisonRenderData,
+    type IComparisonRenderData,
+} from '../../lib/comparison-render-data.util';
 
 export interface IInfoblocksRenderData
     extends IInfblockGroupsSeparatedRenderData {
@@ -78,6 +82,21 @@ export interface IAlternativeComplectsRenderData {
     IsAlternativeComplects?: boolean;
 }
 
+/**
+ * Таблица сравнения двух наполнений. Поле есть, только если в запросе пришёл
+ * `complectsComparison` и у сторон есть хоть один блок. Word-шаблон выбирает им
+ * весь блок: `{#ComplectsComparison}…{/ComplectsComparison}`.
+ */
+export interface IComplectsComparisonRenderData {
+    ComplectsComparison?: IComparisonRenderData;
+}
+
+/** Наполнение документа: общее, по комплектам, наборы для сравнения и таблица сравнения */
+export type IOfferInfoblocksRenderData = IInfoblocksRenderData &
+    IComplectSectionsRenderData &
+    IAlternativeComplectsRenderData &
+    IComplectsComparisonRenderData;
+
 /** Меньше комплектов нет смысла делить на разделы */
 const MIN_SEPARATE_COMPLECTS = 2;
 
@@ -89,18 +108,15 @@ export class OfferRenderInfoblocksService {
 
     async renderInfoblocks(
         dto: OfferRenderInput,
-    ): Promise<
-        IInfoblocksRenderData &
-            IComplectSectionsRenderData &
-            IAlternativeComplectsRenderData
-    > {
+    ): Promise<IOfferInfoblocksRenderData> {
         const complect = dto.complect;
         // const infoblocks = await this.getComplectInfoblocks(complect);
 
         const renderData = await this.renderComplectInfoblocks(complect);
         const sections = await this.renderComplectSections(dto);
         const alternatives = await this.renderAlternativeComplects(dto);
-        return { ...renderData, ...sections, ...alternatives };
+        const comparison = await this.renderComparison(dto);
+        return { ...renderData, ...sections, ...alternatives, ...comparison };
     }
 
     /**
@@ -148,6 +164,32 @@ export class OfferRenderInfoblocksService {
             AlternativeComplectSections: sections,
             IsAlternativeComplects: true,
         };
+    }
+
+    /**
+     * Таблица сравнения из `complectsComparison`: разделы и пары блоков считает
+     * сервис наполнения, поэтому названия в таблице и в описаниях ниже совпадают.
+     */
+    private async renderComparison(
+        dto: OfferRenderInput,
+    ): Promise<IComplectsComparisonRenderData> {
+        const [left, right] = dto.complectsComparison ?? [];
+        if (!left || !right) return {};
+
+        const sections =
+            await this.infoblocksRenderDataService.getComparisonSections(
+                left.complect ?? [],
+                right.complect ?? [],
+            );
+        return sections.length > 0
+            ? {
+                  ComplectsComparison: toComparisonRenderData(
+                      left,
+                      right,
+                      sections,
+                  ),
+              }
+            : {};
     }
 
     /** Раздел на каждый комплект: заголовок, подпись поставки и наполнение по его группам */

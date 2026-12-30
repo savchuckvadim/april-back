@@ -71,14 +71,12 @@ const textOf = (node: LayoutNode): string => {
     return (node.children ?? []).map(textOf).filter(Boolean).join(' ').trim();
 };
 
-/** Листовые блоки в порядке документа; смещения родителей сложены */
+/** Листовые блоки узла в порядке документа; смещения родителей сложены */
 const leaves = (
     node: LayoutNode,
-    page: LayoutNode,
+    mark: Pick<Leaf, 'fixed' | 'decor'>,
     offsetTop = 0,
     offsetLeft = 0,
-    fixed = false,
-    decor = false,
 ): Leaf[] => {
     if (!node.box) return [];
     const box: LayoutBox = {
@@ -87,19 +85,26 @@ const leaves = (
         width: node.box.width,
         height: node.box.height,
     };
-    const fixedRoot = !fixed && Boolean(node.props?.fixed);
-    const isFixed = fixed || fixedRoot;
-    // повёрнутый текст вкладки в раскладке лежит неповёрнутым и вылезает из
-    // поля — поэтому украшение определяется по корню, а не по листьям
-    const isDecor = decor || (fixedRoot && isDecoration(box, page, node));
     const children = node.children ?? [];
     if (!children.length || node.type === 'TEXT') {
-        return [{ node, box, fixed: isFixed, decor: isDecor }];
+        return [{ node, box, ...mark }];
     }
-    return children.flatMap(child =>
-        leaves(child, page, box.top, box.left, isFixed, isDecor),
-    );
+    return children.flatMap(child => leaves(child, mark, box.top, box.left));
 };
+
+/**
+ * Листовые блоки листа. Оформление — fixed-блок, который лежит прямо на листе:
+ * fixed внутри содержимого (повторённая шапка таблицы) проверяется как текст.
+ * Повёрнутый текст вкладки в раскладке лежит неповёрнутым и вылезает из поля,
+ * поэтому украшение определяется по самому блоку, до его листьев.
+ */
+const leavesOf = (page: LayoutNode): Leaf[] =>
+    (page.children ?? []).flatMap(node => {
+        const fixed = Boolean(node.props?.fixed);
+        const decor =
+            fixed && node.box ? isDecoration(node.box, page, node) : false;
+        return leaves(node, { fixed, decor });
+    });
 
 const bottomOf = (box: LayoutBox): number => box.top + box.height;
 
@@ -176,9 +181,7 @@ export const auditLayout = (root: LayoutNode): LayoutAudit => {
         const paddingTop = page.style?.paddingTop ?? 0;
         const paddingBottom = page.style?.paddingBottom ?? 0;
         // страница — сама начало координат
-        const all = (page.children ?? [])
-            .flatMap(child => leaves(child, page))
-            .filter(item => !item.decor);
+        const all = leavesOf(page).filter(item => !item.decor);
         const fixed = all.filter(item => item.fixed);
         const content = all.filter(item => !item.fixed);
         // шапка — fixed-блоки в верхней половине листа, подвал — в нижней;

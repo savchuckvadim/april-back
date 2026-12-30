@@ -5,6 +5,7 @@ export * from './complect/complect.dto';
 export * from './complect/offer-complect-section.dto';
 export * from './complect/contract-garant-section.dto';
 export * from './complect/offer-alternative-set-complects.dto';
+export * from './complect/offer-comparison-side.dto';
 export * from './complect/offer-complects-mode.type';
 export * from './offer-price/price-cells.dto';
 export * from './recipient.dto';
