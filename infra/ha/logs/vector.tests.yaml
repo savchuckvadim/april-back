@@ -959,6 +959,193 @@ tests:
             source: |
               assert_eq!(object!(parse_json!(string!(.meta))).key, "SHA256:Ab/cdEfGhIjKlMnOpQrStUvWxYz0123456789/bCdEfGhI")
               assert!(contains(string!(.message), "/bCdEfGhI"), "пропало нужное: /bCdEfGhI")
+  - name: "имя портала видно в ошибке nginx — alfacentr"
+    inputs:
+      - insert_at: nginx_error_rows
+        type: log
+        log_fields:
+          "message": "2026/12/30 19:37:55 [error] 12#12: *3 upstream timed out, client: 203.0.113.5, server: x, request: \"GET /renewal/XkavQmbLzRctYbdNcWehJpfsDfgKhauE HTTP/1.1\", referrer: \"https://alfacentr.bitrix24.ru/crm/deal/details/123/\""
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "XkavQmbLzRct"), "не замаскировано")
+              assert!(contains(string!(.message), "https://alfacentr.bitrix24.ru/crm/deal/details/123/"), "пропало нужное: https://alfacentr.bitrix24.ru/crm/deal/details/123/")
+  - name: "имя портала видно в выводе контейнера — alfacentr"
+    inputs:
+      - insert_at: container_rows
+        type: log
+        log_fields:
+          "container_name": "front-konstructor-prod"
+          "message": "Error: https://alfacentr.bitrix24.ru/crm/deal/details/123/ -> https://alfacentr.bitrix24.ru/share/XkavQmbLzRctYbdNcWehJpfsDfgKhauE 502"
+          "stream": "stderr"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "XkavQmbLzRct"), "не замаскировано")
+              assert!(contains(string!(.message), "https://alfacentr.bitrix24.ru/crm/deal/details/123/"), "пропало нужное: https://alfacentr.bitrix24.ru/crm/deal/details/123/")
+              assert!(contains(string!(.message), "https://alfacentr.bitrix24.ru/share/***"), "пропало нужное: https://alfacentr.bitrix24.ru/share/***")
+  - name: "имя портала видно в ошибке nginx — gsirk"
+    inputs:
+      - insert_at: nginx_error_rows
+        type: log
+        log_fields:
+          "message": "2026/12/30 19:37:55 [error] 12#12: *3 upstream timed out, client: 203.0.113.5, server: x, request: \"GET /renewal/XkavQmbLzRctYbdNcWehJpfsDfgKhauE HTTP/1.1\", referrer: \"https://gsirk.bitrix24.ru/crm/deal/details/123/\""
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "XkavQmbLzRct"), "не замаскировано")
+              assert!(contains(string!(.message), "https://gsirk.bitrix24.ru/crm/deal/details/123/"), "пропало нужное: https://gsirk.bitrix24.ru/crm/deal/details/123/")
+  - name: "имя портала видно в выводе контейнера — gsirk"
+    inputs:
+      - insert_at: container_rows
+        type: log
+        log_fields:
+          "container_name": "front-konstructor-prod"
+          "message": "Error: https://gsirk.bitrix24.ru/crm/deal/details/123/ -> https://gsirk.bitrix24.ru/share/XkavQmbLzRctYbdNcWehJpfsDfgKhauE 502"
+          "stream": "stderr"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "XkavQmbLzRct"), "не замаскировано")
+              assert!(contains(string!(.message), "https://gsirk.bitrix24.ru/crm/deal/details/123/"), "пропало нужное: https://gsirk.bitrix24.ru/crm/deal/details/123/")
+              assert!(contains(string!(.message), "https://gsirk.bitrix24.ru/share/***"), "пропало нужное: https://gsirk.bitrix24.ru/share/***")
+  - name: "имя портала видно в ошибке nginx — april-garant"
+    inputs:
+      - insert_at: nginx_error_rows
+        type: log
+        log_fields:
+          "message": "2026/12/30 19:37:55 [error] 12#12: *3 upstream timed out, client: 203.0.113.5, server: x, request: \"GET /renewal/XkavQmbLzRctYbdNcWehJpfsDfgKhauE HTTP/1.1\", referrer: \"https://april-garant.bitrix24.ru/crm/deal/details/123/\""
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "XkavQmbLzRct"), "не замаскировано")
+              assert!(contains(string!(.message), "https://april-garant.bitrix24.ru/crm/deal/details/123/"), "пропало нужное: https://april-garant.bitrix24.ru/crm/deal/details/123/")
+  - name: "имя портала видно в выводе контейнера — april-garant"
+    inputs:
+      - insert_at: container_rows
+        type: log
+        log_fields:
+          "container_name": "front-konstructor-prod"
+          "message": "Error: https://april-garant.bitrix24.ru/crm/deal/details/123/ -> https://april-garant.bitrix24.ru/share/XkavQmbLzRctYbdNcWehJpfsDfgKhauE 502"
+          "stream": "stderr"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "XkavQmbLzRct"), "не замаскировано")
+              assert!(contains(string!(.message), "https://april-garant.bitrix24.ru/crm/deal/details/123/"), "пропало нужное: https://april-garant.bitrix24.ru/crm/deal/details/123/")
+              assert!(contains(string!(.message), "https://april-garant.bitrix24.ru/share/***"), "пропало нужное: https://april-garant.bitrix24.ru/share/***")
+  - name: "имя портала видно в ошибке nginx — garantservisvoronezh"
+    inputs:
+      - insert_at: nginx_error_rows
+        type: log
+        log_fields:
+          "message": "2026/12/30 19:37:55 [error] 12#12: *3 upstream timed out, client: 203.0.113.5, server: x, request: \"GET /renewal/XkavQmbLzRctYbdNcWehJpfsDfgKhauE HTTP/1.1\", referrer: \"https://garantservisvoronezh.bitrix24.ru/crm/deal/details/123/\""
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "XkavQmbLzRct"), "не замаскировано")
+              assert!(contains(string!(.message), "https://garantservisvoronezh.bitrix24.ru/crm/deal/details/123/"), "пропало нужное: https://garantservisvoronezh.bitrix24.ru/crm/deal/details/123/")
+  - name: "имя портала видно в выводе контейнера — garantservisvoronezh"
+    inputs:
+      - insert_at: container_rows
+        type: log
+        log_fields:
+          "container_name": "front-konstructor-prod"
+          "message": "Error: https://garantservisvoronezh.bitrix24.ru/crm/deal/details/123/ -> https://garantservisvoronezh.bitrix24.ru/share/XkavQmbLzRctYbdNcWehJpfsDfgKhauE 502"
+          "stream": "stderr"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "XkavQmbLzRct"), "не замаскировано")
+              assert!(contains(string!(.message), "https://garantservisvoronezh.bitrix24.ru/crm/deal/details/123/"), "пропало нужное: https://garantservisvoronezh.bitrix24.ru/crm/deal/details/123/")
+              assert!(contains(string!(.message), "https://garantservisvoronezh.bitrix24.ru/share/***"), "пропало нужное: https://garantservisvoronezh.bitrix24.ru/share/***")
+  - name: "имя портала видно в ошибке nginx — gsr"
+    inputs:
+      - insert_at: nginx_error_rows
+        type: log
+        log_fields:
+          "message": "2026/12/30 19:37:55 [error] 12#12: *3 upstream timed out, client: 203.0.113.5, server: x, request: \"GET /renewal/XkavQmbLzRctYbdNcWehJpfsDfgKhauE HTTP/1.1\", referrer: \"https://gsr.bitrix24.ru/crm/deal/details/123/\""
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "XkavQmbLzRct"), "не замаскировано")
+              assert!(contains(string!(.message), "https://gsr.bitrix24.ru/crm/deal/details/123/"), "пропало нужное: https://gsr.bitrix24.ru/crm/deal/details/123/")
+  - name: "имя портала видно в выводе контейнера — gsr"
+    inputs:
+      - insert_at: container_rows
+        type: log
+        log_fields:
+          "container_name": "front-konstructor-prod"
+          "message": "Error: https://gsr.bitrix24.ru/crm/deal/details/123/ -> https://gsr.bitrix24.ru/share/XkavQmbLzRctYbdNcWehJpfsDfgKhauE 502"
+          "stream": "stderr"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "XkavQmbLzRct"), "не замаскировано")
+              assert!(contains(string!(.message), "https://gsr.bitrix24.ru/crm/deal/details/123/"), "пропало нужное: https://gsr.bitrix24.ru/crm/deal/details/123/")
+              assert!(contains(string!(.message), "https://gsr.bitrix24.ru/share/***"), "пропало нужное: https://gsr.bitrix24.ru/share/***")
+  - name: "ключ после двойной косой черты в пути — не имя сайта"
+    inputs:
+      - insert_at: nginx_access_rows
+        type: log
+        log_fields:
+          "message": "{\"time\":\"2026-12-30T20:50:16+03:00\",\"ip\":\"203.0.113.5\",\"host\":\"next.april-app.ru\",\"method\":\"GET\",\"path\":\"/x//XkavQmbLzRctYbdNcWehJpfsDfgKhauE\",\"status\":200,\"bytes\":10,\"took\":0.05,\"upstream\":\"127.0.0.1:5031\",\"agent\":\"Mozilla/5.0\"}"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "XkavQmbLzRct"), "не замаскировано")
+  - name: "вход и пароль перед длинным именем сервера"
+    inputs:
+      - insert_at: container_rows
+        type: log
+        log_fields:
+          "container_name": "front-admin-prod"
+          "message": "connect mysql://april_app:hunter2pass@mysql-router-node2.april24.ru:6446/online"
+          "stream": "stderr"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "hunter2pass"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "april_app"), "не замаскировано")
+              assert!(contains(string!(.message), "mysql://***@mysql-router-node2.april24.ru:6446/online"), "пропало нужное: mysql://***@mysql-router-node2.april24.ru:6446/online")
+  - name: "ссылка на файл из двух частей закрывается целиком"
+    inputs:
+      - insert_at: nginx_error_rows
+        type: log
+        log_fields:
+          "message": "2026/12/30 19:37:55 [error] 12#12: *3 upstream timed out, client: 203.0.113.5, request: \"GET /api/files/XkavQmbLzRctYbdNcWehJpfsDfgKhauE:k3y7Zq9 HTTP/1.1\""
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "XkavQmbLzRct"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "k3y7Zq9"), "не замаскировано")
+              assert!(contains(string!(.message), "/api/files/***"), "пропало нужное: /api/files/***")
   - name: "пути файлов и обычные адреса не портятся"
     inputs:
       - insert_at: container_rows

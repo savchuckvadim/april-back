@@ -158,15 +158,16 @@ transforms:
         # Строка запроса целиком: в ней приезжают ключи Битрикса и одноразовые ссылки
         text = replace(text, r'(?P<head>(?:https?://|/)[^\s"\x27?]*)\?[^\s"\x27<>\\]*', "${head}?***")
         # Ссылки, где ключ — часть пути. Известные адреса — при любой длине ключа
-        text = replace(text, r'/(?P<kind>(?:renewal|share|reset|reset-password|set-password|password-link|confirm|confirm-email|verify|invite|token)(?:/public)?)/[^/\s"\x27?<>,\\]+', "/${kind}/***")
+        text = replace(text, r'/(?P<kind>(?:renewal|share|reset|reset-password|set-password|password-link|confirm|confirm-email|verify|invite|token|api/files)(?:/public)?)/[^/\s"\x27?<>,\\]+', "/${kind}/***")
         # Любая другая часть пути, похожая на ключ: от 16 знаков с цифрой или от 20 знаков со строчными и прописными
         # буквами сразу (в ключе base64url цифры может и не быть). Файлы сборки и настроек — не ключи. Отпечаток ключа
-        # SSH пропускаем целиком: в нём бывает косая черта, а по его концу тревога узнаёт новый ключ
-        text = replace_with(text, r'SHA256:[A-Za-z0-9+/=]+|/[A-Za-z0-9_.~%=+-]{16,}') -> |found| {
+        # SSH пропускаем целиком: в нём бывает косая черта, а по его концу тревога узнаёт новый ключ. Имя сайта — тоже:
+        # по нему видно портал (вход и пароль перед именем закрывает последнее правило)
+        text = replace_with(text, r'SHA256:[A-Za-z0-9+/=]+|:\\?/\\?/[^/\s"\x27?\\]+|/[A-Za-z0-9_.~%=+-]{16,}') -> |found| {
           part = found.string
           digit = match(part, r'\d')
           mixed = length(part) > 20 && match(part, r'[a-z]') && match(part, r'[A-Z]')
-          if starts_with(part, "SHA256:") || !(digit || mixed) || match(part, r'\.(js|css|map|woff2?|ts|sh|ya?ml|conf|service|socket|sock|timer)$') { part } else { "/***" }
+          if starts_with(part, "SHA256:") || starts_with(part, ":") || !(digit || mixed) || match(part, r'\.(js|css|map|woff2?|ts|sh|ya?ml|conf|service|socket|sock|timer)$') { part } else { "/***" }
         }
         # Токен Telegram, JWT, «пароль=…», «Authorization: Bearer …»
         text = replace(text, r'\d{6,}:[A-Za-z0-9_-]{30,}', "***")
