@@ -1,4 +1,5 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
+import { UserInputException } from '@lib/core/filters/user-input.exception';
 import { Portal } from 'generated/prisma';
 import { PortalRegistrationService } from '@lib/portal-lib/store/registration';
 import { AdminPortalRepository } from '../repositories/portal.repository';
@@ -142,6 +143,35 @@ describe('AdminPortalService', () => {
                 domain: 'new.bitrix24.ru',
             });
             expect(result.domain).toBe('new.bitrix24.ru');
+        });
+
+        it('адрес скопировали из браузера — сохраняем только имя портала', async () => {
+            const { service, repository } = setup(portalRow());
+
+            await service.update(7, {
+                domain: 'https://New.bitrix24.ru/crm/deal/',
+            });
+
+            expect(repository.update).toHaveBeenCalledWith(7, {
+                domain: 'new.bitrix24.ru',
+            });
+        });
+
+        it('вписали не адрес — ошибка ввода и без записи', async () => {
+            const { service, repository } = setup(portalRow());
+
+            await expect(
+                service.update(7, { domain: 'наш портал' }),
+            ).rejects.toBeInstanceOf(UserInputException);
+            expect(repository.update).not.toHaveBeenCalled();
+        });
+
+        it('пустой адрес сохранённый не затирает, остальное пишется', async () => {
+            const { service, repository } = setup(portalRow());
+
+            await service.update(7, { domain: '', number: 5 });
+
+            expect(repository.update).toHaveBeenCalledWith(7, { number: 5 });
         });
 
         it('нет портала — 404 и без записи', async () => {

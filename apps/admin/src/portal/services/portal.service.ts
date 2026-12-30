@@ -4,7 +4,10 @@ import {
     BadRequestException,
 } from '@nestjs/common';
 import { Portal } from 'generated/prisma';
-import { PortalRegistrationService } from '@lib/portal-lib/store/registration';
+import {
+    PortalRegistrationService,
+    requirePortalDomain,
+} from '@lib/portal-lib/store/registration';
 import { AdminPortalRepository } from '../repositories/portal.repository';
 import { CreatePortalDto } from '../dto/create-portal.dto';
 import { UpdatePortalDto } from '../dto/update-portal.dto';
@@ -69,6 +72,11 @@ export class AdminPortalService {
         return portals.map(p => this.mapToResponseDto(p));
     }
 
+    /**
+     * Адрес — ключ ко всем приложениям портала: ссылка приводится к виду
+     * «company.bitrix24.ru», не адрес — ошибка ввода (400). Пустой адрес
+     * сохранённый не затирает: форма шлёт его и сама, если домена ещё нет.
+     */
     async update(
         id: number,
         dto: UpdatePortalDto,
@@ -76,7 +84,7 @@ export class AdminPortalService {
         await this.assertExists(id);
 
         const updateData: Partial<Portal> = {};
-        if (dto.domain !== undefined) updateData.domain = dto.domain;
+        if (dto.domain) updateData.domain = requirePortalDomain(dto.domain);
         if (dto.key !== undefined) updateData.key = dto.key;
         if (dto.C_REST_CLIENT_ID !== undefined)
             updateData.C_REST_CLIENT_ID = dto.C_REST_CLIENT_ID;

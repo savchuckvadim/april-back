@@ -3,7 +3,8 @@ import { IsString, IsOptional, IsNumber } from 'class-validator';
 
 export class UpdatePortalDto {
     @ApiPropertyOptional({
-        description: 'Portal domain',
+        description:
+            'Адрес портала вида company.bitrix24.ru: ссылка приводится к этому виду, пустое значение сохранённый адрес не меняет',
         example: 'example.bitrix24.ru',
     })
     @IsString()
