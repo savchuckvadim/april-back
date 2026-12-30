@@ -10,6 +10,8 @@
 #   portal_*  карты порталов, кэш на 10 часов. Приложение само возьмёт карту у источника. С готовым кэшем отказ
 #             источника всплыл бы не на проверке до клиентов, а через несколько часов.
 REDIS_SKIP=('bull:*' 'portal_*')
+# Ключи других программ в общем Redis: при них очистка запрещена. Вид шаблонов — тот же
+REDIS_FOREIGN=('alfa:*')
 
 redis_source() { # <контейнер> <порт> <команда redis…>
     local name="$1" port="$2"; shift 2
@@ -81,6 +83,13 @@ redis_count() { # <команда redis…>
         for i in "${!total[@]}"; do total[i]=$((total[i] + got[i])); done
     done
     printf '%s\n' "${total[*]}"
+}
+# Сколько во всех базах ключей других программ. Тот же счёт, только вместо REDIS_SKIP — шаблоны REDIS_FOREIGN
+redis_foreign_count() { # <команда redis…>
+    local REDIS_SKIP=("${REDIS_FOREIGN[@]}") said n total=0
+    said=$(redis_count "$@") || return 1
+    for n in $(cut -d' ' -f3- <<<"$said"); do total=$((total + n)); done
+    printf '%s\n' "$total"
 }
 
 # ---------- перенос ----------

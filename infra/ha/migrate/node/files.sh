@@ -41,6 +41,23 @@ act_files_scan() {
     ok 'Общая папка перечитана'
 }
 
+# Имена с буквой из двух знаков (так пишет macOS: «и» + «кратка») — к обычной записи. Syncthing другую не принимает:
+# рядом с уже исправленным именем он видит второй такой же файл и держит ошибку на всей папке (проба 30.12.2026)
+plain_names() { # <папка>
+    perl -MUnicode::Normalize -MEncode -MFile::Find -MFile::Compare -e '
+        finddepth({ no_chdir => 1, wanted => sub {
+            my ($dir, $old) = m{^(.*)/([^/]+)$} or return;
+            my $name = eval { decode("UTF-8", my $copy = $old, 1) } // return;
+            my $new = encode("UTF-8", NFC($name));
+            return if $new eq $old;
+            if (-e "$dir/$new") {
+                -f "$dir/$old" && -f "$dir/$new" && compare("$dir/$old", "$dir/$new") == 0 or die "два разных файла с одним именем: $dir/$new\n";
+                unlink "$dir/$old" or die "$dir/$old: $!\n";
+            } else { rename "$dir/$old", "$dir/$new" or die "$dir/$old: $!\n" }
+            print "имя приведено к обычной записи: $new\n";
+        } }, $ARGV[0])' "$1"
+}
+
 # Разложить storage и keys из копии на этом узле
 job_files_place() {
     local stage="$ROOT/var/tmp/april-migrate-files" trash="$BACK/storage-trash" id left extra
@@ -53,6 +70,8 @@ job_files_place() {
     note 'распаковываю файлы копии'
     archive dump "$id" /files.tar | tar -x -C "$stage"
     [ -d "$stage/storage" ] && [ -n "$(ls -A "$stage/keys" 2>/dev/null)" ] || refuse 'Файлы из копии' 'в копии нет папки файлов или ключей — ничего не тронуто'
+
+    plain_names "$stage/storage" >&2 || refuse 'Имена файлов в копии' 'привести к одной записи не получилось, причина — в журнале'
 
     note 'раскладываю'
     mkdir -p "$trash/.incoming"

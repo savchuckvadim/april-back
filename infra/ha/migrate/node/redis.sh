@@ -130,8 +130,22 @@ redis_wait_others() { # <адрес главного>
     done
 }
 
+# Загрузка стирает Redis узлов целиком, вместе с ключами любой программы, которая живёт в нём рядом
+redis_foreign_words() { printf 'ключей %s по шаблону %s — очистка стёрла бы их' "$1" "${REDIS_FOREIGN[*]}"; } # <сколько>
+check_redis_foreign() {
+    local main foreign
+    main=$(redis_main_address)
+    if ! [[ "$main" =~ ^10\.10\.0\.[1-9]$ ]] || ! foreign=$(redis_foreign_count redis_shell -h "$main"); then
+        bad 'В Redis узлов нет ключей других программ' 'главный Redis узлов не отвечает'
+    elif [ "$foreign" = 0 ]; then
+        ok 'В Redis узлов нет ключей других программ'
+    else
+        bad 'В Redis узлов нет ключей других программ' "$(redis_foreign_words "$foreign")"
+    fi
+}
+
 job_redis_load() { # <секунды остановки>
-    local main said keys again='В Redis узлов неполные данные: запустить шаг ещё раз — загрузка начнётся заново'
+    local main said keys foreign again='В Redis узлов неполные данные: запустить шаг ещё раз — загрузка начнётся заново'
     check_idle fresh
     check_apps_stopped
     [ "$FAILED" = 0 ] || exit 1
@@ -151,6 +165,9 @@ job_redis_load() { # <секунды остановки>
     redis_temp_start "$REDIS_FEED" "$REDIS_FEED_PORT" "$(redis_image)" "$REDIS_COPY_DIR/old.rdb.gz" --network host ||
         refuse 'Временный Redis с копией запущен' 'не запустился, причина — в журнале шага. Redis узлов не тронут'
 
+    foreign=$(redis_foreign_count redis_target "$REDIS_FEED" "$main" 6379) ||
+        refuse 'В Redis узлов нет ключей других программ' 'посчитать не получилось — Redis узлов не тронут'
+    [ "$foreign" = 0 ] || refuse 'В Redis узлов нет ключей других программ' "$(redis_foreign_words "$foreign")"
     note 'заменяю содержимое Redis узлов'
     sed -i '/^loaded/d' "$REDIS_COPY_DIR/info"
     [ "$(redis_shell -h "$main" FLUSHALL | tr -d '\r')" = OK ] || refuse 'Прежнее содержимое Redis узлов стёрто' 'главный Redis отказал — запустить шаг ещё раз'

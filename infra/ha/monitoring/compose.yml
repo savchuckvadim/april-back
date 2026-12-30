@@ -2,16 +2,20 @@
 # Отдельный сервер у отдельного хостера, участник сети WireGuard с адресом 10.10.0.10:
 # если мониторинг живёт на узле, он умирает вместе с узлом и молчит именно тогда, когда нужен.
 #
-#   Prometheus — опрашивает узлы по WireGuard (prometheus.yml) и принимает метрики нагрузочных тестов k6;
+#   Prometheus — опрашивает узлы и приложения на них по WireGuard (prometheus.yml) и принимает метрики
+#                нагрузочных тестов k6;
 #   blackbox   — проверяет готовность приложений каждого узла глазами клиента (targets/ready.yml)
 #                и связь с узлами, сторожами и внешними адресами (targets/links.yml);
 #   node-exporter — процессор, память и диск самого сервера мониторинга;
+#   ClickHouse — общий журнал приложений всех узлов (HA_CLICKHOUSE_URL в node.env узла): иначе у каждого узла
+#                свой, и страница «Журналы» показывает треть событий;
 #   Grafana    — графики и тревоги; тревоги уходят вебхуком в админку, она шлёт их в Telegram.
 #
 # Запуск (настройки и цели проверок лежат ВНЕ каталога infra — его целиком заменяет provision.sh):
 #   docker compose --env-file /opt/april/monitoring/.env -f /opt/april/back/infra/ha/monitoring/compose.yml up -d
 # Порядок первого запуска — infra/ha/README.md, «Сервер мониторинга».
 # Порты — только на 127.0.0.1: наружу Grafana выходит через nginx с сертификатом, Prometheus не выходит вовсе.
+# Исключение — ClickHouse: ещё и на адресе WireGuard, туда пишут приложения узлов.
 
 name: monitoring
 
@@ -37,7 +41,14 @@ services:
       - ./ha.rules.yml:/etc/prometheus/rules/ha.rules.yml:ro
       - ${MONITORING_HOME:-/opt/april/monitoring}/targets:/etc/prometheus/targets:ro
       - prometheus-data:/prometheus
-    ports: ['127.0.0.1:9090:9090']
+    # Приложение отдаёт /api/metrics, только если Host — одно слово без точек (libs/metrics, metrics-access.ts):
+    # на запрос по адресу 10.10.0.N ответит 404. Поэтому цели задания apps — имена, а адреса у них здесь
+    extra_hosts: ['node1:10.10.0.1', 'node2:10.10.0.2', 'node3:10.10.0.3']
+    # На адресе WireGuard — для админки узлов: страница «Нагрузка на Битрикс» читает метрики отсюда
+    # (HA_PROMETHEUS_URL в node.env узла). Входа у Prometheus нет, поэтому наружу порт не публикуется никогда
+    ports:
+      - '127.0.0.1:9090:9090'
+      - '${WG_IP:?адрес этого сервера в WireGuard, задай в .env}:9090:9090'
     mem_limit: 1500m
 
   blackbox:
@@ -57,6 +68,36 @@ services:
     volumes: ['/:/host:ro,rslave']
     mem_limit: 64m
 
+  # Журнал приложений. Образ и схема — те же, что на узлах (infra/compose/docker-compose.prod.yml), чтобы прежний
+  # журнал переносился без преобразований. Имя образа без зеркала: Docker сервера сам сначала спрашивает
+  # mirror.gcr.io (bootstrap.sh, registry-mirrors), а чего там нет — берёт из Docker Hub.
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.8
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      # Образ создаёт этого пользователя при каждом старте, а прежнего default убирает
+      CLICKHOUSE_DB: logs
+      CLICKHOUSE_USER: ${LOGS_CLICKHOUSE_USER:-april_logs}
+      CLICKHOUSE_PASSWORD: ${LOGS_CLICKHOUSE_PASSWORD:?пароль общего журнала, задай в .env}
+    volumes:
+      - clickhouse-data:/var/lib/clickhouse
+      # Таблица logs.app_logs со сроком хранения 30 дней; выполняется один раз, на пустом томе
+      - ../../clickhouse/init:/docker-entrypoint-initdb.d:ro
+      - ./clickhouse/config.d/limits.xml:/etc/clickhouse-server/config.d/limits.xml:ro
+    # Родной порт 9000 не публикуется: приложения и Grafana ходят по HTTP
+    ports:
+      - '127.0.0.1:8123:8123'
+      - '${WG_IP:?адрес этого сервера в WireGuard, задай в .env}:8123:8123'
+    ulimits:
+      nofile: {soft: 262144, hard: 262144}
+    healthcheck:
+      test: ['CMD', 'wget', '--spider', '-q', 'http://localhost:8123/ping']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    mem_limit: 1536m
+
   grafana:
     image: mirror.gcr.io/grafana/grafana:12.1.1
     restart: unless-stopped
@@ -67,17 +108,33 @@ services:
       GF_USERS_ALLOW_SIGN_UP: 'false'
       GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:?адрес, по которому Grafana открывается в браузере}
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards-ha/ha-incidents.json
+      # Источник «ClickHouse Logs» и настройка SQLite — как в docker-compose.prod.yml: без WAL десятки панелей
+      # дашбордов приложений получают «database is locked»
+      # Не GF_INSTALL_PLUGINS, как на старом сервере: в Grafana 12 он объявлен устаревшим. Плагин ставится в фоне,
+      # Grafana запускается и без него: не скачался — не работает только источник журнала, тревоги схемы идут
+      GF_PLUGINS_PREINSTALL: grafana-clickhouse-datasource
+      GF_DATABASE_WAL: 'true'
+      LOGS_CLICKHOUSE_USER: ${LOGS_CLICKHOUSE_USER:-april_logs}
+      LOGS_CLICKHOUSE_PASSWORD: ${LOGS_CLICKHOUSE_PASSWORD:?пароль общего журнала, задай в .env}
       # Получатель тревог (grafana/provisioning/alerting/contact.yml)
       GRAFANA_ALERT_WEBHOOK_URL: ${GRAFANA_ALERT_WEBHOOK_URL:?адрес ручки админки для тревог}
       GRAFANA_ALERT_WEBHOOK_TOKEN: ${GRAFANA_ALERT_WEBHOOK_TOKEN:?тот же секрет, что в корневом .env узлов}
     # Подпапки provisioning монтируются по отдельности: правила тревог общие с лабораторией
-    # (alerting/ha-rules.yml), получатель — свой
+    # (alerting/ha-rules.yml), получатель — свой. Правила и дашборды приложений — общие со старым сервером
+    # (infra/grafana), здесь только подключаются. Его получатель (alerting/contact.yml) не подключать:
+    # в нём адрес админки внутри старого сервера, и политика тревог в Grafana может быть только одна
     volumes:
       - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
       - ./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
       - ./grafana/provisioning/alerting/contact.yml:/etc/grafana/provisioning/alerting/contact.yml:ro
       - ./alerting/ha-rules.yml:/etc/grafana/provisioning/alerting/ha-rules.yml:ro
+      - ../../grafana/provisioning/alerting/bitrix-alerts.yml:/etc/grafana/provisioning/alerting/bitrix-alerts.yml:ro
+      - ../../grafana/provisioning/alerting/kpi-first-load-alerts.yml:/etc/grafana/provisioning/alerting/kpi-first-load-alerts.yml:ro
       - ./dashboards:/etc/grafana/dashboards-ha:ro
+      - ../../grafana/provisioning/dashboards/json/apps.json:/etc/grafana/dashboards-apps/apps.json:ro
+      - ../../grafana/provisioning/dashboards/json/bitrix-load.json:/etc/grafana/dashboards-apps/bitrix-load.json:ro
+      - ../../grafana/provisioning/dashboards/json/kpi-first-load.json:/etc/grafana/dashboards-apps/kpi-first-load.json:ro
+      - ../../grafana/provisioning/dashboards/json/logs.json:/etc/grafana/dashboards-apps/logs.json:ro
       - grafana-data:/var/lib/grafana
     ports: ['127.0.0.1:3000:3000']
     mem_limit: 512m
@@ -85,3 +142,4 @@ services:
 volumes:
   prometheus-data: {}
   grafana-data: {}
+  clickhouse-data: {}

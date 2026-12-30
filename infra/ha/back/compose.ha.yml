@@ -59,7 +59,16 @@ x-ha-env: &ha-env
   TZ: UTC
   NODE_ENV: production
   PORT: 3000
-  CLICKHOUSE_URL: http://clickhouse:8123
+  # Журнал приложений: общий ClickHouse сервера мониторинга, если в node.env задан HA_CLICKHOUSE_URL, иначе —
+  # свой на узле, с именем и паролем из .env. Имя и пароль общего — внутри адреса:
+  #   HA_CLICKHOUSE_URL=http://april_logs:<пароль>@10.10.0.10:8123/logs
+  # Отдельными переменными нельзя: CLICKHOUSE_USER и CLICKHOUSE_PASSWORD приходят из .env старого прода, и
+  # строка в environment перекрыла бы их всегда, пустым значением тоже — свой ClickHouse перестал бы пускать.
+  # А имя и пароль из адреса клиент ClickHouse ставит выше переменных (предупреждает: «overridden by a URL parameter»)
+  CLICKHOUSE_URL: ${HA_CLICKHOUSE_URL:-http://clickhouse:8123}
+  # Откуда админка читает метрики для страницы «Нагрузка на Битрикс» (apps/admin, PROMETHEUS_URL). На узле своего
+  # Prometheus нет: в node.env — HA_PROMETHEUS_URL=http://10.10.0.10:9090, сервер мониторинга. Не задан — как раньше
+  PROMETHEUS_URL: ${HA_PROMETHEUS_URL:-http://prometheus:9090}
 
 # Ограничения памяти: приложение, которое разрослось (тяжёлый запрос, отчёт), Docker перезапустит одно,
 # а не весь узел уйдёт в подкачку вместе с базой — так прод «стоял» 21.12.2026.
@@ -89,7 +98,7 @@ x-ha-env-small: &ha-env-small
 # Порт приложения публикуется ещё и на адресе WireGuard узла (в прод-файле — только 127.0.0.1;
 # списки ports складываются). Снаружи он не виден, а nginx соседнего узла ходит на него как на
 # запасной: пока приложение здесь перезапускается при выкладке, запрос обслуживает сосед
-# (infra/ha/nginx). У rq имени снаружи нет — ему это не нужно.
+# (infra/ha/nginx). С того же адреса сервер мониторинга забирает метрики приложений (infra/ha/monitoring).
 services:
   back:
     <<: *mem-small
@@ -141,6 +150,8 @@ services:
     environment: *ha-env-medium
   rq:
     <<: *mem-small
+    # Соседям и nginx rq не нужен; порт на адресе WireGuard — для сервера мониторинга, он забирает /api/metrics
+    ports: ['${WG_IP}:${RQ_HOST_PORT}:3000']
     depends_on: !reset {}
     networks: [app-network, april]
     environment: *ha-env-small

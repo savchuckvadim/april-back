@@ -28,6 +28,7 @@ load_settings() {
     OLD_NAMES="${MIGRATE_OLD_NAMES:-}"
     CONTROL_NAME="${MIGRATE_CONTROL_NAME:-ya.ru}"
     DNS_NAMES="${MIGRATE_DNS_NAMES:-}"
+    STAY_NAMES="${MIGRATE_STAY_NAMES:-}"
     DNS_SERVERS="${MIGRATE_DNS_SERVERS:-77.88.8.8 8.8.8.8 1.1.1.1}"
     OLD_DNS_ADDRESSES="${MIGRATE_OLD_DNS_ADDRESSES:-$OLD_ADDRESSES}"
     MIN_FREE_GB="${MIGRATE_MIN_FREE_GB:-25}"
@@ -56,8 +57,11 @@ load_settings() {
     for word in $OLD_ADDRESSES $OLD_DNS_ADDRESSES $DNS_SERVERS; do
         [[ "$word" =~ ^[0-9a-f.:]+$ ]] || settings_bad 'адреса старого сервера и серверов DNS: только адреса через пробел'
     done
-    for word in $OLD_NAMES $DNS_NAMES $CONTROL_NAME; do
+    for word in $OLD_NAMES $DNS_NAMES $STAY_NAMES $CONTROL_NAME; do
         [[ "$word" =~ ^[a-z0-9.-]+$ ]] || settings_bad 'имена сайтов: только имена через пробел, без https'
+    done
+    for word in $STAY_NAMES; do
+        [[ ",$(commas "$DNS_NAMES")," != *",$word,"* ]] || settings_bad "имя $word записано и среди тех, что переключают на узлы, и среди тех, что остаются на старом сервере"
     done
     { [ -n "$OLD_ADDRESSES" ] && [ -n "$OLD_NAMES" ]; } || settings_bad 'не указан адрес старого сервера или имена для проверки, что он молчит'
     [ -n "$DNS_NAMES" ] || settings_bad 'не указаны имена сайтов для проверки DNS'

@@ -19,5 +19,7 @@ step_check() {
     same_everywhere files_sum 'На всех узлах одни и те же файлы'
     on_nodes "$COPY_NODE" 'Проверить ночную копию' check-copy
     check_redis_source # прежний скрипт выгрузки на старом сервере должен быть виден за дни до переезда
+    check_redis_foreign
+    check_dns_stay # опечатка в именах тоже должна быть видна заранее
 }
 step_summary() { printf 'все узлы готовы, версия приложений %s' "$(node_val "$COPY_NODE" version)"; }

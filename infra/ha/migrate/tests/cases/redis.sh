@@ -93,6 +93,15 @@ for _ in $(seq 1 100); do [ -s "$SIM/port-taken" ] && break; "$REAL_SLEEP" 0.1; 
 job redis-load "$stopped"
 check_that 'порт временного Redis занят — отказ' answer_is 1 fail 'Временный Redis с копией запущен' 'порт 6390 на узле занят другой программой — Redis узлов не тронут'
 kill "$listener" 2>/dev/null; wait "$listener" 2>/dev/null
+on_node check-redis-foreign
+check_that 'ключей других программ нет — порядок' answer_is 0 ok 'В Redis узлов нет ключей других программ' ''
+cp "$SIM/redis-main" "$SIM/main-before"; printf '0\t0\t0\talfa:cache:1\n1\t60\t0\talfa:session:7\n' >> "$SIM/redis-main"
+on_node check-redis-foreign
+check_that 'ключи другой программы найдены во всех базах' answer_is 1 fail 'В Redis узлов нет ключей других программ' 'ключей 2 по шаблону alfa:* — очистка стёрла бы их'
+job redis-load "$stopped"
+check_that 'с ключами другой программы загрузка отказывает' answer_is 1 fail 'В Redis узлов нет ключей других программ' 'ключей 2 по шаблону alfa:* — очистка стёрла бы их'
+check_that 'и её ключи на месте, очистки не было' test "$(cat "$SIM/redis.log" 2>/dev/null):$(grep -c 'alfa:' "$SIM/redis-main")" = :2
+mv "$SIM/main-before" "$SIM/redis-main"
 check_that 'ни один отказ не тронул Redis узлов' main_untouched
 
 # ---------- загрузить ----------
@@ -131,6 +140,7 @@ check_that 'Redis не принял пароль — «нет», а не «кл�
 # ---------- вид аргументов ----------
 refuses() { on_node "$@"; [ "$RC:$OUT" = 2: ]; }
 check_that 'лишний аргумент — отказ' refuses check-redis-source 1
+check_that 'лишний аргумент у проверки чужих ключей — отказ' refuses check-redis-foreign 1
 check_that 'проверка копии без времени остановки — отказ' refuses check-redis-proven
 check_that 'не число вместо времени — отказ' refuses check-redis-loaded вчера
 check_that 'сверка без второго числа — отказ' refuses check-redis-keys 208
@@ -147,21 +157,27 @@ check_that 'пробный запуск: Redis забирают, проверя�
 check_that 'и на узлы при этом не ходят' not test -e "$SIM/ssh.log"
 touch "$SIM/old-export-outdated"
 m check ready;                          expect 'прежний скрипт на старом сервере виден на шаге «Готовность узлов»' 1 'bad().length === 1 && bad()[0].node === "Второй" && bad()[0].detail.includes("обновить")'
-rm "$SIM/old-export-outdated"
+rm "$SIM/old-export-outdated"; cp "$SIM/redis-main" "$SIM/main-before"; printf '0\t0\t0\talfa:cache:1\n' >> "$SIM/redis-main"
+m check ready;                          expect 'ключи другой программы видны на шаге «Готовность узлов»' 1 'bad().length === 1 && bad()[0].node === "Второй" && bad()[0].name === "В Redis узлов нет ключей других программ" && bad()[0].detail.includes("alfa:*")'
+mv "$SIM/main-before" "$SIM/redis-main"
 reach load-data
 cp "$SIM/node2/var/lib/april-migrate-node/redis-copy/info" "$SIM/info"
 stopped=$(cat "$SIM/state/facts/stopped_epoch")
 sed -i "s/^taken=.*/taken=$((stopped - 60))/" "$SIM/node2/var/lib/april-migrate-node/redis-copy/info"
 m run load-data --yes;                  expect 'копия Redis старше остановки — шаг не начат' 1 'bad().length === 1 && bad()[0].name.includes("Копия Redis снята") && bad()[0].detail.includes("потерялись бы")'
 cp "$SIM/info" "$SIM/node2/var/lib/april-migrate-node/redis-copy/info"
+cp "$SIM/redis-main" "$SIM/main-before"; printf '0\t0\t0\talfa:cache:1\n' >> "$SIM/redis-main"
+m run load-data --yes;                  expect 'в Redis узлов ключи другой программы — шаг не начат' 1 'bad().length === 1 && bad()[0].name === "В Redis узлов нет ключей других программ"'
+mv "$SIM/main-before" "$SIM/redis-main"
 { cat "$SIM/redis-main"; printf '0\t0\t0\tлишний\n'; } > "$SIM/node3/sim/redis-own"
 m run load-data --yes;                  expect 'на одном узле содержимое другое — шаг не выполнен, узел назван' 1 'bad().length === 1 && bad()[0].node === "Третий" && bad()[0].name === "Redis узла совпал с копией"'
 rm "$SIM/node3/sim/redis-own"
 m run load-data --yes;                  expect 'повтор после сбоя' 0 'j.ok && j.items.filter((i) => i.name === "Redis узла совпал с копией" && i.detail === "ключей 208").length === 3'
 
 new_sim; setting 'MIGRATE_REDIS_COPY=no'
-touch "$SIM/old-export-outdated"
-m check ready;                          expect 'перенос выключен — это видно в списке, старый Redis не спрашивают' 0 'j.ok && item("Redis старого прода не переносится").detail === "выключено в настройках переезда" && !item("отдаёт Redis")'
+touch "$SIM/old-export-outdated"; cp "$SIM/redis-main" "$SIM/main-before"; printf '0\t0\t0\talfa:cache:1\n' >> "$SIM/redis-main"
+m check ready;                          expect 'перенос выключен — это видно в списке одной строкой, ни старый Redis, ни ключи других программ не спрашивают' 0 'j.ok && item("Redis старого прода не переносится").detail === "выключено в настройках переезда" && j.items.filter((i) => i.name.includes("не переносится")).length === 1 && !item("отдаёт Redis") && !item("ключей других программ")'
+mv "$SIM/main-before" "$SIM/redis-main"
 m run load-data --dry-run --text
 check_that 'перенос выключен: в пробном запуске его нет' test "$(grep -c 'redis-load' <<<"$OUT"):$(grep -c 'Redis старого прода не переносится' <<<"$OUT")" = 0:1
 reach activate

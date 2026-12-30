@@ -49,6 +49,8 @@ m status;                               expect 'общий пробный реж
 m run ready --yes;                      expect 'общий пробный режим: шаг только показан' 0 'j.summary.includes("ничего не изменено")'
 check_that 'общий пробный режим: узлы не тронуты' not test -e "$SIM/ssh.log"
 
+new_sim; setting 'MIGRATE_STAY_NAMES="other.example pages.example"'
+m check ready;                          expect 'имя и переезжает, и остаётся — отказ, имя названо' 2 'j.error.includes("pages.example") && j.error.includes("остаются на старом сервере")'
 new_sim; setting MIGRATE_COPY_NODE=7
 m check ready;                          expect 'ошибка в настройках — отказ с причиной' 2 'j.error.includes("узел с копией")'
 m plan;                                 expect 'план работает и с ошибкой в настройках' 0 'j.steps.length === 13'

@@ -62,6 +62,10 @@ else
         echo "HA_DATABASE_URL=mysql://april_app:$pass@mysql-router:6446/online?connection_limit=9&pool_timeout=20"
         echo "HA_REDIS_PASSWORD=$REDIS_PASSWORD"
         echo "GOTENBERG_REPLICAS=2"
+        echo "# Общий журнал приложений на сервере мониторинга; без него журнал остаётся на узле (infra/ha/README.md)"
+        echo "#HA_CLICKHOUSE_URL=http://april_logs:<пароль>@10.10.0.10:8123/logs"
+        echo "# Откуда админка читает метрики (страница «Нагрузка на Битрикс»): Prometheus сервера мониторинга"
+        echo "#HA_PROMETHEUS_URL=http://10.10.0.10:9090"
     } > "$FILE.new"
     chmod 600 "$FILE.new"; mv "$FILE.new" "$FILE"
     echo "$(hostname): создан node.env, узел $NODE_ID, APP_ROLE=standby" >&2

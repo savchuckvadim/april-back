@@ -5,3 +5,9 @@ providers:
     type: file
     disableDeletion: true
     options: {path: /etc/grafana/dashboards-ha}
+  # Файлы — из infra/grafana/provisioning/dashboards/json, общие со старым сервером (compose.yml)
+  - name: Приложения
+    folder: Приложения
+    type: file
+    disableDeletion: true
+    options: {path: /etc/grafana/dashboards-apps}

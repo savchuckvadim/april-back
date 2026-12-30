@@ -1,0 +1,19 @@
+# Образец целей для метрик приложений (задание apps в prometheus.yml). На сервере мониторинга —
+# /opt/april/monitoring/targets/apps.yml. Адресов здесь нет, но порты — настройка узла
+# (/opt/april/back/ports.env, на всех трёх одинаковая), поэтому рабочий файл лежит вне репозитория.
+#
+# Строка — одно приложение на трёх узлах. Имена node1…node3 обязательны: на запрос по адресу 10.10.0.N
+# приложение ответит 404 (libs/metrics/src/metrics-access.ts), адреса этих имён — в compose.yml (extra_hosts).
+# Метку node Prometheus берёт из имени цели, __tmp_app нужна только для подписи instance: back@node1.
+- {targets: ['node1:8334', 'node2:8334', 'node3:8334'], labels: {__tmp_app: back}}
+- {targets: ['node1:8335', 'node2:8335', 'node3:8335'], labels: {__tmp_app: kpi-report-sales}}
+- {targets: ['node1:8336', 'node2:8336', 'node3:8336'], labels: {__tmp_app: pbx-install}}
+- {targets: ['node1:8337', 'node2:8337', 'node3:8337'], labels: {__tmp_app: kpi-report-service}}
+- {targets: ['node1:8338', 'node2:8338', 'node3:8338'], labels: {__tmp_app: admin}}
+- {targets: ['node1:8339', 'node2:8339', 'node3:8339'], labels: {__tmp_app: event-sales}}
+- {targets: ['node1:8340', 'node2:8340', 'node3:8340'], labels: {__tmp_app: event-service}}
+- {targets: ['node1:8341', 'node2:8341', 'node3:8341'], labels: {__tmp_app: konstructor}}
+- {targets: ['node1:8342', 'node2:8342', 'node3:8342'], labels: {__tmp_app: rq}}
+- {targets: ['node1:8343', 'node2:8343', 'node3:8343'], labels: {__tmp_app: pbx}}
+- {targets: ['node1:8344', 'node2:8344', 'node3:8344'], labels: {__tmp_app: bot}}
+- {targets: ['node1:8345', 'node2:8345', 'node3:8345'], labels: {__tmp_app: cabinet}}

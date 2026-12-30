@@ -122,6 +122,11 @@ check_redis_source() {
     ! redis_off || return 0
     on_nodes "$COPY_NODE" 'Проверить, что Redis старого прода можно скопировать' check-redis-source
 }
+# Без своей строки о выключенном переносе: на «Готовности узлов» её уже дала check_redis_source
+check_redis_foreign() {
+    [ "$REDIS_COPY" != no ] || return 0
+    on_nodes "$COPY_NODE" 'Проверить, что в Redis узлов нет ключей других программ' check-redis-foreign
+}
 check_proven_redis() {
     ! redis_off || return 0
     if [ -z "$(fact stopped_epoch)" ]; then
@@ -240,13 +245,13 @@ check_portal_on_nodes() { # <node|apps>
 
 # ---------- DNS ----------
 # Каждое имя у каждого ответившего сервера DNS показывает только на разрешённые адреса
-check_dns() { # <разрешённые адреса через пробел> <название строки>
-    local n name server answer wrong="" silent="" address asked=0
+check_dns() { # <разрешённые адреса через пробел> <название строки> [имена; без них — DNS_NAMES] [что делать, если показывают не туда]
+    local n name server answer wrong="" silent="" address asked=0 names="${3:-$DNS_NAMES}"
     for n in $(work_nodes); do
-        if call_node "$n" dns "$(commas "$DNS_SERVERS")" "$(commas "$DNS_NAMES")" && [ -s "$WORK/rows.$n" ]; then asked=1; break; fi
+        if call_node "$n" dns "$(commas "$DNS_SERVERS")" "$(commas "$names")" && [ -s "$WORK/rows.$n" ]; then asked=1; break; fi
     done
     [ "$asked" = 1 ] || { add_bad "$2" 'спросить серверы DNS не получилось ни с одного узла'; return 1; }
-    for name in $DNS_NAMES; do
+    for name in $names; do
         silent="$silent $name"
         while read -r _ server answer; do
             [ "$answer" != - ] || continue
@@ -256,7 +261,13 @@ check_dns() { # <разрешённые адреса через пробел> <�
             done
         done < <(tr '\t' ' ' < "$WORK/rows.$n" | awk -v name="$name" '$1 == name')
     done
-    if [ -n "$wrong" ]; then add_bad "$2" "показывают в другое место: ${wrong#, }"; return 1; fi
+    if [ -n "$wrong" ]; then add_bad "$2" "показывают в другое место: ${wrong#, }${4:+ — $4}"; return 1; fi
     if [ -n "$silent" ]; then add_bad "$2" "серверы DNS не ответили про:$silent"; return 1; fi
-    add_ok "$2" "имён: $(wc -w <<<"$DNS_NAMES" | tr -dc '0-9')"
+    add_ok "$2" "имён: $(wc -w <<<"$names" | tr -dc '0-9')"
+}
+# Имена, которые не переезжают: общая запись «*», направленная на узлы, увела бы их за собой
+check_dns_stay() {
+    [ -n "$STAY_NAMES" ] || return 0
+    check_dns "$OLD_DNS_ADDRESSES" 'Имена, оставшиеся на старом сервере, показывают на него' "$STAY_NAMES" \
+        'у имени нет своей записи в зоне, оно уехало вместе с общей записью; завести запись с адресом старого сервера'
 }
