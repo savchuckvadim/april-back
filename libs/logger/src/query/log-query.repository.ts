@@ -8,6 +8,8 @@ import { buildClickHouseConfig } from '../config/logger.config';
 import {
     buildAppsSql,
     buildDomainsSql,
+    buildNodeColumnSql,
+    buildNodesSql,
     buildRowsSql,
     buildTopErrorsSql,
     LogSql,
@@ -58,18 +60,24 @@ function createLogQueryClient(): LogQueryClient | null {
 @Injectable()
 export class LogQueryRepository implements OnModuleDestroy {
     private client: LogQueryClient | null | undefined;
+    /** Есть ли у таблицы колонка узла: спрашиваем один раз за жизнь процесса. */
+    private nodeColumn: Promise<boolean> | undefined;
 
     /** Для тестов: подменить клиент. */
     useClient(client: LogQueryClient | null): void {
         this.client = client;
+        this.nodeColumn = undefined;
     }
 
     async rows(filter: LogQueryFilter, limit: number): Promise<LogRowView[]> {
-        const rows = await this.query<RawRow>(buildRowsSql(filter, limit));
+        const rows = await this.query<RawRow>(
+            buildRowsSql(filter, limit, await this.hasNodeColumn()),
+        );
         return rows.map(row => ({
             at: str(row.at),
             app: str(row.app),
             env: str(row.env),
+            node: str(row.node),
             level: str(row.level),
             context: str(row.context),
             message: str(row.message),
@@ -80,7 +88,9 @@ export class LogQueryRepository implements OnModuleDestroy {
     }
 
     async apps(filter: LogQueryFilter): Promise<LogAppStat[]> {
-        const rows = await this.query<RawRow>(buildAppsSql(filter));
+        const rows = await this.query<RawRow>(
+            buildAppsSql(filter, await this.hasNodeColumn()),
+        );
         return rows.map(row => ({
             app: str(row.app),
             errors: num(row.errors),
@@ -96,7 +106,9 @@ export class LogQueryRepository implements OnModuleDestroy {
         filter: LogQueryFilter,
         top: number,
     ): Promise<LogErrorPattern[]> {
-        const rows = await this.query<RawRow>(buildTopErrorsSql(filter, top));
+        const rows = await this.query<RawRow>(
+            buildTopErrorsSql(filter, top, await this.hasNodeColumn()),
+        );
         return rows.map(row => ({
             app: str(row.app),
             sample: str(row.sample),
@@ -113,13 +125,23 @@ export class LogQueryRepository implements OnModuleDestroy {
         filter: LogQueryFilter,
         top: number,
     ): Promise<LogDomainStat[]> {
-        const rows = await this.query<RawRow>(buildDomainsSql(filter, top));
+        const rows = await this.query<RawRow>(
+            buildDomainsSql(filter, top, await this.hasNodeColumn()),
+        );
         return rows.map(row => ({
             domain: str(row.domain),
             errors: num(row.errors),
             warnings: num(row.warnings),
             total: num(row.total),
         }));
+    }
+
+    /** Узлы, встреченные за окно, по алфавиту; без колонки узла — пусто. */
+    async nodes(filter: LogQueryFilter): Promise<string[]> {
+        const rows = await this.query<RawRow>(
+            buildNodesSql(filter, await this.hasNodeColumn()),
+        );
+        return rows.map(row => str(row.node)).filter(Boolean);
     }
 
     /**
@@ -132,6 +154,21 @@ export class LogQueryRepository implements OnModuleDestroy {
 
     async onModuleDestroy(): Promise<void> {
         await this.client?.close().catch(() => undefined);
+    }
+
+    /**
+     * Есть ли у таблицы колонка узла: у общего ClickHouse есть, у старого
+     * прода нет. Ответ помним; упавший вопрос — нет: этот запрос идёт как «колонки
+     * нет», следующий спросит снова. Параллельные запросы ждут один ответ.
+     */
+    private hasNodeColumn(): Promise<boolean> {
+        this.nodeColumn ??= this.query<RawRow>(buildNodeColumnSql())
+            .then(rows => num(rows[0]?.count) > 0)
+            .catch(() => {
+                this.nodeColumn = undefined;
+                return false;
+            });
+        return this.nodeColumn;
     }
 
     private async query<T>(sql: LogSql): Promise<T[]> {

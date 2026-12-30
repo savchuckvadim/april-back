@@ -262,6 +262,7 @@ describe('LogQueryRepository и LogQueryService', () => {
             apps: jest.fn().mockResolvedValue([app({ errors: 1 })]),
             topErrors: jest.fn().mockResolvedValue([]),
             domains: jest.fn().mockResolvedValue([]),
+            nodes: jest.fn().mockResolvedValue(['node1', 'node3']),
             rows: jest.fn().mockResolvedValue([]),
         };
         const service = new LogQueryService(
@@ -276,6 +277,7 @@ describe('LogQueryRepository и LogQueryService', () => {
         expect(summary.conclusions[0]).toBe(
             'За 2 ч: ошибок 1, предупреждений 0, приложений с записями 1.',
         );
+        expect(summary.nodes).toEqual(['node1', 'node3']);
         expect(repository.apps).toHaveBeenCalledWith(
             expect.objectContaining({ hours: 2, domain: 'gsr.bitrix24.ru' }),
         );
