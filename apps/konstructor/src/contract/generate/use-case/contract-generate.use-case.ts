@@ -3,6 +3,7 @@ import { ContractGenerateService } from '../services/contract-generate.service';
 import { ContractGenerateDto } from '../dto/contract-generate.dto';
 import { ContractBitrixPushService } from '../services/contract-bitrix-push.service';
 import { ContractGenerateResult } from '../type/contract-generate.type';
+import { contractSalesSources } from '../lib/contract-sales-sources.util';
 import { BitrixDocumentSaveFlowService } from '../../../offer-word/services/bitrix/bitrix-document-save-flow.service';
 import { SALES_DOCUMENT_KIND } from '@lib/queue/constants/sales-document-event-job';
 import { SalesDocumentFlowService } from '../../../modules/sales-document-flow/services/sales-document-flow.service';
@@ -51,14 +52,7 @@ export class ContractGenerateUseCase {
             companyId: dto.companyId,
             dealId: dto.dealId,
             kinds: [SALES_DOCUMENT_KIND.contract],
-            sources: [
-                {
-                    supply: dto.supply,
-                    total: dto.total,
-                    rows: dto.rows,
-                    sets: dto.productSet ? { general: [dto.productSet] } : null,
-                },
-            ],
+            sources: contractSalesSources(dto),
         });
         return {
             ...result,

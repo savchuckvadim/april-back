@@ -3,27 +3,39 @@ import {
     toSafeHref,
     toTimelineCommentDirect,
 } from '@lib/bitrix/consts/timeline.consts';
+import { sanitizeDiskName } from '../../../offer-word/lib/document-disk-name.util';
 
 /** Расширение файла договора */
 const DOCX = /\.docx$/i;
 
 /**
+ * Сколько знаков названия и номера попадает в имя. Имя файла на сервере —
+ * до 255 байт, буква кириллицы занимает два.
+ */
+const TITLE_MAX_LENGTH = 60;
+const NUMBER_MAX_LENGTH = 40;
+
+/**
  * Имя файла договора на сервере и на Диске:
  * «Договор_<название>-<номер>-<счётчик>.docx». Имя техническое, без пробелов:
  * оно попадает в адрес ссылки, а читаемый текст ссылки собирает
- * {@link contractLinkText}. Пробелы в названии (из сборки приходили и
- * тройные: «Юрист   СТАР») заменяются одним подчёркиванием.
+ * {@link contractLinkText}. Знаки, запрещённые Диском, вычищает
+ * {@link sanitizeDiskName}, как у КП и счёта. Косая черта в номере («15/А»)
+ * становится дефисом: в пути файла она открывала бы новую папку, и на Диск
+ * договор ушёл бы под именем «А-1.docx».
  */
 export const contractFileName = (
     name: string,
     number: string | undefined,
     count: number,
 ): string => {
-    const title = String(name ?? '')
-        .trim()
-        .replace(/\s+/g, '_');
-    return number
-        ? `Договор_${title}-${number}-${count}.docx`
+    const title = sanitizeDiskName(name, TITLE_MAX_LENGTH);
+    const contractNumber = sanitizeDiskName(
+        String(number ?? '').replace(/[\\/]+/g, '-'),
+        NUMBER_MAX_LENGTH,
+    );
+    return contractNumber
+        ? `Договор_${title}-${contractNumber}-${count}.docx`
         : `Договор_${title}-${count}.docx`;
 };
 

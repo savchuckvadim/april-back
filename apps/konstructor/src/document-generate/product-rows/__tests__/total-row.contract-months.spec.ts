@@ -2,7 +2,7 @@ import { ProductRowDto } from '../../dto/product-row/product-row.dto';
 import { formatRuble } from '../../lib/rubles.util';
 import { taxIncludedIn } from '../../lib/tax.util';
 import { ClientTypeEnum } from '../../type/client.type';
-import { CONTRACT_LTYPE } from '../../type/contract.type';
+import { CONTRACT_CODE, CONTRACT_LTYPE } from '../../type/contract.type';
 import { DocumentTotalRowService } from '../total-row.service';
 
 /** Итоговая строка набора: цена единицы, количество, месяцев в единице. */
@@ -23,6 +23,19 @@ const total = (
         },
         product: { contractCoefficient },
     }) as unknown as ProductRowDto;
+
+/** Та же строка с видом договора: по его коду лицензия отличается от абонемента. */
+const totalOf = (
+    code: CONTRACT_CODE,
+    quantity: number,
+    contractCoefficient: number,
+): ProductRowDto => {
+    const row = total(49122, quantity, contractCoefficient, 'шт.');
+    return {
+        ...row,
+        product: { ...row.product, contract: { code } },
+    } as unknown as ProductRowDto;
+};
 
 /** Договор услуг: 8187 ₽ в месяц, 4 месяца по количеству товара */
 const service4 = total(8187, 4, 1, 'мес.');
@@ -247,6 +260,35 @@ describe('DocumentTotalRowService.getContractData: общая сумма дог�
 
             expect(data.contract_total_sum).toBe('98244.00');
             expect(data.total_month_quantity).toBe(12);
+        });
+
+        it('две лицензии на год действуют одновременно: срок договора год', () => {
+            const data = budget(
+                totalOf(CONTRACT_CODE.LIC12, 2, 12),
+                CONTRACT_LTYPE.LIC,
+            );
+
+            expect(data.contract_months).toBe(12);
+            expect(data.contract_months_string).toBe('двенадцать месяцев');
+            expect(data.contract_total_sum).toBe('98244.00');
+        });
+
+        it('два абонемента на полгода идут подряд: срок договора год', () => {
+            const data = budget(
+                totalOf(CONTRACT_CODE.ABON6, 2, 6),
+                CONTRACT_LTYPE.ABON,
+            );
+
+            expect(data.contract_months).toBe(12);
+        });
+
+        it('помесячная лицензия: количество и есть месяцы', () => {
+            const data = budget(
+                totalOf(CONTRACT_CODE.LIC, 5, 1),
+                CONTRACT_LTYPE.LIC,
+            );
+
+            expect(data.contract_months).toBe(5);
         });
     });
 
