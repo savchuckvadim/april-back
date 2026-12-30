@@ -23,4 +23,5 @@ export const STAGGERED_HALF_HOUR_CRON = {
     leadIntakeRescue: '0 13,43 * * * *',
     tmcApprovalRescue: '0 17,47 * * * *',
     dealAudit: '0 23,53 * * * *',
+    tmcRequestWatch: '0 27,57 * * * *',
 } as const;

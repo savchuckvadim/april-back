@@ -103,6 +103,12 @@ const APP_SETTINGS_CRONS: readonly AppSettingsCron[] = [
         note: markedWhen(SETTINGS.tmcApprovalRescueDryRun, 'холостой ход'),
     },
     {
+        name: 'tmc-request-watch',
+        purpose: 'присмотр за заявками ТМЦ',
+        enabled: SETTINGS.tmcRequestWatchEnabled,
+        note: markedWhen(SETTINGS.tmcRequestWatchDryRun, 'холостой ход'),
+    },
+    {
         name: 'reject-revive',
         purpose: 'реанимация отказников',
         enabled: SETTINGS.rejectReviveEnabled,

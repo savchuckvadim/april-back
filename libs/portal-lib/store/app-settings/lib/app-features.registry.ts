@@ -363,6 +363,22 @@ const FEATURES = [
         needsEntities: true,
     },
     {
+        code: 'tmc_request_watch',
+        part: 'sales',
+        title: 'Присмотр за заявками ТМЦ',
+        description:
+            'Обрабатывает отклонённые заявки телемаркетинга, напоминает о ' +
+            'ждущих и переводит отставшие сделки.',
+        composition: 'draft',
+        widgets: [],
+        settingGroups: ['tmc_request_watch'],
+        enabledSetting: {
+            app: EnumPortalAppCode.eventSales,
+            code: EVENT_SALES.tmcRequestWatchEnabled.code,
+        },
+        needsEntities: true,
+    },
+    {
         code: 'data_import',
         part: 'sales',
         title: 'Загрузка базы клиентов',

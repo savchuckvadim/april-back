@@ -68,6 +68,7 @@ const EVENT_SALES_CRONS = [
     'presentation-audit',
     'reject-revive',
     'tmc-approval-rescue',
+    'tmc-request-watch',
     'transcription-budget-alert',
     'xo-dispatch-rescue',
 ];
