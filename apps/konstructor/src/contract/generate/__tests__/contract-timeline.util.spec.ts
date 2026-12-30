@@ -26,6 +26,30 @@ describe('имя файла договора', () => {
         expect(contractFileName(' Юрист ', undefined, 3)).toBe(
             'Договор_Юрист-3.docx',
         );
+        expect(contractFileName('Юрист', '  ', 3)).toBe('Договор_Юрист-3.docx');
+    });
+
+    it('косая черта номера — дефис: файл остаётся в своей папке под полным именем', () => {
+        expect(contractFileName('Юрист', '15/А', 1)).toBe(
+            'Договор_Юрист-15-А-1.docx',
+        );
+        expect(contractFileName('Юрист', '..\\../15', 1)).not.toMatch(/[\\/]/);
+    });
+
+    it('запрещённые Диском знаки названия вычищены: у нескольких Гарантов это «+»', () => {
+        expect(contractFileName('Бухгалтер + Юрист', '15', 1)).toBe(
+            'Договор_Бухгалтер_Юрист-15-1.docx',
+        );
+    });
+
+    it('длинные название и номер укорочены: имя помещается в 255 байт', () => {
+        const name = contractFileName(
+            'Бухгалтер + '.repeat(20),
+            '15/А от 30.12.2026 '.repeat(10),
+            999,
+        );
+        expect(Buffer.byteLength(name)).toBeLessThanOrEqual(255);
+        expect(name).toMatch(/^Договор_Бухгалтер_.*-15-А.*-999\.docx$/);
     });
 });
 

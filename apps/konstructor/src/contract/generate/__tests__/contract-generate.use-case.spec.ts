@@ -4,6 +4,17 @@ import {
 } from '../use-case/contract-generate.use-case';
 import type { ContractGenerateDto } from '../dto/contract-generate.dto';
 import type { ContractGenerateResult } from '../type/contract-generate.type';
+import {
+    buildSalesDocumentEvent,
+    type SalesDocumentEventInput,
+} from '../../../modules/sales-document-flow/lib/build-sales-document-event';
+import {
+    contractRequest,
+    garantSet,
+    JURIST,
+    OFFICE,
+    variantOf,
+} from './fixtures/contract-request.fixture';
 
 const SERVER_LINK = 'https://api.konstructor.example/api/files/abc';
 const DISK_LINK =
@@ -185,6 +196,33 @@ describe('ContractGenerateUseCase: событие в поток продаж', (
             total: { price: { sum: 36000 } },
         });
         expect(sources[0].rows).toHaveLength(1);
+    });
+
+    it('общий договор на варианты: в событии сумма и названия всех вариантов', async () => {
+        const publish = jest.fn().mockResolvedValue(true);
+        const { useCase } = makeUseCase(jest.fn().mockResolvedValue(saved), {
+            publish,
+        });
+        const variants = [
+            variantOf('Офис', [OFFICE]),
+            variantOf('Юрист', [JURIST]),
+        ];
+
+        await useCase.getContract(
+            contractRequest(garantSet([OFFICE]), { variants, salesFlow: true }),
+        );
+
+        const [input] = publish.mock.calls[0] as [SalesDocumentEventInput];
+        const event = buildSalesDocumentEvent({
+            ...input,
+            eventId: 'событие',
+            createdAt: new Date('2026-12-30T12:00:00Z'),
+        });
+        expect(event?.sum).toBe(
+            variants[0].total.price.sum + variants[1].total.price.sum,
+        );
+        expect(event?.summary).toContain(OFFICE.title);
+        expect(event?.summary).toContain(JURIST.title);
     });
 
     it('без salesFlow событие не ставится: publish не вызывается с признаком true', async () => {

@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { formatMoney } from '../../../document-generate/lib/rubles.util';
+import { ClientTypeEnum } from '../../../document-generate/type/client.type';
 import { ContractGenerateDto } from '../dto/contract-generate.dto';
 import { parseSpecificationLines } from '../lib/specification-lines.util';
 import { ContractGenerateService } from '../services/contract-generate.service';
@@ -456,6 +457,29 @@ describe('все варианты одним договором (variants)', () 
             /срок у них разный \(12 и 6 мес\.\)/,
         );
         expect(readFile).not.toHaveBeenCalled();
+    });
+
+    it('бюджетник с датами договора: количество у вариантов своё, срок и суммы по датам', async () => {
+        const dto = contractRequest(single, {
+            clientType: ClientTypeEnum.ORG_STATE,
+            contractMonths: 12,
+            variants: [
+                variantOf('Офис', [OFFICE], { months: 1 }),
+                variantOf('Юрист', [JURIST], { months: 3 }),
+            ],
+        });
+        const { data } = (await generate(SPECIFICATIONS_TEMPLATE, dto)).result;
+
+        expect(
+            data.specifications.map(item => item.contract_total_sum),
+        ).toEqual([
+            sumOf(OFFICE.monthPrice * 12),
+            sumOf(JURIST.monthPrice * 12),
+        ]);
+        expect(data.contract_total_sum).toBe(
+            sumOf(OFFICE.monthPrice * 12, JURIST.monthPrice * 12),
+        );
+        expect(data.contract_months).toBe(12);
     });
 
     it('разный вид поставки вариантов — 400 по-русски', async () => {

@@ -1,4 +1,5 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { UserInputException } from '@lib/core/filters/user-input.exception';
+import { Injectable, Logger } from '@nestjs/common';
 import { ContractGenerateDto } from '../dto/contract-generate.dto';
 import { StorageService, StorageType } from '@lib/core/storage';
 import { FileLinkService } from '@lib/core/file-link/file-link.service';
@@ -63,6 +64,7 @@ import {
 import { contractCityOf } from '../lib/contract-city.util';
 import {
     assertVariantsFitOneContract,
+    contractTitle,
     mergedVariantsTotal,
     multiSpecificationVariants,
 } from '../lib/contract-variants.util';
@@ -189,10 +191,10 @@ export class ContractGenerateService {
     async generateContractFile(
         input: ContractGenerateDto,
     ): Promise<{ result: ContractGenerateResult; absolutePath: string }> {
-        // Один договор — один срок и один вид поставки: расхождение вариантов
-        // отсекается до чтения справочников и шаблона
+        // Один договор — один вид договора, срок и вид поставки: расхождение
+        // вариантов отсекается до чтения справочников и шаблона
         const variants = multiSpecificationVariants(input.variants);
-        if (variants) assertVariantsFitOneContract(variants);
+        if (variants) assertVariantsFitOneContract(variants, input);
 
         // Тексты поставки (договор услуг/лицензионный/абонентский) — с бэка по
         // code; готовые тексты легаси-payload остаются как есть. Одна память на
@@ -214,13 +216,13 @@ export class ContractGenerateService {
         const resultPath = this.getDocumentPath(dto.domain, dto.userId);
         const { doc, capabilities } = await this.loadTemplate(dto);
         if (variants && !capabilities.supportsSpecifications) {
-            throw new BadRequestException(
+            throw new UserInputException(
                 `Нельзя собрать один договор по вариантам комплекта (${variants.length}): шаблон договора не поддерживает несколько спецификаций, в нём нет цикла {#specifications}. Загрузите в админке «Шаблоны договоров» шаблон с циклом спецификаций или соберите отдельный договор на каждый вариант.`,
             );
         }
 
         const documentName = await this.getDocumentName(
-            dto.total.shortName,
+            contractTitle(dto.total, variants),
             dto.contractNumber,
             resultPath,
         );

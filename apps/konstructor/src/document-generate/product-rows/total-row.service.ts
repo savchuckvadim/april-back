@@ -49,7 +49,11 @@ export interface ITotalRowData extends IContractTotalRowData {
 }
 /** Срок, за который посчитана общая сумма договора (отдельные метки для п. 4.5). */
 export interface IContractMonthsData {
-    /** Число месяцев: contractMonths у бюджетника на услугах, иначе срок по товару (количество × месяцев в единице) */
+    /**
+     * Число месяцев: contractMonths у бюджетника на услугах, иначе срок по
+     * товару (`productTermOf`): две лицензии на год — год, два абонемента на
+     * полгода — тоже год
+     */
     contract_months: number;
     /** Тот же срок прописью: «двенадцать месяцев» */
     contract_months_string: string;
@@ -149,7 +153,12 @@ export class DocumentTotalRowService {
             ? normalizeContractMonths(params.contractMonths)
             : null;
         const totals = this.buildTotals(total, withTax, months);
-        const termMonths = months ?? totals.total_month_quantity;
+        const productTerm = productTermOf(
+            total.price.quantity,
+            total.product.contractCoefficient,
+            isLicenceRow(total),
+        );
+        const termMonths = months ?? productTerm.months;
         const result: IContractTotalData = {
             ...totals,
             contract_months: termMonths,
