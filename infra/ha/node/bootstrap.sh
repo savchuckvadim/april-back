@@ -344,13 +344,22 @@ done
 if ! grep -qE '^ssh-' /root/.ssh/authorized_keys; then
     warn "у root нет ни одного ключа — вход по паролю НЕ выключаю, иначе на сервер будет не попасть"
 else
-    # Файл с меньшим номером читается первым, а в sshd побеждает первое значение — перекрывает 50-cloud-init
+    # Файл с меньшим номером читается первым, а в sshd побеждает первое значение — перекрывает 50-cloud-init.
+    # Блок Match нужен отдельно: в образе хостера бывает свой файл с «Match User root → PasswordAuthentication yes».
+    # Блок Match сильнее общих строк; из подходящих блоков действует первый по порядку файлов
     cat > /etc/ssh/sshd_config.d/10-april.conf <<'EOF'
 PasswordAuthentication no
 KbdInteractiveAuthentication no
 PermitRootLogin prohibit-password
+Match all
+    PasswordAuthentication no
+    KbdInteractiveAuthentication no
+    PermitRootLogin prohibit-password
 EOF
     sshd -t || die "конфиг sshd с ошибкой — ничего не перезапускаю"
+    # Проверяем то, что получит root при входе снаружи: sshd -T без -C блоки Match не учитывает
+    sshd -T -C user=root,host=x,addr=203.0.113.9 | grep -qx 'passwordauthentication no' ||
+        die "вход root по паролю остался открыт: смотри блоки Match в /etc/ssh/sshd_config и sshd_config.d — ничего не перезапускаю"
     systemctl reload ssh 2>/dev/null || systemctl restart ssh
     echo "вход по паролю выключен; ключей у root: $(grep -cE '^ssh-' /root/.ssh/authorized_keys)"
 fi
