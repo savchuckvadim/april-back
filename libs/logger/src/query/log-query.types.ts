@@ -17,6 +17,8 @@ export interface LogQueryFilter {
     hours: number;
     app?: string;
     env?: string;
+    /** Узел (node1…node3); у таблицы без колонки node условие не даёт строк. */
+    node?: string;
     level?: LogQueryLevel;
     /** Портал: `domain` в meta или адрес портала в тексте сообщения. */
     domain?: string;
@@ -29,6 +31,8 @@ export interface LogRowView {
     at: string;
     app: string;
     env: string;
+    /** Узел, на котором работало приложение; '' — один сервер или не задан. */
+    node: string;
     level: string;
     context: string;
     message: string;
@@ -76,6 +80,8 @@ export interface LogSummary {
     apps: LogAppStat[];
     topErrors: LogErrorPattern[];
     domains: LogDomainStat[];
+    /** Узлы, встреченные за окно, по алфавиту; на одном сервере — пусто. */
+    nodes: string[];
     /** Выводы словами: всплески, частые ошибки, проблемные порталы, тишина. */
     conclusions: string[];
 }

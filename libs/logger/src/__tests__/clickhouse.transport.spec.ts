@@ -14,6 +14,7 @@ const baseConfig: ClickHouseLoggerConfig = {
     password: '',
     flushIntervalMs: 5000,
     maxBatch: 3,
+    node: '',
 };
 
 class FakeSink implements ClickHouseSink {
@@ -120,6 +121,40 @@ describe('ClickHouseTransport', () => {
         expect(row.timestamp).toMatch(
             /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}$/,
         );
+    });
+
+    it('узел задан — уходит полем node в каждой строке', async () => {
+        const { transport, sink } = makeTransport({
+            maxBatch: 2,
+            node: 'node3',
+        });
+
+        transport.log(makeInfo(), jest.fn());
+        transport.log(makeInfo(), jest.fn());
+        await flushPromises();
+
+        expect(sink.batches[0].map(row => row.node)).toEqual([
+            'node3',
+            'node3',
+        ]);
+    });
+
+    it('узел не задан — строка прежняя, без поля node', async () => {
+        const { transport, sink } = makeTransport({ maxBatch: 1, node: '' });
+
+        transport.log(makeInfo(), jest.fn());
+        await flushPromises();
+
+        expect(Object.keys(sink.batches[0][0])).toEqual([
+            'timestamp',
+            'app',
+            'env',
+            'level',
+            'context',
+            'message',
+            'meta',
+            'trace',
+        ]);
     });
 
     it('fail-open: ошибка insert дропает батч и не бросает исключение', async () => {

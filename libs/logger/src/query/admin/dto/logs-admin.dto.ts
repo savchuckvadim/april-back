@@ -5,10 +5,12 @@ import {
     IsInt,
     IsOptional,
     IsString,
+    Matches,
     Max,
     MaxLength,
     Min,
 } from 'class-validator';
+import { LOG_NODE_PATTERN } from '../../../config/logger.config';
 import {
     LOG_QUERY_HOURS,
     LOG_QUERY_LEVELS,
@@ -88,6 +90,18 @@ export class LogsQueryDto {
     @IsString()
     @MaxLength(200)
     search?: string;
+
+    @ApiPropertyOptional({
+        description:
+            'Узел, на котором работало приложение (node1…node3). На одном сервере — пусто.',
+        type: String,
+        pattern: LOG_NODE_PATTERN.source,
+        example: 'node3',
+    })
+    @IsOptional()
+    @IsString()
+    @Matches(LOG_NODE_PATTERN)
+    node?: string;
 }
 
 export class LogsRowsQueryDto extends LogsQueryDto {
@@ -128,6 +142,14 @@ export class LogRowDto implements LogRowView {
         example: 'production',
     })
     env: string;
+
+    @ApiProperty({
+        description:
+            'Узел, на котором работало приложение (node1…node3); пусто — один сервер.',
+        type: String,
+        example: 'node3',
+    })
+    node: string;
 
     @ApiProperty({ description: 'Уровень.', type: String, example: 'error' })
     level: string;
@@ -330,6 +352,14 @@ export class LogsSummaryResponseDto implements LogSummary {
         type: [LogDomainStatDto],
     })
     domains: LogDomainStatDto[];
+
+    @ApiProperty({
+        description:
+            'Узлы, встреченные за окно, по алфавиту. На одном сервере — пусто.',
+        type: [String],
+        example: ['node1', 'node2', 'node3'],
+    })
+    nodes: string[];
 
     @ApiProperty({
         description:

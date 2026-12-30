@@ -13,6 +13,8 @@ export interface AppLogRow {
     message: string;
     meta: string;
     trace: string;
+    /** Узел; нет поля — узел не задан. Колонка есть не у каждой таблицы. */
+    node?: string;
 }
 
 /**
@@ -51,6 +53,9 @@ export function createClickHouseSink(
                 table: TABLE,
                 values: rows,
                 format: 'JSONEachRow',
+                // Таблица без колонки node (старый прод, свой ClickHouse узла)
+                // принимает строку, лишнее поле пропускает.
+                clickhouse_settings: { input_format_skip_unknown_fields: 1 },
             }),
         close: () => client.close(),
     };
@@ -70,6 +75,7 @@ export function createClickHouseSink(
 export class ClickHouseTransport extends Transport {
     private readonly sink: ClickHouseSink;
     private readonly maxBatch: number;
+    private readonly node: string;
     private buffer: AppLogRow[] = [];
     private bufferBytes = 0;
     private readonly timer: NodeJS.Timeout;
@@ -79,6 +85,7 @@ export class ClickHouseTransport extends Transport {
         super({});
         this.sink = sink ?? createClickHouseSink(config);
         this.maxBatch = config.maxBatch;
+        this.node = config.node;
         // unref: таймер не держит процесс живым при завершении.
         this.timer = setInterval(() => {
             void this.flush();
@@ -88,7 +95,7 @@ export class ClickHouseTransport extends Transport {
 
     log(info: AppLogInfo, callback: () => void): void {
         setImmediate(() => this.emit('logged', info));
-        const row = ClickHouseTransport.toRow(info);
+        const row = ClickHouseTransport.toRow(info, this.node);
         this.buffer.push(row);
         this.bufferBytes += ClickHouseTransport.rowSize(row);
         // Двойной потолок буфера (записи И байты): даже при лежащем ClickHouse
@@ -142,7 +149,7 @@ export class ClickHouseTransport extends Transport {
         }
     }
 
-    private static toRow(info: AppLogInfo): AppLogRow {
+    private static toRow(info: AppLogInfo, node: string): AppLogRow {
         return {
             // DateTime64(3): 'YYYY-MM-DD HH:mm:ss.SSS' (UTC)
             timestamp: new Date()
@@ -159,6 +166,7 @@ export class ClickHouseTransport extends Transport {
                 MAX_FIELD_LENGTH,
             ),
             trace: truncate(info.trace ?? '', MAX_TRACE_LENGTH),
+            ...(node ? { node } : {}),
         };
     }
 

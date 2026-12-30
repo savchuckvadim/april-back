@@ -1,4 +1,8 @@
-import { buildLoggerConfig } from '../config/logger.config';
+import {
+    buildClickHouseConfig,
+    buildLoggerConfig,
+    resolveLogNode,
+} from '../config/logger.config';
 
 describe('buildLoggerConfig', () => {
     it('дефолт для development: уровень debug, цветной вывод, telegram выключен', () => {
@@ -61,5 +65,45 @@ describe('buildLoggerConfig', () => {
     it('невалидный LOG_TELEGRAM_LEVEL трактуется как none', () => {
         const config = buildLoggerConfig({ LOG_TELEGRAM_LEVEL: 'warn' });
         expect(config.telegramLevel).toBe('none');
+    });
+});
+
+describe('resolveLogNode', () => {
+    it('NODE_ID не задан или пуст — узла нет', () => {
+        expect(resolveLogNode({})).toBe('');
+        expect(resolveLogNode({ NODE_ID: '' })).toBe('');
+    });
+
+    it('номер узла — имя как в метриках', () => {
+        expect(resolveLogNode({ NODE_ID: '1' })).toBe('node1');
+        expect(resolveLogNode({ NODE_ID: '3' })).toBe('node3');
+        expect(resolveLogNode({ NODE_ID: '12' })).toBe('node12');
+    });
+
+    it('готовое имя — как есть, до 32 знаков', () => {
+        expect(resolveLogNode({ NODE_ID: 'node2' })).toBe('node2');
+        expect(resolveLogNode({ NODE_ID: 'april-main_1.ru' })).toBe(
+            'april-main_1.ru',
+        );
+        expect(resolveLogNode({ NODE_ID: 'a'.repeat(32) })).toBe(
+            'a'.repeat(32),
+        );
+    });
+
+    it('негодное значение — узла нет', () => {
+        for (const garbage of [
+            'a'.repeat(33),
+            'node 3',
+            'узел3',
+            "node3'; DROP",
+            'node3\n',
+        ]) {
+            expect(resolveLogNode({ NODE_ID: garbage })).toBe('');
+        }
+    });
+
+    it('имя узла попадает в настройки записи в ClickHouse', () => {
+        expect(buildClickHouseConfig({ NODE_ID: '3' }).node).toBe('node3');
+        expect(buildClickHouseConfig({}).node).toBe('');
     });
 });

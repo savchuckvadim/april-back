@@ -39,6 +39,7 @@ export function normalizeLogFilter(filter: LogQueryFilter): LogQueryFilter {
         ),
         app: clean(filter.app),
         env: clean(filter.env),
+        node: clean(filter.node),
         level: filter.level,
         domain: domain || undefined,
         search: clean(filter.search),
@@ -74,10 +75,11 @@ export class LogQueryService {
         now: Date = new Date(),
     ): Promise<LogSummary> {
         const normalized = normalizeLogFilter(filter);
-        const [apps, topErrors, domains] = await Promise.all([
+        const [apps, topErrors, domains, nodes] = await Promise.all([
             this.repository.apps(normalized),
             this.repository.topErrors(normalized, SUMMARY_TOP.errors),
             this.repository.domains(normalized, SUMMARY_TOP.domains),
+            this.repository.nodes(normalized),
         ]);
         return {
             hours: normalized.hours,
@@ -88,6 +90,7 @@ export class LogQueryService {
             apps,
             topErrors,
             domains,
+            nodes,
             conclusions: buildLogConclusions({
                 hours: normalized.hours,
                 apps,

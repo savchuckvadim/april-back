@@ -60,10 +60,26 @@ export interface ClickHouseLoggerConfig {
     flushIntervalMs: number;
     /** Размер батча, при котором буфер сбрасывается не дожидаясь таймера. */
     maxBatch: number;
+    /** Узел, на котором работает приложение (node1…node3); '' — не задан. */
+    node: string;
 }
 
 const DEFAULT_CH_FLUSH_MS = 5_000;
 const DEFAULT_CH_MAX_BATCH = 500;
+
+/** Имя узла в журнале: латиница, цифры, «_», «.», «-», до 32 знаков; '' — нет узла. */
+export const LOG_NODE_PATTERN = /^[A-Za-z0-9_.-]{0,32}$/;
+
+/**
+ * Имя узла для журнала из NODE_ID. На узлах там номер (1, 2, 3), а в метриках
+ * узлы зовутся node1…node3 — в журнале так же. Не задано или негодное
+ * значение — '' (на одном сервере узла нет).
+ */
+export function resolveLogNode(env: NodeJS.ProcessEnv = process.env): string {
+    const nodeId = env.NODE_ID ?? '';
+    if (/^[0-9]+$/.test(nodeId)) return `node${nodeId}`;
+    return LOG_NODE_PATTERN.test(nodeId) ? nodeId : '';
+}
 
 export function buildClickHouseConfig(
     env: NodeJS.ProcessEnv = process.env,
@@ -80,6 +96,7 @@ export function buildClickHouseConfig(
             DEFAULT_CH_FLUSH_MS,
         ),
         maxBatch: parsePositiveInt(env.LOG_CH_MAX_BATCH, DEFAULT_CH_MAX_BATCH),
+        node: resolveLogNode(env),
     };
 }
 

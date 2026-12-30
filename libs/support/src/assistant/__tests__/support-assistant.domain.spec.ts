@@ -204,6 +204,7 @@ describe('buildAnalysisContent', () => {
                     apps: [],
                     topErrors: [],
                     domains: [],
+                    nodes: [],
                     conclusions: ['всплеск ошибок в event-sales'],
                 },
                 recent: [
@@ -211,6 +212,7 @@ describe('buildAnalysisContent', () => {
                         at: '2026-10-28T08:00:00.000Z',
                         app: 'event-sales',
                         env: 'prod',
+                        node: '',
                         level: 'error',
                         context: 'Queue',
                         message: 'Redis ECONNREFUSED',
