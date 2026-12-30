@@ -72,11 +72,14 @@ changes() { # действие меняет узел
 }
 
 check_place() { # <ГБ>
-    local free
+    local free tool missing=''
     val epoch "$(now_epoch)"
     free=$(free_gb)
     if [ "$free" -ge "$1" ]; then ok 'Место на диске' "свободно $free ГБ"; else bad 'Место на диске' "свободно $free ГБ, нужно $1"; fi
     if deploy_running; then bad 'Выкладка на узле не идёт' 'идёт — подождать конца'; else ok 'Выкладка на узле не идёт'; fi
+    # Проба 30.12.2026: на одном узле не было rsync, и загрузка оборвалась уже после замены базы
+    for tool in rsync flock curl gzip tar sha256sum perl; do command -v "$tool" >/dev/null || missing="$missing $tool"; done
+    if [ -z "$missing" ]; then ok 'Программы для переезда установлены'; else bad 'Программы для переезда установлены' "не хватает:$missing"; fi
 }
 
 case "$ACTION" in

@@ -136,7 +136,7 @@ for attempt in 1 2 3 4 5; do
 done
 # Docker — из архива Ubuntu: download.docker.com из России бывает недоступен
 # На свежем сервере пакеты может держать автообновление — ждём блокировку до 5 минут
-apt-get install -y -q -o DPkg::Lock::Timeout=300 ca-certificates curl jq wireguard-tools ufw unattended-upgrades \
+apt-get install -y -q -o DPkg::Lock::Timeout=300 ca-certificates curl jq rsync wireguard-tools ufw unattended-upgrades \
     docker.io docker-compose-v2 >/dev/null
 systemctl enable --now docker >/dev/null
 echo "docker: $(docker --version | cut -d, -f1), compose: $(docker compose version --short)"
