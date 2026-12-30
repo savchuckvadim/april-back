@@ -58,6 +58,9 @@ plain_names() { # <папка>
         } }, $ARGV[0])' "$1"
 }
 
+# На старом сервере ключи открыты на чтение всем. С его правами не переносим: на узле их читает только root
+KEYS_MODE=--chmod=go-rwx
+
 # Разложить storage и keys из копии на этом узле
 job_files_place() {
     local stage="$ROOT/var/tmp/april-migrate-files" trash="$BACK/storage-trash" id left extra
@@ -78,7 +81,7 @@ job_files_place() {
     # --checksum: по размеру и времени rsync счёл бы разные файлы одинаковыми и пропустил
     rsync -a --checksum --backup --backup-dir="$trash/before-migrate" --temp-dir="$trash/.incoming" \
         --exclude=/.stfolder --exclude=/.stignore "$stage/storage/" "$BACK/storage/" >&2
-    rsync -a --checksum --backup --backup-dir="$trash/before-migrate-keys" "$stage/keys/" "$BACK/keys/" >&2
+    rsync -a --checksum "$KEYS_MODE" --backup --backup-dir="$trash/before-migrate-keys" "$stage/keys/" "$BACK/keys/" >&2
     rmdir "$trash/.incoming" 2>/dev/null || true
     (cd "$stage/keys" && find . -type f | sort | while read -r file; do printf '%s\t%s\n' "keys/${file#./}" "$(sha_of "$file")"; done) > "$COPY_DIR/keys.tsv"
 
@@ -124,7 +127,7 @@ act_keys_import() {
     receive "$stage"
     [ -n "$(find "$stage/keys" -type f 2>/dev/null | head -n 1)" ] || refuse 'Ключи приложений' 'пришли пустыми — ничего не тронуто'
     mkdir -p "$BACK/keys" "$BACK/storage-trash"
-    rsync -a --checksum --no-links --backup --backup-dir="$BACK/storage-trash/before-migrate-keys" "$stage/keys/" "$BACK/keys/" >&2
+    rsync -a --checksum "$KEYS_MODE" --no-links --backup --backup-dir="$BACK/storage-trash/before-migrate-keys" "$stage/keys/" "$BACK/keys/" >&2
     ok 'Ключи приложений разложены'
 }
 act_settings_import() {

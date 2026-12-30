@@ -5,6 +5,8 @@ for arg in "$@"; do
     case "$arg" in -an) dry=yes ;; --checksum) ;; --delete) delete=yes ;; --backup-dir=*) backup="${arg#*=}" ;; -*) ;; *) paths+=("$arg") ;; esac
 done
 from="${paths[0]%/}"; to="${paths[1]%/}"
+# Права на файлы Windows не хранит: тест смотрит, с чем вызвали раскладку ключей
+[ "${to##*/}" != keys ] || echo "$*" >> "$SIM/rsync-keys.log"
 (cd "$from" && find . -type f ! -path './.st*' | sed 's#^\./##') | while read -r file; do
     cmp -s "$from/$file" "$to/$file" && continue
     if [ "$dry" = yes ]; then [ "$delete" = yes ] && echo "send $file" || echo "$file"; continue; fi

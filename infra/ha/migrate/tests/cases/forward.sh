@@ -33,6 +33,11 @@ for n in 1 2 3; do
     check_that "узел $n: свои настройки узла не тронуты" grep -q '^APP_ROLE=standby$' "$(back "$n")/node.env"
 done
 [ "$(uname -o)" = Msys ] || check_that 'права на настройки закрыты' test "$(stat -c %a "$(back 1)/.env")" = 600
+for n in 1 2 3; do
+    [ "$(uname -o)" = Msys ] || check_that "узел $n: ключ читает только владелец" test "$(stat -c %a "$(back "$n")/keys/key.json")" = 600
+done
+[ ! -e "$SIM/rsync-keys.log" ] || check_that 'ключи раскладываются с закрытыми правами на каждом узле' \
+    test "$(grep -c -- '--chmod=go-rwx' "$SIM/rsync-keys.log"):$(grep -c '' "$SIM/rsync-keys.log")" = 3:3
 
 m run activate --yes
 expect 'рабочий режим: роль, выход, расписание, строгие очереди' 0 'j.ok && item("Режим узла").ok && item("Выход приложений").ok && item("Расписание").ok && item("Строгие очереди").detail.includes("узел 2 — 9")'
