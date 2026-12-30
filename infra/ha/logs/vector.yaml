@@ -1,0 +1,197 @@
+# Что собираем и во что превращаем. Проверка: infra/ha/logs/test.sh (vector validate и vector test).
+#
+# Правило: в общую базу не уходят строки запроса, токены и пароли. Маскирует шаг mask — через него
+# проходит всё, что пишется. Новый источник подключать к mask, а не к выгрузке напрямую.
+# Время в файлах nginx и fail2ban — местное, без пояса
+timezone: Europe/Moscow
+data_dir: /var/lib/vector
+
+# Имя и пароль ClickHouse — файлами из /opt/april/logs/secrets, их пишет setup.sh
+secret:
+  server: {type: directory, path: /etc/vector/secrets}
+
+sources:
+  journal:
+    type: journald
+  nginx_access:
+    type: file
+    include: [/var/log/nginx/april-access.log]
+  nginx_error:
+    type: file
+    include: [/var/log/nginx/error.log]
+  fail2ban:
+    type: file
+    include: [/var/log/fail2ban.log]
+  containers:
+    type: docker_logs
+    exclude_containers: [logs-vector, mono-, cluster-mysqld-exporter, cluster-redis-exporter]
+
+transforms:
+  # ---------- journald ----------
+  journal_rows:
+    type: remap
+    inputs: [journal]
+    drop_on_abort: true
+    source: |
+      text = strip_whitespace(to_string(.message) ?? "")
+      ident = to_string(.SYSLOG_IDENTIFIER) ?? ""
+      service = replace(to_string(._SYSTEMD_UNIT) ?? "", r'\.service$', "")
+      # Каждый вход по SSH даёт ещё шесть служебных строк, сторож пишет «всё в порядке» каждые 10 секунд
+      if text == "" { abort }
+      if ident == "systemd-logind" || match(text, r'^pam_(unix\(sshd|env\()') || match(text, r'^(Received disconnect|Disconnected) from user ') { abort }
+      if match(text, r'session-\d+\.scope|docker-[0-9a-f]+\.scope|run-docker-|^(Reached|Stopped) target ') { abort }
+      if contains(text, "\"event\":\"tick\"") { abort }
+
+      # Одинаковое имя программы у разных служб (node) — берём службу; у входов по SSH их, наоборот, две
+      unit = ident
+      if starts_with(ident, "sshd") { unit = "ssh" } else if ident == "node" || ident == "" { unit = service }
+      if unit == "" { unit = "система" }
+
+      priority = to_int(.PRIORITY) ?? 6
+      level = "info"
+      # Ошибки ssh — это сканеры из интернета, наших там не бывает: настоящий отказ разбирается ниже
+      if priority <= 3 && unit != "ssh" { level = "error" } else if priority == 4 && unit != "kernel" { level = "warn" }
+
+      event = ""
+      meta = {}
+      if unit == "ssh" {
+        login, err = parse_regex(text, r'^Accepted (?P<how>\S+) for (?P<user>\S+) from (?P<ip>\S+) port \d+(?: ssh2)?(?:: \S+ (?P<key>SHA256:\S+))?')
+        if err == null { event = "ssh_login"; meta = login }
+        refused, err = parse_regex(text, r'(?:Invalid user|Failed \S+ for(?: invalid user)?|closed by (?:authenticating|invalid) user) ?(?P<user>\S*) (?:from )?(?P<ip>[0-9a-f.:]{7,}) port')
+        if err == null { event = "ssh_refused"; meta = refused }
+      } else if match(ident, r'^(useradd|usermod|userdel|groupadd|gpasswd|passwd|chpasswd)$') {
+        event = "user_changed"; level = "warn"
+      } else if unit == "kernel" {
+        if match(text, r'Out of memory: Killed process|oom-kill:') { event = "oom"; level = "error" }
+        if starts_with(text, "Linux version ") { event = "boot" }
+      } else if ident == "systemd" && match(text, r'Failed with result|^Failed to start') {
+        event = "unit_failed"; level = "error"
+        failed, err = parse_regex(text, r'^(?P<name>[^\s:]+): Failed with result')
+        if err == null { meta = failed }
+      }
+      . = {"timestamp": .timestamp, "source": "journal", "unit": unit, "level": level, "event": event, "message": text, "meta": meta}
+
+  # ---------- nginx ----------
+  nginx_access_rows:
+    type: remap
+    inputs: [nginx_access]
+    drop_on_abort: true
+    drop_on_error: true
+    source: |
+      row = object!(parse_json!(string!(.message)))
+      status = to_int(row.status) ?? 0
+      agent = to_string(row.agent) ?? ""
+      # Удачные проверки сторожей и мониторинга — три четверти всех строк
+      if status < 400 && match(agent, r'^(april-watcher|Blackbox Exporter)') { abort }
+      level = "info"
+      if status >= 500 { level = "error" }
+      method = to_string(row.method) ?? "-"
+      host = to_string(row.host) ?? "-"
+      took = to_float(row.took) ?? 0.0
+      path = replace(to_string(row.path) ?? "", r'\?.*$', "")
+      stamp = parse_timestamp(row.time, "%+") ?? now()
+      . = {
+        "timestamp": stamp, "source": "nginx", "unit": "access", "level": level, "event": "",
+        "message": method + " " + host + path + " " + to_string(status) + " " + to_string(took) + " с",
+        "meta": {
+          "ip": to_string(row.ip) ?? "", "host": host, "method": method, "path": path, "status": status, "took": took,
+          "bytes": to_int(row.bytes) ?? 0, "upstream": to_string(row.upstream) ?? "", "agent": slice!(agent, 0, 120)
+        }
+      }
+
+  nginx_error_rows:
+    type: remap
+    inputs: [nginx_error]
+    drop_on_abort: true
+    source: |
+      text = strip_whitespace(to_string(.message) ?? "")
+      if text == "" { abort }
+      level = "error"
+      if match(text, r'\[(warn|notice|info)\]') { level = "warn" }
+      stamp = parse_timestamp(slice(text, 0, 19) ?? "", "%Y/%m/%d %H:%M:%S") ?? now()
+      . = {"timestamp": stamp, "source": "nginx", "unit": "error", "level": level, "event": "", "message": text, "meta": {}}
+
+  # ---------- блокировки fail2ban ----------
+  fail2ban_rows:
+    type: remap
+    inputs: [fail2ban]
+    drop_on_abort: true
+    source: |
+      text = strip_whitespace(to_string(.message) ?? "")
+      # «Found» повторяет отказ входа, который уже есть в журнале ssh
+      if text == "" || contains(text, "] Found ") { abort }
+      event = ""
+      meta = {}
+      ban, err = parse_regex(text, r'\[(?P<jail>[^\]]+)\] (?:Restore )?Ban (?P<ip>\S+)')
+      if err == null { event = "ban"; meta = ban }
+      level = "info"
+      if match(text, r' (ERROR|CRITICAL) ') { level = "error" }
+      stamp = parse_timestamp(slice(text, 0, 19) ?? "", "%Y-%m-%d %H:%M:%S") ?? now()
+      . = {"timestamp": stamp, "source": "journal", "unit": "fail2ban", "level": level, "event": event, "message": text, "meta": meta}
+
+  # ---------- контейнеры ----------
+  container_rows:
+    type: remap
+    inputs: [containers]
+    drop_on_abort: true
+    source: |
+      text = strip_whitespace(strip_ansi_escape_codes(to_string(.message) ?? ""))
+      name = to_string(.container_name) ?? "?"
+      stream = to_string(.stream) ?? ""
+      if text == "" { abort }
+      # Обычный журнал приложений уже лежит в logs.app_logs; сюда — только аварийный вывод
+      if starts_with(name, "app-") && stream != "stderr" { abort }
+      level = "info"
+      if match(text, r'(?i)\[error\]|\berror\b|exception|fatal|panic') { level = "error" } else if match(text, r'(?i)\[warning\]|\bwarn') { level = "warn" }
+      . = {"timestamp": .timestamp, "source": "container", "unit": replace(name, r'-prod$', ""), "level": level, "event": "", "message": text, "meta": {}}
+
+  # ---------- общее: имя сервера, маскирование, длина ----------
+  mask:
+    type: remap
+    inputs: [journal_rows, nginx_access_rows, nginx_error_rows, fail2ban_rows, container_rows]
+    source: |
+      .node = get_env_var("LOGS_NODE") ?? "?"
+      # Подробности маскируются наравне с текстом: путь запроса есть и там. Обратную косую черту не заменяем:
+      # в подробностях она стоит перед кавычкой, без неё JSON сломается
+      rows = map_values([to_string(.message) ?? "", encode_json(.meta)]) -> |row| {
+        text = row
+        # Строка запроса целиком: в ней приезжают ключи Битрикса и одноразовые ссылки
+        text = replace(text, r'(?P<head>(?:https?://|/)[^\s"\x27?]*)\?[^\s"\x27<>\\]*', "${head}?***")
+        # Ссылки, где ключ — часть пути. Известные адреса — при любой длине ключа
+        text = replace(text, r'/(?P<kind>(?:renewal|share|reset|reset-password|set-password|password-link|confirm|confirm-email|verify|invite|token)(?:/public)?)/[^/\s"\x27?<>,\\]+', "/${kind}/***")
+        # Любая другая часть пути, похожая на ключ: от 16 знаков с цифрой или от 20 знаков со строчными и прописными
+        # буквами сразу (в ключе base64url цифры может и не быть). Файлы сборки и настроек — не ключи. Отпечаток ключа
+        # SSH пропускаем целиком: в нём бывает косая черта, а по его концу тревога узнаёт новый ключ
+        text = replace_with(text, r'SHA256:[A-Za-z0-9+/=]+|/[A-Za-z0-9_.~%=+-]{16,}') -> |found| {
+          part = found.string
+          digit = match(part, r'\d')
+          mixed = length(part) > 20 && match(part, r'[a-z]') && match(part, r'[A-Z]')
+          if starts_with(part, "SHA256:") || !(digit || mixed) || match(part, r'\.(js|css|map|woff2?|ts|sh|ya?ml|conf|service|socket|sock|timer)$') { part } else { "/***" }
+        }
+        # Токен Telegram, JWT, «пароль=…», «Authorization: Bearer …»
+        text = replace(text, r'\d{6,}:[A-Za-z0-9_-]{30,}', "***")
+        text = replace(text, r'eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)?', "***")
+        text = replace(text, r'(?i)\bbearer\s+[^\s"\x27,;\\]+', "Bearer ***")
+        text = replace(text, r'(?i)(?P<name>password|passwd|pwd|secret|token|auth_id|refresh_id|api_?key|access_key|authorization)(?P<sep>"?\s*[=:]\s*"?)(?P<value>[^\s"\x27&,;}\\]+)', "${name}${sep}***")
+        # Вход и пароль внутри адреса: mysql://имя:пароль@узел
+        text = replace(text, r'(?P<scheme>[a-z][a-z0-9+]*://)[^\s/:@]+:[^\s/@]+@', "${scheme}***@")
+        text
+      }
+      .message = slice!(rows[0], 0, 4000)
+      .meta = rows[1]
+
+sinks:
+  clickhouse:
+    type: clickhouse
+    inputs: [mask]
+    endpoint: http://10.10.0.10:8123
+    auth: {strategy: basic, user: "SECRET[server.user]", password: "SECRET[server.password]"}
+    database: logs
+    table: system_logs
+    date_time_best_effort: true
+    skip_unknown_fields: true
+    compression: gzip
+    batch: {timeout_secs: 5, max_events: 5000}
+    # ClickHouse недоступен — строки ждут на диске (до 512 МБ), дальше чтение останавливается, ничего не теряя
+    buffer: {type: disk, max_size: 536870912, when_full: block}
+    healthcheck: {enabled: false}

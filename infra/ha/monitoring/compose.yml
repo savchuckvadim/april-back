@@ -63,7 +63,8 @@ services:
     image: mirror.gcr.io/prom/node-exporter:v1.8.2
     restart: unless-stopped
     logging: *logging
-    command: [--path.rootfs=/host]
+    # Файлы пишет служба april-metrics (infra/ha/node/metrics.sh): трафик сервера, итог проверки безопасности
+    command: [--path.rootfs=/host, --collector.textfile.directory=/host/var/lib/april/metrics]
     pid: host
     volumes: ['/:/host:ro,rslave']
     mem_limit: 64m
@@ -128,6 +129,7 @@ services:
       - ./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
       - ./grafana/provisioning/alerting/contact.yml:/etc/grafana/provisioning/alerting/contact.yml:ro
       - ./alerting/ha-rules.yml:/etc/grafana/provisioning/alerting/ha-rules.yml:ro
+      - ./alerting/server-rules.yml:/etc/grafana/provisioning/alerting/server-rules.yml:ro
       - ../../grafana/provisioning/alerting/bitrix-alerts.yml:/etc/grafana/provisioning/alerting/bitrix-alerts.yml:ro
       - ../../grafana/provisioning/alerting/kpi-first-load-alerts.yml:/etc/grafana/provisioning/alerting/kpi-first-load-alerts.yml:ro
       - ./dashboards:/etc/grafana/dashboards-ha:ro

@@ -1,0 +1,992 @@
+# Тесты сборщика: infra/ha/logs/test.sh. Главное — токены, пароли и строки запроса не доходят до общей базы.
+tests:
+  - name: "вход по SSH разобран: кто, откуда, каким ключом"
+    inputs:
+      - insert_at: journal_rows
+        type: log
+        log_fields:
+          "message": "Accepted publickey for root from 203.0.113.7 port 51046 ssh2: ED25519 SHA256:abcDEF123"
+          "SYSLOG_IDENTIFIER": "sshd-session"
+          "_SYSTEMD_UNIT": "ssh.service"
+          "PRIORITY": "6"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.event, "ssh_login")
+              assert_eq!(.unit, "ssh")
+              assert_eq!(object!(parse_json!(string!(.meta))).ip, "203.0.113.7")
+              assert_eq!(object!(parse_json!(string!(.meta))).user, "root")
+              assert_eq!(object!(parse_json!(string!(.meta))).key, "SHA256:abcDEF123")
+  - name: "отказ во входе разобран"
+    inputs:
+      - insert_at: journal_rows
+        type: log
+        log_fields:
+          "message": "Invalid user admin from 203.0.113.9 port 40000"
+          "SYSLOG_IDENTIFIER": "sshd-session"
+          "_SYSTEMD_UNIT": "ssh.service"
+          "PRIORITY": "6"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.event, "ssh_refused")
+              assert_eq!(object!(parse_json!(string!(.meta))).ip, "203.0.113.9")
+              assert_eq!(object!(parse_json!(string!(.meta))).user, "admin")
+  - name: "оборванная попытка входа под root"
+    inputs:
+      - insert_at: journal_rows
+        type: log
+        log_fields:
+          "message": "Connection closed by authenticating user root 203.0.113.9 port 40000 [preauth]"
+          "SYSLOG_IDENTIFIER": "sshd-session"
+          "_SYSTEMD_UNIT": "ssh.service"
+          "PRIORITY": "6"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.event, "ssh_refused")
+              assert_eq!(object!(parse_json!(string!(.meta))).ip, "203.0.113.9")
+  - name: "новый пользователь"
+    inputs:
+      - insert_at: journal_rows
+        type: log
+        log_fields:
+          "message": "new user: name=evil, UID=1001"
+          "SYSLOG_IDENTIFIER": "useradd"
+          "PRIORITY": "6"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.event, "user_changed")
+              assert_eq!(.level, "warn")
+  - name: "служба упала"
+    inputs:
+      - insert_at: journal_rows
+        type: log
+        log_fields:
+          "message": "april-egress.service: Failed with result 'exit-code'."
+          "SYSLOG_IDENTIFIER": "systemd"
+          "_SYSTEMD_UNIT": "init.scope"
+          "PRIORITY": "4"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.event, "unit_failed")
+              assert_eq!(.level, "error")
+              assert_eq!(object!(parse_json!(string!(.meta))).name, "april-egress.service")
+  - name: "нехватка памяти"
+    inputs:
+      - insert_at: journal_rows
+        type: log
+        log_fields:
+          "message": "Out of memory: Killed process 4242 (mysqld) total-vm:1kB"
+          "SYSLOG_IDENTIFIER": "kernel"
+          "PRIORITY": "3"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.event, "oom")
+              assert_eq!(.unit, "kernel")
+  - name: "сторож: имя службы, а не программы"
+    inputs:
+      - insert_at: journal_rows
+        type: log
+        log_fields:
+          "message": "{\"level\":\"info\",\"event\":\"node_state\"}"
+          "SYSLOG_IDENTIFIER": "node"
+          "_SYSTEMD_UNIT": "april-watcher.service"
+          "PRIORITY": "6"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.unit, "april-watcher")
+  - name: "служебные строки каждого входа не копим"
+    inputs:
+      - insert_at: journal_rows
+        type: log
+        log_fields:
+          "message": "pam_unix(sshd:session): session closed for user root"
+          "SYSLOG_IDENTIFIER": "sshd-session"
+          "PRIORITY": "6"
+    no_outputs_from: [journal_rows]
+  - name: "«всё в порядке» сторожа не копим"
+    inputs:
+      - insert_at: journal_rows
+        type: log
+        log_fields:
+          "message": "{\"level\":\"info\",\"event\":\"tick\",\"tick\":1}"
+          "SYSLOG_IDENTIFIER": "node"
+          "_SYSTEMD_UNIT": "april-watcher.service"
+          "PRIORITY": "6"
+    no_outputs_from: [journal_rows]
+  - name: "запрос к сайту: имя, код, время"
+    inputs:
+      - insert_at: nginx_access_rows
+        type: log
+        log_fields:
+          "message": "{\"time\":\"2026-12-30T20:50:16+03:00\",\"ip\":\"203.0.113.5\",\"host\":\"next.april-app.ru\",\"method\":\"GET\",\"path\":\"/kpi-sales/report\",\"status\":502,\"bytes\":10,\"took\":1.5,\"upstream\":\"127.0.0.1:5031\",\"agent\":\"Mozilla/5.0\"}"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.level, "error")
+              assert!(contains(string!(.message), "next.april-app.ru/kpi-sales/report 502"), "пропало нужное: next.april-app.ru/kpi-sales/report 502")
+              assert_eq!(object!(parse_json!(string!(.meta))).status, 502)
+              assert_eq!(object!(parse_json!(string!(.meta))).host, "next.april-app.ru")
+  - name: "ключ в пути — /renewal/<ключ>"
+    inputs:
+      - insert_at: nginx_access_rows
+        type: log
+        log_fields:
+          "message": "{\"time\":\"2026-12-30T20:50:16+03:00\",\"ip\":\"203.0.113.5\",\"host\":\"next.april-app.ru\",\"method\":\"GET\",\"path\":\"/renewal/k3y7Zq9\",\"status\":200,\"bytes\":10,\"took\":0.05,\"upstream\":\"127.0.0.1:5031\",\"agent\":\"Mozilla/5.0\"}"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "k3y7Zq9"), "не замаскировано")
+              assert!(contains(string!(.message), "/renewal/***"), "пропало нужное: /renewal/***")
+  - name: "длинный ключ в пути, адрес неизвестен заранее"
+    inputs:
+      - insert_at: nginx_access_rows
+        type: log
+        log_fields:
+          "message": "{\"time\":\"2026-12-30T20:50:16+03:00\",\"ip\":\"203.0.113.5\",\"host\":\"next.april-app.ru\",\"method\":\"GET\",\"path\":\"/kpi-sales/view/0f8fad5b-d9cb-469f-a165-70867728950e/table\",\"status\":200,\"bytes\":10,\"took\":0.05,\"upstream\":\"127.0.0.1:5031\",\"agent\":\"Mozilla/5.0\"}"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "0f8fad5b"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "70867728950e"), "не замаскировано")
+              assert!(contains(string!(.message), "/kpi-sales/view/***/table"), "пропало нужное: /kpi-sales/view/***/table")
+  - name: "строка запроса в пути отрезана, даже если nginx её прислал"
+    inputs:
+      - insert_at: nginx_access_rows
+        type: log
+        log_fields:
+          "message": "{\"time\":\"2026-12-30T20:50:16+03:00\",\"ip\":\"203.0.113.5\",\"host\":\"next.april-app.ru\",\"method\":\"GET\",\"path\":\"/placement?AUTH_ID=supersecret1&DOMAIN=x\",\"status\":200,\"bytes\":10,\"took\":0.05,\"upstream\":\"127.0.0.1:5031\",\"agent\":\"Mozilla/5.0\"}"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "supersecret1"), "не замаскировано")
+              assert!(contains(string!(.message), "/placement"), "пропало нужное: /placement")
+  - name: "подробности остаются верным JSON, даже если в них кавычки"
+    inputs:
+      - insert_at: nginx_access_rows
+        type: log
+        log_fields:
+          "message": "{\"time\":\"2026-12-30T20:50:16+03:00\",\"ip\":\"203.0.113.5\",\"host\":\"next.april-app.ru\",\"method\":\"GET\",\"path\":\"/\",\"status\":200,\"bytes\":10,\"took\":0.05,\"upstream\":\"127.0.0.1:5031\",\"agent\":\"x /a?token=supersecret1\\\"y\"}"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "supersecret1"), "не замаскировано")
+              assert_eq!(object!(parse_json!(string!(.meta))).status, 200)
+  - name: "удачные проверки сторожей не копим"
+    inputs:
+      - insert_at: nginx_access_rows
+        type: log
+        log_fields:
+          "message": "{\"time\":\"2026-12-30T20:50:16+03:00\",\"ip\":\"203.0.113.5\",\"host\":\"next.april-app.ru\",\"method\":\"GET\",\"path\":\"/api/health/ready\",\"status\":200,\"bytes\":10,\"took\":0.05,\"upstream\":\"127.0.0.1:5031\",\"agent\":\"Blackbox Exporter/0.27.0\"}"
+    no_outputs_from: [nginx_access_rows]
+  - name: "неудачная проверка сторожа остаётся"
+    inputs:
+      - insert_at: nginx_access_rows
+        type: log
+        log_fields:
+          "message": "{\"time\":\"2026-12-30T20:50:16+03:00\",\"ip\":\"203.0.113.5\",\"host\":\"next.april-app.ru\",\"method\":\"GET\",\"path\":\"/api/health/ready\",\"status\":503,\"bytes\":10,\"took\":0.05,\"upstream\":\"127.0.0.1:5031\",\"agent\":\"Blackbox Exporter/0.27.0\"}"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.level, "error")
+  - name: "ошибка nginx: запрос и источник без ключей, время местное"
+    inputs:
+      - insert_at: nginx_error_rows
+        type: log
+        log_fields:
+          "message": "2026/12/30 19:37:55 [error] 12#12: *3 upstream timed out, client: 203.0.113.5, server: api.x.ru, request: \"POST /api/app?AUTH_ID=supersecret1&member_id=m HTTP/1.1\", referrer: \"https://next.x.ru/share/k3y7Zq9?t=supersecret2\""
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "supersecret1"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "supersecret2"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "k3y7Zq9"), "не замаскировано")
+              assert!(contains(string!(.message), "upstream timed out"), "пропало нужное: upstream timed out")
+              assert_eq!(.timestamp, t'2026-12-30T16:37:55Z')
+  - name: "блокировка адреса"
+    inputs:
+      - insert_at: fail2ban_rows
+        type: log
+        log_fields:
+          "message": "2026-12-30 19:37:55,123 fail2ban.actions [900]: NOTICE  [sshd] Ban 203.0.113.77"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.event, "ban")
+              assert_eq!(.unit, "fail2ban")
+              assert_eq!(object!(parse_json!(string!(.meta))).ip, "203.0.113.77")
+              assert_eq!(object!(parse_json!(string!(.meta))).jail, "sshd")
+  - name: "аварийный вывод приложения"
+    inputs:
+      - insert_at: container_rows
+        type: log
+        log_fields:
+          "container_name": "app-event-sales"
+          "message": "Error: connect ECONNREFUSED"
+          "stream": "stderr"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.unit, "app-event-sales")
+              assert_eq!(.level, "error")
+  - name: "обычный вывод приложения уже в журнале приложений"
+    inputs:
+      - insert_at: container_rows
+        type: log
+        log_fields:
+          "container_name": "app-event-sales"
+          "message": "всё хорошо"
+          "stream": "stdout"
+    no_outputs_from: [container_rows]
+  - name: "сайт: имя без хвоста"
+    inputs:
+      - insert_at: container_rows
+        type: log
+        log_fields:
+          "container_name": "front-konstructor-prod"
+          "message": "ready"
+          "stream": "stdout"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.unit, "front-konstructor")
+              assert_eq!(.level, "info")
+  - name: "предупреждение базы"
+    inputs:
+      - insert_at: container_rows
+        type: log
+        log_fields:
+          "container_name": "cluster-mysql-1"
+          "message": "2026-12-30T16:57:53Z 0 [Warning] [MY-010055] [Server] slow"
+          "stream": "stderr"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.level, "warn")
+  - name: "маскируется: токен Telegram"
+    inputs:
+      - insert_at: container_rows
+        type: log
+        log_fields:
+          "container_name": "front-admin-prod"
+          "message": "POST https://api.telegram.org/bot712345:AAHsecretsecretsecretsecretsecret12/sendMessage"
+          "stream": "stderr"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "AAHsecretsecret"), "не замаскировано")
+  - name: "маскируется: JWT"
+    inputs:
+      - insert_at: container_rows
+        type: log
+        log_fields:
+          "container_name": "front-admin-prod"
+          "message": "token eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.c2lnbmF0dXJl истёк"
+          "stream": "stderr"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "eyJzdWIi"), "не замаскировано")
+  - name: "маскируется: Authorization"
+    inputs:
+      - insert_at: container_rows
+        type: log
+        log_fields:
+          "container_name": "front-admin-prod"
+          "message": "headers: { Authorization: \"Bearer abc.def.ghi\" }"
+          "stream": "stderr"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "abc.def.ghi"), "не замаскировано")
+  - name: "маскируется: пароль в адресе базы"
+    inputs:
+      - insert_at: container_rows
+        type: log
+        log_fields:
+          "container_name": "front-admin-prod"
+          "message": "connect mysql://april_app:hunter2pass@mysql-router:6446/online"
+          "stream": "stderr"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "hunter2pass"), "не замаскировано")
+  - name: "маскируется: пароль в JSON"
+    inputs:
+      - insert_at: container_rows
+        type: log
+        log_fields:
+          "container_name": "front-admin-prod"
+          "message": "{\"login\":\"box\",\"password\":\"hunter2pass\"}"
+          "stream": "stderr"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "hunter2pass"), "не замаскировано")
+  - name: "маскируется: ключ Битрикса в адресе"
+    inputs:
+      - insert_at: container_rows
+        type: log
+        log_fields:
+          "container_name": "front-admin-prod"
+          "message": "GET https://x.bitrix24.ru/rest/crm.deal.get?auth=hunter2pass&id=1 500"
+          "stream": "stderr"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "hunter2pass"), "не замаскировано")
+  - name: "ссылка с ключом, журнал запросов — сайт: задать пароль"
+    inputs:
+      - insert_at: nginx_access_rows
+        type: log
+        log_fields:
+          "message": "{\"time\":\"2026-12-30T20:50:16+03:00\",\"ip\":\"203.0.113.5\",\"host\":\"next.april-app.ru\",\"method\":\"GET\",\"path\":\"/auth/set-password/9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f\",\"status\":200,\"bytes\":10,\"took\":0.05,\"upstream\":\"127.0.0.1:5031\",\"agent\":\"Mozilla/5.0\"}"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "9f9f9f9f9f9f"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "9f9f9f9f9f9f"), "не замаскировано")
+              assert!(contains(string!(.message), "/auth/set-password/***"), "пропало нужное: /auth/set-password/***")
+  - name: "ссылка с ключом, ошибки nginx — сайт: задать пароль"
+    inputs:
+      - insert_at: nginx_error_rows
+        type: log
+        log_fields:
+          "message": "2026/12/30 19:37:55 [error] 12#12: *3 upstream timed out, client: 203.0.113.5, server: x, request: \"GET /auth/set-password/9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f HTTP/1.1\", referrer: \"https://next.x.ru/auth/set-password/9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f/page\""
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "9f9f9f9f9f9f"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "9f9f9f9f9f9f"), "не замаскировано")
+              assert!(contains(string!(.message), "/auth/set-password/***"), "пропало нужное: /auth/set-password/***")
+  - name: "ссылка с ключом, вывод контейнера — сайт: задать пароль"
+    inputs:
+      - insert_at: container_rows
+        type: log
+        log_fields:
+          "container_name": "front-konstructor-prod"
+          "message": "Error: GET https://next.x.ru/auth/set-password/9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f: 502, повтор /auth/set-password/9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f"
+          "stream": "stderr"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "9f9f9f9f9f9f"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "9f9f9f9f9f9f"), "не замаскировано")
+              assert!(contains(string!(.message), "/auth/set-password/***"), "пропало нужное: /auth/set-password/***")
+  - name: "ссылка с ключом, журнал запросов — сайт: подтвердить почту"
+    inputs:
+      - insert_at: nginx_access_rows
+        type: log
+        log_fields:
+          "message": "{\"time\":\"2026-12-30T20:50:16+03:00\",\"ip\":\"203.0.113.5\",\"host\":\"next.april-app.ru\",\"method\":\"GET\",\"path\":\"/auth/confirm-email/9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f\",\"status\":200,\"bytes\":10,\"took\":0.05,\"upstream\":\"127.0.0.1:5031\",\"agent\":\"Mozilla/5.0\"}"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "9f9f9f9f9f9f"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "9f9f9f9f9f9f"), "не замаскировано")
+              assert!(contains(string!(.message), "/auth/confirm-email/***"), "пропало нужное: /auth/confirm-email/***")
+  - name: "ссылка с ключом, ошибки nginx — сайт: подтвердить почту"
+    inputs:
+      - insert_at: nginx_error_rows
+        type: log
+        log_fields:
+          "message": "2026/12/30 19:37:55 [error] 12#12: *3 upstream timed out, client: 203.0.113.5, server: x, request: \"GET /auth/confirm-email/9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f HTTP/1.1\", referrer: \"https://next.x.ru/auth/confirm-email/9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f/page\""
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "9f9f9f9f9f9f"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "9f9f9f9f9f9f"), "не замаскировано")
+              assert!(contains(string!(.message), "/auth/confirm-email/***"), "пропало нужное: /auth/confirm-email/***")
+  - name: "ссылка с ключом, вывод контейнера — сайт: подтвердить почту"
+    inputs:
+      - insert_at: container_rows
+        type: log
+        log_fields:
+          "container_name": "front-konstructor-prod"
+          "message": "Error: GET https://next.x.ru/auth/confirm-email/9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f: 502, повтор /auth/confirm-email/9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f"
+          "stream": "stderr"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "9f9f9f9f9f9f"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "9f9f9f9f9f9f"), "не замаскировано")
+              assert!(contains(string!(.message), "/auth/confirm-email/***"), "пропало нужное: /auth/confirm-email/***")
+  - name: "ссылка с ключом, журнал запросов — API: ссылка на пароль"
+    inputs:
+      - insert_at: nginx_access_rows
+        type: log
+        log_fields:
+          "message": "{\"time\":\"2026-12-30T20:50:16+03:00\",\"ip\":\"203.0.113.5\",\"host\":\"next.april-app.ru\",\"method\":\"GET\",\"path\":\"/api/cabinet/auth/password-link/9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f\",\"status\":200,\"bytes\":10,\"took\":0.05,\"upstream\":\"127.0.0.1:5031\",\"agent\":\"Mozilla/5.0\"}"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "9f9f9f9f9f9f"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "9f9f9f9f9f9f"), "не замаскировано")
+              assert!(contains(string!(.message), "/api/cabinet/auth/password-link/***"), "пропало нужное: /api/cabinet/auth/password-link/***")
+  - name: "ссылка с ключом, ошибки nginx — API: ссылка на пароль"
+    inputs:
+      - insert_at: nginx_error_rows
+        type: log
+        log_fields:
+          "message": "2026/12/30 19:37:55 [error] 12#12: *3 upstream timed out, client: 203.0.113.5, server: x, request: \"GET /api/cabinet/auth/password-link/9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f HTTP/1.1\", referrer: \"https://next.x.ru/api/cabinet/auth/password-link/9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f/page\""
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "9f9f9f9f9f9f"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "9f9f9f9f9f9f"), "не замаскировано")
+              assert!(contains(string!(.message), "/api/cabinet/auth/password-link/***"), "пропало нужное: /api/cabinet/auth/password-link/***")
+  - name: "ссылка с ключом, вывод контейнера — API: ссылка на пароль"
+    inputs:
+      - insert_at: container_rows
+        type: log
+        log_fields:
+          "container_name": "front-konstructor-prod"
+          "message": "Error: GET https://next.x.ru/api/cabinet/auth/password-link/9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f: 502, повтор /api/cabinet/auth/password-link/9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f"
+          "stream": "stderr"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "9f9f9f9f9f9f"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "9f9f9f9f9f9f"), "не замаскировано")
+              assert!(contains(string!(.message), "/api/cabinet/auth/password-link/***"), "пропало нужное: /api/cabinet/auth/password-link/***")
+  - name: "ссылка с ключом, журнал запросов — API: подтвердить почту"
+    inputs:
+      - insert_at: nginx_access_rows
+        type: log
+        log_fields:
+          "message": "{\"time\":\"2026-12-30T20:50:16+03:00\",\"ip\":\"203.0.113.5\",\"host\":\"next.april-app.ru\",\"method\":\"GET\",\"path\":\"/api/cabinet/auth/confirm-email/9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f\",\"status\":200,\"bytes\":10,\"took\":0.05,\"upstream\":\"127.0.0.1:5031\",\"agent\":\"Mozilla/5.0\"}"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "9f9f9f9f9f9f"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "9f9f9f9f9f9f"), "не замаскировано")
+              assert!(contains(string!(.message), "/api/cabinet/auth/confirm-email/***"), "пропало нужное: /api/cabinet/auth/confirm-email/***")
+  - name: "ссылка с ключом, ошибки nginx — API: подтвердить почту"
+    inputs:
+      - insert_at: nginx_error_rows
+        type: log
+        log_fields:
+          "message": "2026/12/30 19:37:55 [error] 12#12: *3 upstream timed out, client: 203.0.113.5, server: x, request: \"GET /api/cabinet/auth/confirm-email/9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f HTTP/1.1\", referrer: \"https://next.x.ru/api/cabinet/auth/confirm-email/9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f/page\""
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "9f9f9f9f9f9f"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "9f9f9f9f9f9f"), "не замаскировано")
+              assert!(contains(string!(.message), "/api/cabinet/auth/confirm-email/***"), "пропало нужное: /api/cabinet/auth/confirm-email/***")
+  - name: "ссылка с ключом, вывод контейнера — API: подтвердить почту"
+    inputs:
+      - insert_at: container_rows
+        type: log
+        log_fields:
+          "container_name": "front-konstructor-prod"
+          "message": "Error: GET https://next.x.ru/api/cabinet/auth/confirm-email/9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f: 502, повтор /api/cabinet/auth/confirm-email/9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f"
+          "stream": "stderr"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "9f9f9f9f9f9f"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "9f9f9f9f9f9f"), "не замаскировано")
+              assert!(contains(string!(.message), "/api/cabinet/auth/confirm-email/***"), "пропало нужное: /api/cabinet/auth/confirm-email/***")
+  - name: "ссылка с ключом, журнал запросов — сайт: публичное КП"
+    inputs:
+      - insert_at: nginx_access_rows
+        type: log
+        log_fields:
+          "message": "{\"time\":\"2026-12-30T20:50:16+03:00\",\"ip\":\"203.0.113.5\",\"host\":\"next.april-app.ru\",\"method\":\"GET\",\"path\":\"/konstructor/p/XkavQmbLzRctYbdNcWehJpfsDfgKhauE\",\"status\":200,\"bytes\":10,\"took\":0.05,\"upstream\":\"127.0.0.1:5031\",\"agent\":\"Mozilla/5.0\"}"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "XkavQmbLzRct"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "JpfsDfgKhauE"), "не замаскировано")
+              assert!(contains(string!(.message), "/konstructor/p/***"), "пропало нужное: /konstructor/p/***")
+  - name: "ссылка с ключом, ошибки nginx — сайт: публичное КП"
+    inputs:
+      - insert_at: nginx_error_rows
+        type: log
+        log_fields:
+          "message": "2026/12/30 19:37:55 [error] 12#12: *3 upstream timed out, client: 203.0.113.5, server: x, request: \"GET /konstructor/p/XkavQmbLzRctYbdNcWehJpfsDfgKhauE HTTP/1.1\", referrer: \"https://next.x.ru/konstructor/p/XkavQmbLzRctYbdNcWehJpfsDfgKhauE/page\""
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "XkavQmbLzRct"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "JpfsDfgKhauE"), "не замаскировано")
+              assert!(contains(string!(.message), "/konstructor/p/***"), "пропало нужное: /konstructor/p/***")
+  - name: "ссылка с ключом, вывод контейнера — сайт: публичное КП"
+    inputs:
+      - insert_at: container_rows
+        type: log
+        log_fields:
+          "container_name": "front-konstructor-prod"
+          "message": "Error: GET https://next.x.ru/konstructor/p/XkavQmbLzRctYbdNcWehJpfsDfgKhauE: 502, повтор /konstructor/p/XkavQmbLzRctYbdNcWehJpfsDfgKhauE"
+          "stream": "stderr"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "XkavQmbLzRct"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "JpfsDfgKhauE"), "не замаскировано")
+              assert!(contains(string!(.message), "/konstructor/p/***"), "пропало нужное: /konstructor/p/***")
+  - name: "ссылка с ключом, журнал запросов — API: публичное КП"
+    inputs:
+      - insert_at: nginx_access_rows
+        type: log
+        log_fields:
+          "message": "{\"time\":\"2026-12-30T20:50:16+03:00\",\"ip\":\"203.0.113.5\",\"host\":\"next.april-app.ru\",\"method\":\"GET\",\"path\":\"/api/konstructor/public/XkavQmbLzRctYbdNcWehJpfsDfgKhauE\",\"status\":200,\"bytes\":10,\"took\":0.05,\"upstream\":\"127.0.0.1:5031\",\"agent\":\"Mozilla/5.0\"}"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "XkavQmbLzRct"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "JpfsDfgKhauE"), "не замаскировано")
+              assert!(contains(string!(.message), "/api/konstructor/public/***"), "пропало нужное: /api/konstructor/public/***")
+  - name: "ссылка с ключом, ошибки nginx — API: публичное КП"
+    inputs:
+      - insert_at: nginx_error_rows
+        type: log
+        log_fields:
+          "message": "2026/12/30 19:37:55 [error] 12#12: *3 upstream timed out, client: 203.0.113.5, server: x, request: \"GET /api/konstructor/public/XkavQmbLzRctYbdNcWehJpfsDfgKhauE HTTP/1.1\", referrer: \"https://next.x.ru/api/konstructor/public/XkavQmbLzRctYbdNcWehJpfsDfgKhauE/page\""
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "XkavQmbLzRct"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "JpfsDfgKhauE"), "не замаскировано")
+              assert!(contains(string!(.message), "/api/konstructor/public/***"), "пропало нужное: /api/konstructor/public/***")
+  - name: "ссылка с ключом, вывод контейнера — API: публичное КП"
+    inputs:
+      - insert_at: container_rows
+        type: log
+        log_fields:
+          "container_name": "front-konstructor-prod"
+          "message": "Error: GET https://next.x.ru/api/konstructor/public/XkavQmbLzRctYbdNcWehJpfsDfgKhauE: 502, повтор /api/konstructor/public/XkavQmbLzRctYbdNcWehJpfsDfgKhauE"
+          "stream": "stderr"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "XkavQmbLzRct"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "JpfsDfgKhauE"), "не замаскировано")
+              assert!(contains(string!(.message), "/api/konstructor/public/***"), "пропало нужное: /api/konstructor/public/***")
+  - name: "ссылка с ключом, журнал запросов — сайт: отчёт"
+    inputs:
+      - insert_at: nginx_access_rows
+        type: log
+        log_fields:
+          "message": "{\"time\":\"2026-12-30T20:50:16+03:00\",\"ip\":\"203.0.113.5\",\"host\":\"next.april-app.ru\",\"method\":\"GET\",\"path\":\"/kpi-sales/share/XkavQmbLzRctYbdNcWehJpfsDfgKhauE\",\"status\":200,\"bytes\":10,\"took\":0.05,\"upstream\":\"127.0.0.1:5031\",\"agent\":\"Mozilla/5.0\"}"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "XkavQmbLzRct"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "JpfsDfgKhauE"), "не замаскировано")
+              assert!(contains(string!(.message), "/kpi-sales/share/***"), "пропало нужное: /kpi-sales/share/***")
+  - name: "ссылка с ключом, ошибки nginx — сайт: отчёт"
+    inputs:
+      - insert_at: nginx_error_rows
+        type: log
+        log_fields:
+          "message": "2026/12/30 19:37:55 [error] 12#12: *3 upstream timed out, client: 203.0.113.5, server: x, request: \"GET /kpi-sales/share/XkavQmbLzRctYbdNcWehJpfsDfgKhauE HTTP/1.1\", referrer: \"https://next.x.ru/kpi-sales/share/XkavQmbLzRctYbdNcWehJpfsDfgKhauE/page\""
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "XkavQmbLzRct"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "JpfsDfgKhauE"), "не замаскировано")
+              assert!(contains(string!(.message), "/kpi-sales/share/***"), "пропало нужное: /kpi-sales/share/***")
+  - name: "ссылка с ключом, вывод контейнера — сайт: отчёт"
+    inputs:
+      - insert_at: container_rows
+        type: log
+        log_fields:
+          "container_name": "front-konstructor-prod"
+          "message": "Error: GET https://next.x.ru/kpi-sales/share/XkavQmbLzRctYbdNcWehJpfsDfgKhauE: 502, повтор /kpi-sales/share/XkavQmbLzRctYbdNcWehJpfsDfgKhauE"
+          "stream": "stderr"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "XkavQmbLzRct"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "JpfsDfgKhauE"), "не замаскировано")
+              assert!(contains(string!(.message), "/kpi-sales/share/***"), "пропало нужное: /kpi-sales/share/***")
+  - name: "ссылка с ключом, журнал запросов — API: отчёт"
+    inputs:
+      - insert_at: nginx_access_rows
+        type: log
+        log_fields:
+          "message": "{\"time\":\"2026-12-30T20:50:16+03:00\",\"ip\":\"203.0.113.5\",\"host\":\"next.april-app.ru\",\"method\":\"GET\",\"path\":\"/api/kpi-report/share/public/XkavQmbLzRctYbdNcWehJpfsDfgKhauE\",\"status\":200,\"bytes\":10,\"took\":0.05,\"upstream\":\"127.0.0.1:5031\",\"agent\":\"Mozilla/5.0\"}"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "XkavQmbLzRct"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "JpfsDfgKhauE"), "не замаскировано")
+              assert!(contains(string!(.message), "/api/kpi-report/share/public/***"), "пропало нужное: /api/kpi-report/share/public/***")
+  - name: "ссылка с ключом, ошибки nginx — API: отчёт"
+    inputs:
+      - insert_at: nginx_error_rows
+        type: log
+        log_fields:
+          "message": "2026/12/30 19:37:55 [error] 12#12: *3 upstream timed out, client: 203.0.113.5, server: x, request: \"GET /api/kpi-report/share/public/XkavQmbLzRctYbdNcWehJpfsDfgKhauE HTTP/1.1\", referrer: \"https://next.x.ru/api/kpi-report/share/public/XkavQmbLzRctYbdNcWehJpfsDfgKhauE/page\""
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "XkavQmbLzRct"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "JpfsDfgKhauE"), "не замаскировано")
+              assert!(contains(string!(.message), "/api/kpi-report/share/public/***"), "пропало нужное: /api/kpi-report/share/public/***")
+  - name: "ссылка с ключом, вывод контейнера — API: отчёт"
+    inputs:
+      - insert_at: container_rows
+        type: log
+        log_fields:
+          "container_name": "front-konstructor-prod"
+          "message": "Error: GET https://next.x.ru/api/kpi-report/share/public/XkavQmbLzRctYbdNcWehJpfsDfgKhauE: 502, повтор /api/kpi-report/share/public/XkavQmbLzRctYbdNcWehJpfsDfgKhauE"
+          "stream": "stderr"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "XkavQmbLzRct"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "JpfsDfgKhauE"), "не замаскировано")
+              assert!(contains(string!(.message), "/api/kpi-report/share/public/***"), "пропало нужное: /api/kpi-report/share/public/***")
+  - name: "ссылка с ключом, журнал запросов — сайт: звонок"
+    inputs:
+      - insert_at: nginx_access_rows
+        type: log
+        log_fields:
+          "message": "{\"time\":\"2026-12-30T20:50:16+03:00\",\"ip\":\"203.0.113.5\",\"host\":\"next.april-app.ru\",\"method\":\"GET\",\"path\":\"/kpi-sales/call/XkavQmbLzRctYbdNcWehJpfsDfgKhauE\",\"status\":200,\"bytes\":10,\"took\":0.05,\"upstream\":\"127.0.0.1:5031\",\"agent\":\"Mozilla/5.0\"}"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "XkavQmbLzRct"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "JpfsDfgKhauE"), "не замаскировано")
+              assert!(contains(string!(.message), "/kpi-sales/call/***"), "пропало нужное: /kpi-sales/call/***")
+  - name: "ссылка с ключом, ошибки nginx — сайт: звонок"
+    inputs:
+      - insert_at: nginx_error_rows
+        type: log
+        log_fields:
+          "message": "2026/12/30 19:37:55 [error] 12#12: *3 upstream timed out, client: 203.0.113.5, server: x, request: \"GET /kpi-sales/call/XkavQmbLzRctYbdNcWehJpfsDfgKhauE HTTP/1.1\", referrer: \"https://next.x.ru/kpi-sales/call/XkavQmbLzRctYbdNcWehJpfsDfgKhauE/page\""
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "XkavQmbLzRct"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "JpfsDfgKhauE"), "не замаскировано")
+              assert!(contains(string!(.message), "/kpi-sales/call/***"), "пропало нужное: /kpi-sales/call/***")
+  - name: "ссылка с ключом, вывод контейнера — сайт: звонок"
+    inputs:
+      - insert_at: container_rows
+        type: log
+        log_fields:
+          "container_name": "front-konstructor-prod"
+          "message": "Error: GET https://next.x.ru/kpi-sales/call/XkavQmbLzRctYbdNcWehJpfsDfgKhauE: 502, повтор /kpi-sales/call/XkavQmbLzRctYbdNcWehJpfsDfgKhauE"
+          "stream": "stderr"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "XkavQmbLzRct"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "JpfsDfgKhauE"), "не замаскировано")
+              assert!(contains(string!(.message), "/kpi-sales/call/***"), "пропало нужное: /kpi-sales/call/***")
+  - name: "ссылка с ключом, журнал запросов — сайт: продление"
+    inputs:
+      - insert_at: nginx_access_rows
+        type: log
+        log_fields:
+          "message": "{\"time\":\"2026-12-30T20:50:16+03:00\",\"ip\":\"203.0.113.5\",\"host\":\"next.april-app.ru\",\"method\":\"GET\",\"path\":\"/renewal/XkavQmbLzRctYbdNcWehJpfsDfgKhauE\",\"status\":200,\"bytes\":10,\"took\":0.05,\"upstream\":\"127.0.0.1:5031\",\"agent\":\"Mozilla/5.0\"}"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "XkavQmbLzRct"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "JpfsDfgKhauE"), "не замаскировано")
+              assert!(contains(string!(.message), "/renewal/***"), "пропало нужное: /renewal/***")
+  - name: "ссылка с ключом, ошибки nginx — сайт: продление"
+    inputs:
+      - insert_at: nginx_error_rows
+        type: log
+        log_fields:
+          "message": "2026/12/30 19:37:55 [error] 12#12: *3 upstream timed out, client: 203.0.113.5, server: x, request: \"GET /renewal/XkavQmbLzRctYbdNcWehJpfsDfgKhauE HTTP/1.1\", referrer: \"https://next.x.ru/renewal/XkavQmbLzRctYbdNcWehJpfsDfgKhauE/page\""
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "XkavQmbLzRct"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "JpfsDfgKhauE"), "не замаскировано")
+              assert!(contains(string!(.message), "/renewal/***"), "пропало нужное: /renewal/***")
+  - name: "ссылка с ключом, вывод контейнера — сайт: продление"
+    inputs:
+      - insert_at: container_rows
+        type: log
+        log_fields:
+          "container_name": "front-konstructor-prod"
+          "message": "Error: GET https://next.x.ru/renewal/XkavQmbLzRctYbdNcWehJpfsDfgKhauE: 502, повтор /renewal/XkavQmbLzRctYbdNcWehJpfsDfgKhauE"
+          "stream": "stderr"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "XkavQmbLzRct"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "JpfsDfgKhauE"), "не замаскировано")
+              assert!(contains(string!(.message), "/renewal/***"), "пропало нужное: /renewal/***")
+  - name: "ссылка с ключом, журнал запросов — API: продление"
+    inputs:
+      - insert_at: nginx_access_rows
+        type: log
+        log_fields:
+          "message": "{\"time\":\"2026-12-30T20:50:16+03:00\",\"ip\":\"203.0.113.5\",\"host\":\"next.april-app.ru\",\"method\":\"GET\",\"path\":\"/api/renewal-offer/public/XkavQmbLzRctYbdNcWehJpfsDfgKhauE\",\"status\":200,\"bytes\":10,\"took\":0.05,\"upstream\":\"127.0.0.1:5031\",\"agent\":\"Mozilla/5.0\"}"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "XkavQmbLzRct"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "JpfsDfgKhauE"), "не замаскировано")
+              assert!(contains(string!(.message), "/api/renewal-offer/public/***"), "пропало нужное: /api/renewal-offer/public/***")
+  - name: "ссылка с ключом, ошибки nginx — API: продление"
+    inputs:
+      - insert_at: nginx_error_rows
+        type: log
+        log_fields:
+          "message": "2026/12/30 19:37:55 [error] 12#12: *3 upstream timed out, client: 203.0.113.5, server: x, request: \"GET /api/renewal-offer/public/XkavQmbLzRctYbdNcWehJpfsDfgKhauE HTTP/1.1\", referrer: \"https://next.x.ru/api/renewal-offer/public/XkavQmbLzRctYbdNcWehJpfsDfgKhauE/page\""
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "XkavQmbLzRct"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "JpfsDfgKhauE"), "не замаскировано")
+              assert!(contains(string!(.message), "/api/renewal-offer/public/***"), "пропало нужное: /api/renewal-offer/public/***")
+  - name: "ссылка с ключом, вывод контейнера — API: продление"
+    inputs:
+      - insert_at: container_rows
+        type: log
+        log_fields:
+          "container_name": "front-konstructor-prod"
+          "message": "Error: GET https://next.x.ru/api/renewal-offer/public/XkavQmbLzRctYbdNcWehJpfsDfgKhauE: 502, повтор /api/renewal-offer/public/XkavQmbLzRctYbdNcWehJpfsDfgKhauE"
+          "stream": "stderr"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "XkavQmbLzRct"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "JpfsDfgKhauE"), "не замаскировано")
+              assert!(contains(string!(.message), "/api/renewal-offer/public/***"), "пропало нужное: /api/renewal-offer/public/***")
+  - name: "ссылка с ключом, журнал запросов — API: файл"
+    inputs:
+      - insert_at: nginx_access_rows
+        type: log
+        log_fields:
+          "message": "{\"time\":\"2026-12-30T20:50:16+03:00\",\"ip\":\"203.0.113.5\",\"host\":\"next.april-app.ru\",\"method\":\"GET\",\"path\":\"/api/files/9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f\",\"status\":200,\"bytes\":10,\"took\":0.05,\"upstream\":\"127.0.0.1:5031\",\"agent\":\"Mozilla/5.0\"}"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "9f9f9f9f9f9f"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "9f9f9f9f9f9f"), "не замаскировано")
+              assert!(contains(string!(.message), "/api/files/***"), "пропало нужное: /api/files/***")
+  - name: "ссылка с ключом, ошибки nginx — API: файл"
+    inputs:
+      - insert_at: nginx_error_rows
+        type: log
+        log_fields:
+          "message": "2026/12/30 19:37:55 [error] 12#12: *3 upstream timed out, client: 203.0.113.5, server: x, request: \"GET /api/files/9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f HTTP/1.1\", referrer: \"https://next.x.ru/api/files/9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f/page\""
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "9f9f9f9f9f9f"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "9f9f9f9f9f9f"), "не замаскировано")
+              assert!(contains(string!(.message), "/api/files/***"), "пропало нужное: /api/files/***")
+  - name: "ссылка с ключом, вывод контейнера — API: файл"
+    inputs:
+      - insert_at: container_rows
+        type: log
+        log_fields:
+          "container_name": "front-konstructor-prod"
+          "message": "Error: GET https://next.x.ru/api/files/9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f: 502, повтор /api/files/9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f"
+          "stream": "stderr"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "9f9f9f9f9f9f"), "не замаскировано")
+              assert!(!contains(string!(.message) + string!(.meta), "9f9f9f9f9f9f"), "не замаскировано")
+              assert!(contains(string!(.message), "/api/files/***"), "пропало нужное: /api/files/***")
+  - name: "короткий ключ известной ссылки за словом public"
+    inputs:
+      - insert_at: container_rows
+        type: log
+        log_fields:
+          "container_name": "front-kpi-sales-prod"
+          "message": "GET /api/kpi-report/share/public/k3y7Zq9 500"
+          "stream": "stderr"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "k3y7Zq9"), "не замаскировано")
+              assert!(contains(string!(.message), "/share/public/***"), "пропало нужное: /share/public/***")
+  - name: "файл по ссылке с расширением — тоже ключ"
+    inputs:
+      - insert_at: nginx_access_rows
+        type: log
+        log_fields:
+          "message": "{\"time\":\"2026-12-30T20:50:16+03:00\",\"ip\":\"203.0.113.5\",\"host\":\"next.april-app.ru\",\"method\":\"GET\",\"path\":\"/api/files/9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f.pdf\",\"status\":200,\"bytes\":10,\"took\":0.05,\"upstream\":\"127.0.0.1:5031\",\"agent\":\"Mozilla/5.0\"}"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!contains(string!(.message) + string!(.meta), "9f9f9f9f9f9f"), "не замаскировано")
+  - name: "отпечаток ключа SSH с косой чертой остаётся целым"
+    inputs:
+      - insert_at: journal_rows
+        type: log
+        log_fields:
+          "message": "Accepted publickey for root from 203.0.113.7 port 51046 ssh2: ED25519 SHA256:Ab/cdEfGhIjKlMnOpQrStUvWxYz0123456789/bCdEfGhI"
+          "SYSLOG_IDENTIFIER": "sshd-session"
+          "_SYSTEMD_UNIT": "ssh.service"
+          "PRIORITY": "6"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(object!(parse_json!(string!(.meta))).key, "SHA256:Ab/cdEfGhIjKlMnOpQrStUvWxYz0123456789/bCdEfGhI")
+              assert!(contains(string!(.message), "/bCdEfGhI"), "пропало нужное: /bCdEfGhI")
+  - name: "пути файлов и обычные адреса не портятся"
+    inputs:
+      - insert_at: container_rows
+        type: log
+        log_fields:
+          "container_name": "front-admin-prod"
+          "message": "at run (/app/node_modules/next/dist/OfferPdfAssetsCheckService2.js:12:5) /_next/static/chunks/main-app-0f8fad5b12345678.js /etc/ssh/sshd_config.d/60-cloudimg-settings.conf /api/kpi-report/manager-plans-by-days"
+          "stream": "stderr"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert!(contains(string!(.message), "/OfferPdfAssetsCheckService2.js:12:5"), "пропало нужное: /OfferPdfAssetsCheckService2.js:12:5")
+              assert!(contains(string!(.message), "/main-app-0f8fad5b12345678.js"), "пропало нужное: /main-app-0f8fad5b12345678.js")
+              assert!(contains(string!(.message), "/60-cloudimg-settings.conf"), "пропало нужное: /60-cloudimg-settings.conf")
+              assert!(contains(string!(.message), "/manager-plans-by-days"), "пропало нужное: /manager-plans-by-days")
+  - name: "обычный текст не портится"
+    inputs:
+      - insert_at: container_rows
+        type: log
+        log_fields:
+          "container_name": "cluster-redis-1"
+          "message": "Synchronization with replica 10.10.0.1:6379 succeeded. Что дальше? Ждём"
+          "stream": "stdout"
+    outputs:
+      - extract_from: mask
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "Synchronization with replica 10.10.0.1:6379 succeeded. Что дальше? Ждём")

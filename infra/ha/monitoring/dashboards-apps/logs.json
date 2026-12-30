@@ -307,7 +307,7 @@
           "editorType": "sql",
           "queryType": "logs",
           "format": 2,
-          "rawSql": "SELECT timestamp, level, app, if(node = '', 'без узла', node) AS node, context, message FROM logs.app_logs WHERE $__timeFilter(timestamp) AND level IN (${level:singlequote}) AND app IN (${app:singlequote}) AND if(node = '', 'без узла', node) IN (${node:singlequote}) AND ('${search}' = '' OR positionCaseInsensitiveUTF8(message, '${search}') > 0) ORDER BY timestamp DESC LIMIT 500"
+          "rawSql": "SELECT timestamp, concat(if(node = '', 'без узла', node), '  ', app, '  ', context, '  ', message) AS body, level, app, context FROM logs.app_logs WHERE $__timeFilter(timestamp) AND level IN (${level:singlequote}) AND app IN (${app:singlequote}) AND if(node = '', 'без узла', node) IN (${node:singlequote}) AND ('${search}' = '' OR positionCaseInsensitiveUTF8(message, '${search}') > 0) ORDER BY timestamp DESC LIMIT 500"
         }
       ]
     }

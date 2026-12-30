@@ -34,7 +34,7 @@ secret_files() {
         "$R"/etc/april-{backup,mirror}/*.env* "$R"/etc/april-mirror/{restic-password,offsite-restic-password,prod_backup_ed25519} \
         "$R"/opt/april-mirror/{back,front}/.env "$R"/opt/april-mirror/{back,front}/apps/*/.env "$R"/opt/april-mirror/back/keys/* \
         "$R"/etc/april-migrate/migrate.env* "$R"/etc/april-migrate/id_ed25519 "$R"/etc/april-panel.env \
-        "$R"/opt/april/monitoring/{.env,nodes.env} \
+        "$R"/opt/april/monitoring/{.env,nodes.env} "$R"/opt/april/logs/secrets/* \
         "$R"/etc/april-watcher/env* "$R"/etc/april-watcher/watcher.toml* "$R"/etc/april-watcher/tls/*.key \
         "$R"/root/.ssh/authorized_keys; do
         case "$file" in *.example) continue ;; esac

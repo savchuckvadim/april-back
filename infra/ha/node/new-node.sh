@@ -68,4 +68,5 @@ cat <<'EOF'
 2. Файлы: infra/ha/provision.sh <ssh-хост>
 3. /opt/april/cluster/.env по .env.example (права 600); на голосующем — COMPOSE_FILE=compose.voter.yml
 4. Запуск и вход в кластер — README, «Узел: первый запуск»
+5. Наблюдение — README, «Журналы и числа серверов»: infra/ha/logs/setup.sh apply и infra/ha/node/metrics.sh install
 EOF
