@@ -18,9 +18,19 @@ describe('старые серверы не возвращаются в код', 
         expect(unexpected).toEqual([]);
     });
 
+    it('конструктор исключается по файлам, целой папкой — нет', () => {
+        const folders = LEGACY_EXCEPTIONS.map(({ path }) => path).filter(
+            path => path.startsWith('apps/konstructor/') && path.endsWith('/'),
+        );
+
+        expect(folders).toEqual([]);
+    });
+
     it.each([
         "const url = 'https://back.april-app.ru/api';",
         "const url = 'https://april-online.ru/api';",
+        "const url = 'https://april-app.ru/api/cold';",
+        'const hook = `https://april-app.ru/api`;',
         "import { APIOnlineClient } from '@lib/online';",
         "import { PortalService } from '@lib/portal-lib/portal';",
         "const url = config.get('API_ONLINE_URL');",
@@ -31,6 +41,8 @@ describe('старые серверы не возвращаются в код', 
     it.each([
         "const logs = 'https://log.back.april-app.ru';",
         "const api = 'https://api.back.april-app.ru';",
+        "const mail = 'support@april-app.ru';",
+        "const cookieDomain = '.april-app.ru';",
         "import { PortalModel } from '@lib/portal-lib/portal/services/portal.model';",
         "import { AdminPortalService } from './services/portal.service';",
         '// раньше ходили на back.april-app.ru',
