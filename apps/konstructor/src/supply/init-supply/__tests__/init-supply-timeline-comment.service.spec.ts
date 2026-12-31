@@ -1,3 +1,4 @@
+import { createGlobalValidationPipe } from '@lib/core/bootstrap/global-validation-pipe';
 import type { ProviderService } from '@lib/portal-lib/konstructor/provider';
 import {
     garantSet,
@@ -13,7 +14,7 @@ import type { ErPacketCatalogService } from '@app/konstructor/document-generate/
 import { ClientTypeEnum } from '@app/konstructor/document-generate/type/client.type';
 import { CONTRACT_LTYPE } from '@app/konstructor/document-generate/type/contract.type';
 import { ComplectModeEnum } from '@app/konstructor/modules/inner-deal/type/complect-composition.type';
-import type { InitSupplyDto } from '../dto/init-supply.dto';
+import { InitSupplyDto } from '../dto/init-supply.dto';
 import type { SupplyTimelineEntry } from '../lib/supply-timeline-entry';
 import type { InitSupplyBxrqService } from '../services/bxrq/init-supply-bxrq.service';
 import { ArmCommentService } from '../services/rpa-timeline-comment/arm-comment.service';
@@ -29,6 +30,7 @@ import { InitSupplyTimelineCommentService } from '../services/rpa-timeline-comme
 import { ProviderCommentService } from '../services/rpa-timeline-comment/provider-comment.service';
 import { RqCommentService } from '../services/rpa-timeline-comment/rq-comment.service';
 import { TotalSumCommentService } from '../services/rpa-timeline-comment/total-comment.service';
+import { prevFrontRequest } from './fixtures/prev-front-request.fixture';
 
 const NAME_CODE: string = ContractSpecificationCodeEnum.COMPLECT_NAME;
 
@@ -337,7 +339,67 @@ describe('записи заявки: набор из нескольких ком
     });
 });
 
+describe('записи заявки: прежний фронт', () => {
+    it('его тело проходит проверку, и в ленте видны все варианты и комплекты', async () => {
+        const dto = (await createGlobalValidationPipe().transform(
+            prevFrontRequest(),
+            { type: 'body', metatype: InitSupplyDto },
+        )) as InitSupplyDto;
+
+        const entries = await entriesOf(dto);
+
+        expect(entries.map(({ key, title }) => [key, title])).toEqual([
+            ['main', 'Поставка'],
+            ['v9001', 'Поставка: Головной офис'],
+            ['v9001-c1', 'Поставка: Головной офис. Комплект: Гарант-Бухгалтер'],
+            ['v9001-c2', 'Поставка: Головной офис. Комплект: Гарант-Юрист'],
+            ['v9002', 'Поставка: Филиал'],
+        ]);
+        const [main, office, accountant, lawyer, branch] = entries.map(linesOf);
+        expect(main).toEqual(
+            expect.arrayContaining([
+                'Варианты в заявке (2):',
+                expect.stringContaining('Головной офис'),
+                expect.stringContaining('Филиал'),
+            ]),
+        );
+        // Legal Tech пришёл на весь вариант: он в его записи, у комплектов его нет
+        expect(office).toEqual(
+            expect.arrayContaining([
+                'Бесплатный LegalTech:',
+                'Платный LegalTech:',
+            ]),
+        );
+        expect(accountant).toContain('• Законодательство России');
+        expect(lawyer).toContain('• Законодательство Ставропольского края');
+        for (const lines of [accountant, lawyer]) {
+            expect(lines.join('\n')).not.toMatch(/LegalTech/);
+        }
+        expect(branch).toContain('Бесплатный LegalTech:');
+    });
+});
+
 describe('записи заявки: несколько вариантов в одной продаже', () => {
+    it('элемент варианта пришёл дважды: у каждого набора своя метка', async () => {
+        const office = variant('Головной офис', [OFFICE, JURIST], {
+            variantSmartId: 9001,
+        });
+
+        const entries = await entriesOf(
+            requestOf({ variants: [office, office] }),
+        );
+
+        expect(entries.map(({ key }) => key)).toEqual([
+            'main',
+            'v9001',
+            'v9001-c1',
+            'v9001-c2',
+            'v9001-n2',
+            'v9001-n2-c1',
+            'v9001-n2-c2',
+        ]);
+    });
+
     /** Лицензия на год: одна штука, срок лежит в договоре. */
     const licence = (): DocumentVariantDto => {
         const base = variant('Филиал', [LEGAL_TECH]);

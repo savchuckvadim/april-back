@@ -1,6 +1,10 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { BadRequestException, ValidationPipe } from '@nestjs/common';
+import {
+    BadRequestException,
+    type Type,
+    type ValidationPipe,
+} from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import {
     createGlobalValidationPipe,
@@ -19,22 +23,34 @@ import { TWO_COMPLECTS } from './fixtures/supply-report-variants.fixture';
  * превращали каждый элемент в Array → init-form отвечал 400
  * «each value in value must be an object» на корректном теле.
  */
-type Json = Record<string, any>;
+type Json = Record<string, unknown>;
+
+/** Что тесты читают и правят в примере тела init-form. */
+interface InitFormExample extends Json {
+    legalTech: { value: unknown[] };
+    consalting: { value: unknown[] };
+    star: { value: unknown[]; items: unknown[] };
+    documentInfoblocks: { value: unknown[] }[];
+    complect: { regions?: unknown };
+}
 
 const EXAMPLE_PATH = join(
     __dirname,
     '../dto/suppli-init-form-example.dto.json',
 );
-const loadInitFormExample = (): Json =>
-    JSON.parse(readFileSync(EXAMPLE_PATH, 'utf8')) as Json;
+const loadInitFormExample = (): InitFormExample =>
+    JSON.parse(readFileSync(EXAMPLE_PATH, 'utf8')) as InitFormExample;
 
-const runPipe = async (pipe: ValidationPipe, body: Json, metatype: any) =>
-    (await pipe.transform(body, { type: 'body', metatype })) as Json;
+const runPipe = async <T>(
+    pipe: ValidationPipe,
+    body: Json,
+    metatype: Type<T>,
+): Promise<T> => (await pipe.transform(body, { type: 'body', metatype })) as T;
 
 const errorMessages = async (
     pipe: ValidationPipe,
     body: Json,
-    metatype: any,
+    metatype: Type<unknown>,
 ): Promise<string[]> => {
     try {
         await runPipe(pipe, body, metatype);
@@ -86,7 +102,7 @@ describe('Отчёт о поставке: тела через глобальны
             );
 
             expectPlainObjectsOrNull(
-                dto.legalTech.value,
+                dto.legalTech?.value ?? [],
                 source.legalTech.value,
             );
             expectPlainObjectsOrNull(
@@ -98,7 +114,7 @@ describe('Отчёт о поставке: тела через глобальны
             expect(dto.documentInfoblocks).toHaveLength(
                 source.documentInfoblocks.length,
             );
-            dto.documentInfoblocks.forEach((block: Json, i: number) =>
+            dto.documentInfoblocks?.forEach((block, i) =>
                 expectPlainObjectsOrNull(
                     block.value,
                     source.documentInfoblocks[i].value,
@@ -147,7 +163,7 @@ describe('Отчёт о поставке: тела через глобальны
             const dto = await runPipe(pipe, body, DocumentSupplyInitFormDto);
 
             expectPlainObjectsOrNull(
-                dto.legalTech.value,
+                dto.legalTech?.value ?? [],
                 source.legalTech.value,
             );
             expect(dto.star.items[0]).toBeNull();
@@ -169,7 +185,7 @@ describe('Отчёт о поставке: тела через глобальны
     });
 
     describe('POST generate-document', () => {
-        const arrays = (): Json => ({
+        const arrays = () => ({
             bxContacts: [{ ID: '17', NAME: 'Иван', PHONE: [{ VALUE: '+7' }] }],
             supplyReport: [
                 {
@@ -188,11 +204,11 @@ describe('Отчёт о поставке: тела через глобальны
                 DocumentSupplyReportGenerateDto,
                 arrays(),
                 GLOBAL_VALIDATION_PIPE_OPTIONS.transformOptions,
-            ) as unknown as Json;
+            );
 
             expectPlainObjects(dto.bxContacts, source.bxContacts);
             expectPlainObjects(dto.supplyReport, source.supplyReport);
-            expectPlainObjects(dto.products, source.products);
+            expectPlainObjects(dto.products ?? [], source.products);
         });
 
         it('variants: строка цены и Legal Tech каждого комплекта доходят до сервиса', async () => {
@@ -234,12 +250,9 @@ describe('Отчёт о поставке: тела через глобальны
         });
 
         it('generate: null в supplyReport отклоняется — сервис разбирает элементы', async () => {
-            const body = arrays();
-            body.supplyReport = [null];
-
             const messages = await errorMessages(
                 pipe,
-                body,
+                { ...arrays(), supplyReport: [null] },
                 DocumentSupplyReportGenerateDto,
             );
             expect(messages).toContain(
@@ -307,7 +320,8 @@ describe('Отчёт о поставке: тела через глобальны
         });
 
         it('type по-прежнему обязателен — по нему выбирается шаблон', async () => {
-            const { type: _type, ...withoutType } = legacyCurrentOd();
+            const withoutType: Json = legacyCurrentOd();
+            delete withoutType.type;
             expect(await supplyErrors(withoutType)).toEqual([
                 'supply.type must be a string',
             ]);

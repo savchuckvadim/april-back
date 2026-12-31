@@ -54,6 +54,24 @@ describe('saleGoodsOf: товары набора', () => {
         expect(goods.isCollapsed).toBe(true);
     });
 
+    it('в rows перечислены все товары: их порядок и остаётся, набор свёрнут или нет', () => {
+        const [office, jurist] = rows;
+        const goodsOf = (isCollapsed: boolean) =>
+            saleGoodsOf({
+                rows: [jurist, office],
+                sets: generalSetsOf([office, jurist], isCollapsed),
+            });
+
+        expect(goodsOf(false)).toEqual({
+            rows: [jurist, office],
+            isCollapsed: false,
+        });
+        expect(goodsOf(true)).toEqual({
+            rows: [jurist, office],
+            isCollapsed: true,
+        });
+    });
+
     it('наборов в запросе нет: строки запроса, сравнения среди них не остаётся', () => {
         const alternative = { ...rows[1], type: ALTERNATIVE_ROW_TYPE };
 

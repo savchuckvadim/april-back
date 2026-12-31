@@ -22,9 +22,10 @@ export interface SaleGoods {
 }
 
 /**
- * Товары общего набора варианта, каждый своей строкой. Свёрнутый набор лежит в
- * `rows` одной итоговой строкой, поэтому строки берутся из `sets.general`, а
- * `rows` остаётся запасным путём. Наборы для сравнения сюда не входят.
+ * Товары общего набора варианта, каждый своей строкой, в порядке `rows` (он же
+ * на экране «Цены» и в договоре). Свёрнутый набор может лежать в `rows` одной
+ * итоговой строкой: тогда товары берутся из `sets.general`, где они стоят по
+ * видам. Наборы для сравнения сюда не входят.
  */
 export const saleGoodsOf = ({
     rows,
@@ -32,15 +33,16 @@ export const saleGoodsOf = ({
 }: Partial<Pick<DocumentVariantDto, 'rows' | 'sets'>>): SaleGoods => {
     const general = sets?.general ?? [];
     const fromSets = general.flatMap(set => collectSetRows(set?.rows));
-    if (fromSets.length) {
-        return {
-            rows: fromSets,
-            isCollapsed: general.some(set => Boolean(set?.show)),
-        };
-    }
+    const isCollapsed =
+        fromSets.length > 0 && general.some(set => Boolean(set?.show));
+    const listed = (rows ?? []).filter(
+        row => row.type !== ALTERNATIVE_ROW_TYPE,
+    );
+    const isTotalOnly = isCollapsed && listed.length === 1;
     return {
-        rows: (rows ?? []).filter(row => row.type !== ALTERNATIVE_ROW_TYPE),
-        isCollapsed: false,
+        rows:
+            isTotalOnly || listed.length < fromSets.length ? fromSets : listed,
+        isCollapsed,
     };
 };
 

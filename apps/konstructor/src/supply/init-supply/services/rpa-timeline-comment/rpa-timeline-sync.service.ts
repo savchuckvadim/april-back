@@ -126,10 +126,9 @@ export class RpaTimelineSyncService {
         bitrix: BitrixService,
         { typeId, itemId }: RpaTimelineTarget,
     ): Promise<TimelineComment[]> {
-        const [records, author] = await Promise.all([
-            bitrix.rpaTimeline.listAll(typeId, itemId),
-            bitrix.user.getCurrent(),
-        ]);
+        // по очереди: параллельных запросов к одному порталу не бывает
+        const records = await bitrix.rpaTimeline.listAll(typeId, itemId);
+        const author = await bitrix.user.getCurrent();
         const authorId = Number(author.result?.ID);
         if (!authorId) {
             throw new Error('Битрикс не назвал пользователя подключения');
@@ -196,7 +195,9 @@ export class RpaTimelineSyncService {
 
     /**
      * Удаление по одной: отказ на одной записи не мешает убрать остальные.
-     * Возвращает замечание для менеджера, если что-то осталось.
+     * Возвращает замечание для менеджера, если что-то осталось. Повтора внутри
+     * вызова нет: после потерянного ответа он получил бы отказ «записи нет», и
+     * менеджер прочитал бы, что она осталась. Такой сбой разберёт второй заход.
      */
     private async remove(
         bitrix: BitrixService,
@@ -206,7 +207,7 @@ export class RpaTimelineSyncService {
         let refusal: string | null = null;
         for (const id of ids) {
             try {
-                await bitrix.rpaTimeline.deleteComment(id);
+                await bitrix.rpaTimeline.deleteComment(id, { retries: 0 });
             } catch (error) {
                 if (bitrixRetryKind(error) !== null) throw error;
                 refusal = bitrixErrorText(error);

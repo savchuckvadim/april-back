@@ -18,6 +18,18 @@ import {
     serializeComplectComposition,
 } from '../type/complect-composition.type';
 
+/**
+ * Одна строка на вариант. Уникального ключа у таблицы нет, и два первых
+ * сохранения подряд могли завести вариант дважды. Читается и пишется самая
+ * свежая строка (findVariantSnapshot), прежняя с тех пор не меняется. Вторым
+ * вариантом сделки она не считается: иначе он продался бы два раза.
+ */
+const latestPerVariant = (
+    rows: readonly BxDocumentDeal[],
+): BxDocumentDeal[] => [
+    ...new Map(rows.map(row => [row.smartId, row])).values(),
+];
+
 @Injectable()
 export class InnerDealService {
     constructor(private readonly innerDealRepository: InnerDealRepository) {}
@@ -50,14 +62,13 @@ export class InnerDealService {
         return await this.innerDealRepository.listByDealId(domain, dealId);
     }
 
-    /** Все варианты комплекта сделки. */
+    /** Все варианты комплекта сделки, каждый один раз, в порядке создания. */
     async listVariants(
         domain: string,
         dealId: number,
     ): Promise<BxDocumentDeal[]> {
-        return await this.innerDealRepository.listVariantsByDealId(
-            domain,
-            dealId,
+        return latestPerVariant(
+            await this.innerDealRepository.listVariantsByDealId(domain, dealId),
         );
     }
 

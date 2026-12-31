@@ -118,4 +118,20 @@ describe('InnerDealService: варианты комплекта', () => {
             159701,
         );
     });
+
+    it('вариант записан двумя строками: в списке одна, самая свежая', async () => {
+        const mocks = makeMocks();
+        mocks.listVariantsByDealId.mockResolvedValue([
+            { id: 1n, smartId: 5001 },
+            { id: 2n, smartId: 5002 },
+            { id: 3n, smartId: 5001 },
+        ] as BxDocumentDeal[]);
+
+        const variants = await makeService(mocks).listVariants(
+            'gsr.bitrix24.ru',
+            159701,
+        );
+
+        expect(variants.map(({ id }) => id)).toEqual([3n, 2n]);
+    });
 });

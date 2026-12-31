@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { BitrixBaseApi } from 'src/modules/bitrix/core/base/bitrix-base-api';
 import type { BitrixCallOptions } from 'src/modules/bitrix/core/base/call-api.service';
 import type {
@@ -14,6 +15,7 @@ const MAX_PAGES = 20;
 
 /** Лента элемента RPA и комментарии в ней. */
 export class BxRpaTimelineService {
+    private readonly logger = new Logger(BxRpaTimelineService.name);
     private repo: BxRpaTimelineRepository;
 
     clone(api: BitrixBaseApi): BxRpaTimelineService {
@@ -29,7 +31,8 @@ export class BxRpaTimelineService {
     /**
      * Все записи ленты элемента, новые первыми, каждая один раз. Страницы
      * отсчитываются от начала ленты: появилась новая запись, пока читали, —
-     * последняя запись страницы придёт ещё раз на следующей.
+     * последняя запись страницы придёт ещё раз на следующей. Лента длиннее
+     * предела отдаётся без самых старых записей, об этом пишется в журнал.
      */
     async listAll(
         typeId: number | string,
@@ -44,8 +47,11 @@ export class BxRpaTimelineService {
             });
             const chunk = response.result?.timeline ?? [];
             for (const record of chunk) records.set(Number(record.id), record);
-            if (chunk.length < PAGE_SIZE) break;
+            if (chunk.length < PAGE_SIZE) return [...records.values()];
         }
+        this.logger.warn(
+            `Лента элемента RPA ${typeId}:${itemId} прочитана не до конца: предел ${MAX_PAGES * PAGE_SIZE} записей`,
+        );
         return [...records.values()];
     }
 
@@ -65,7 +71,11 @@ export class BxRpaTimelineService {
         return await this.repo.updateComment({ id, fields: { description } });
     }
 
-    async deleteComment(id: number) {
-        return await this.repo.deleteComment(id);
+    /**
+     * Удаление. Повтор после потерянного ответа получит отказ «записи нет»;
+     * `retries: 0` передаёт тот, кто разбирает такой сбой сам.
+     */
+    async deleteComment(id: number, options?: BitrixCallOptions) {
+        return await this.repo.deleteComment(id, options);
     }
 }

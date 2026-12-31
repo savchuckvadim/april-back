@@ -103,9 +103,7 @@ export const buildVariantLinksField = (
     dto: InitSupplyDto,
     portalModel: PortalModel,
 ): Record<string, string[]> => {
-    const ids = (dto.variants ?? [])
-        .map(variant => variant.variantSmartId)
-        .filter((id): id is number => typeof id === 'number' && id > 0);
+    const ids = participantVariantIds(dto);
     if (!ids.length) {
         return {};
     }

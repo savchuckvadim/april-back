@@ -219,12 +219,13 @@ describe('init-supply: варианты', () => {
                 getSmartByType: () => (crm ? { crm } : undefined),
             }) as unknown as PortalModel;
 
-        it('ссылки в формате динамического типа: префикс из smarts.crm + id', () => {
+        it('ссылки в формате динамического типа: префикс из smarts.crm + id, каждая один раз', () => {
             const fields = buildVariantLinksField(
                 dto({
                     variants: [
                         variant({ variantSmartId: 9001 }),
                         variant({ variantSmartId: 9002 }),
+                        variant({ variantSmartId: 9001 }),
                     ],
                 }),
                 portalModel('UF_RPA_9_VARIANTS', 'T416_'),

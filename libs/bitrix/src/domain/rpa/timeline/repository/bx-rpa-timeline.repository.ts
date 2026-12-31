@@ -53,12 +53,20 @@ export class BxRpaTimelineRepository {
         );
     }
 
-    async deleteComment(id: number) {
-        return await this.bxApi.callType(
-            EBxNamespace.RPA,
-            EBXEntity.COMMENT,
-            EBxMethod.DELETE,
-            { id },
-        );
+    async deleteComment(id: number, options?: BitrixCallOptions) {
+        return options
+            ? await this.bxApi.callType(
+                  EBxNamespace.RPA,
+                  EBXEntity.COMMENT,
+                  EBxMethod.DELETE,
+                  { id },
+                  options,
+              )
+            : await this.bxApi.callType(
+                  EBxNamespace.RPA,
+                  EBXEntity.COMMENT,
+                  EBxMethod.DELETE,
+                  { id },
+              );
     }
 }

@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import type { BitrixBaseApi } from 'src/modules/bitrix/core';
 import type { IBxRpaTimelineRecord } from '../interface/bx-rpa-timeline.interface';
 import { BxRpaTimelineService } from '../services/bx-rpa-timeline.service';
@@ -78,6 +79,21 @@ describe('BxRpaTimelineService', () => {
         );
     });
 
+    it('лента длиннее предела: приходят новейшие записи, в журнале предупреждение', async () => {
+        const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+        const { service, callType } = harness(1020);
+
+        const records = await service.listAll(9, 77);
+
+        expect(records).toHaveLength(1000);
+        expect([records[0].id, records[999].id]).toEqual([1020, 21]);
+        expect(callType).toHaveBeenCalledTimes(20);
+        expect(warn.mock.calls).toEqual([
+            [expect.stringContaining('9:77 прочитана не до конца')],
+        ]);
+        warn.mockRestore();
+    });
+
     it('короткая и пустая лента читаются одним запросом', async () => {
         for (const total of [0, 3]) {
             const { service, callType } = harness(total);
@@ -97,6 +113,7 @@ describe('BxRpaTimelineService', () => {
         );
         await service.updateComment(501, 'новый текст');
         await service.deleteComment(502);
+        await service.deleteComment(503, { retries: 0 });
 
         expect(callType.mock.calls).toEqual([
             ['rpa', 'comment', 'add', { typeId: 9, itemId: 77, fields }],
@@ -114,6 +131,7 @@ describe('BxRpaTimelineService', () => {
                 { id: 501, fields: { description: 'новый текст' } },
             ],
             ['rpa', 'comment', 'delete', { id: 502 }],
+            ['rpa', 'comment', 'delete', { id: 503 }, { retries: 0 }],
         ]);
     });
 });

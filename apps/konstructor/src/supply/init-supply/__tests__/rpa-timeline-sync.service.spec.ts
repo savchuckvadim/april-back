@@ -35,10 +35,10 @@ const refusal = () =>
         },
     });
 
-const setup = () => {
+const setup = ({ isPaged = false } = {}) => {
     const timeline = new FakeRpaTimeline();
     const service = new RpaTimelineSyncService();
-    const bitrix = timeline.bitrix();
+    const bitrix = isPaged ? timeline.pagedBitrix() : timeline.bitrix();
     const sync = (
         entries: readonly SupplyTimelineEntry[],
         over: Partial<RpaTimelineTarget> = {},
@@ -49,6 +49,29 @@ const setup = () => {
             entries,
         );
     return { timeline, sync };
+};
+
+/** Сколько запросов к порталу шло одновременно, считая с этого места. */
+const watchLoad = (timeline: FakeRpaTimeline): { peak: number } => {
+    const load = { running: 0, peak: 0 };
+    const methods = [
+        timeline.listAll,
+        timeline.getCurrentUser,
+        timeline.addComment,
+        timeline.updateComment,
+        timeline.deleteComment,
+    ] as unknown as jest.Mock<Promise<unknown>, unknown[]>[];
+    for (const method of methods) {
+        const answer = method.getMockImplementation()!;
+        method.mockImplementation(async (...args) => {
+            load.running += 1;
+            load.peak = Math.max(load.peak, load.running);
+            await Promise.resolve();
+            load.running -= 1;
+            return answer(...args);
+        });
+    }
+    return load;
 };
 
 describe('RpaTimelineSyncService: лента заявки держит нынешний состав', () => {
@@ -110,6 +133,39 @@ describe('RpaTimelineSyncService: лента заявки держит ныне�
         timeline.writes.length = 0;
         await sync(changed);
         expect(timeline.writes).toEqual([]);
+    });
+
+    it('к порталу идёт один запрос за раз, во втором заходе тоже', async () => {
+        const { timeline, sync } = setup();
+        await sync([sale[1], sale[2]], { isNew: true });
+        const load = watchLoad(timeline);
+        timeline.updateComment.mockRejectedValueOnce(temporary());
+
+        expect(
+            await sync([{ ...sale[1], description: 'другая сумма' }, sale[5]]),
+        ).toBeNull();
+
+        expect(timeline.listAll).toHaveBeenCalledTimes(2);
+        expect(load.peak).toBe(1);
+    });
+
+    it('комментариев больше страницы: прежние записи находятся и за ней', async () => {
+        const { timeline, sync } = setup({ isPaged: true });
+        await sync([sale[1], sale[2]], { isNew: true });
+        for (let index = 1; index <= 120; index += 1) {
+            timeline.put(`Комментарий ${index}`, { userId: 12 });
+        }
+        timeline.writes.length = 0;
+
+        expect(
+            await sync([{ ...sale[1], description: 'другая сумма' }]),
+        ).toBeNull();
+
+        expect(timeline.writes).toEqual([
+            'add Заявка обновлена',
+            'update Поставка',
+            'delete Поставка: Юрист',
+        ]);
     });
 
     it('сбой посреди записи: второй заход дописывает недостающее без копий', async () => {
@@ -221,6 +277,38 @@ describe('RpaTimelineSyncService: лента заявки держит ныне�
             'add Заявка обновлена',
             expect.stringContaining('delete Поставка: '),
         ]);
+    });
+
+    it('ответ на удаление потерялся: второй заход видит, что записи нет, и менеджера не тревожит', async () => {
+        const { timeline, sync } = setup();
+        await sync([sale[1], sale[5]], { isNew: true });
+        const remove = timeline.deleteComment.getMockImplementation()!;
+        timeline.deleteComment.mockImplementationOnce(async id => {
+            await remove(id);
+            throw temporary();
+        });
+
+        expect(await sync([sale[1]])).toBeNull();
+
+        expect(timeline.titles()).toEqual(['Заявка обновлена', 'Поставка']);
+        // повтор внутри вызова выключен: он получил бы отказ «записи нет»
+        expect(timeline.deleteComment.mock.calls).toEqual([
+            [expect.any(Number), { retries: 0 }],
+        ]);
+    });
+
+    it('первое чтение отказало, со второго захода лента прочиталась: копий нет', async () => {
+        const { timeline, sync } = setup();
+        await sync([sale[1], sale[2]], { isNew: true });
+        timeline.listAll.mockRejectedValueOnce(temporary());
+        timeline.addComment.mockRejectedValueOnce(temporary());
+
+        expect(
+            await sync([{ ...sale[1], description: 'другая сумма' }, sale[2]]),
+        ).toBeNull();
+
+        expect(timeline.titles()).toEqual(['Поставка', 'Поставка: Юрист']);
+        expect(timeline.texts()[0]).toContain('другая сумма');
     });
 
     it('лента не прочиталась: состав всё равно записан, менеджеру сказано о прежних записях', async () => {

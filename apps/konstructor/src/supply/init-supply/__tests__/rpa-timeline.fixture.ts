@@ -1,13 +1,21 @@
 import {
+    BxRpaTimelineService,
     RPA_TIMELINE_COMMENT_ACTION,
     type IBxRpaCommentAddRequest,
     type IBxRpaTimelineRecord,
 } from '@lib/bitrix/domain/rpa/timeline';
 import type { BitrixService } from '@lib/bitrix';
+import type { BitrixBaseApi } from '@lib/bitrix/core/base/bitrix-base-api';
 import { timelineTitleOf } from '../lib/timeline-entry-tag';
 
 /** Автор комментариев приложения: пользователь подключения к порталу. */
 const APP_USER_ID = 187;
+
+/** Записей на странице rpa.timeline.listForItem. */
+const PAGE_SIZE = 50;
+
+/** Поля запросов rpa.* из ленты: у чтения, записи, правки и удаления свои. */
+type TimelineRequest = IBxRpaCommentAddRequest & { id: number; start: number };
 
 /**
  * Лента заявки RPA в памяти. Ведёт себя как Битрикс: id растут, список
@@ -42,7 +50,10 @@ export class FakeRpaTimeline {
         return Promise.resolve({ result: { comment } });
     });
 
-    readonly deleteComment = jest.fn((id: number) => {
+    readonly deleteComment = jest.fn<
+        Promise<{ result: null }>,
+        [number, { retries: number }?]
+    >(id => {
         const comment = this.get(id);
         this.records = this.records.filter(record => record !== comment);
         this.writes.push(`delete ${timelineTitleOf(comment.description!)}`);
@@ -53,6 +64,33 @@ export class FakeRpaTimeline {
     bitrix(): BitrixService {
         return {
             rpaTimeline: this,
+            user: { getCurrent: this.getCurrentUser },
+        } as unknown as BitrixService;
+    }
+
+    /** Та же лента через настоящий сервис библиотеки: она приходит страницами. */
+    pagedBitrix(): BitrixService {
+        const callType = async (
+            _namespace: string,
+            _entity: string,
+            method: string,
+            data: TimelineRequest,
+        ) => {
+            if (method === 'add') return this.addComment(data);
+            if (method === 'update') {
+                return this.updateComment(data.id, data.fields.description);
+            }
+            if (method === 'delete') return this.deleteComment(data.id);
+            const timeline = (await this.listAll()).slice(
+                data.start,
+                data.start + PAGE_SIZE,
+            );
+            return { result: { timeline } };
+        };
+        return {
+            rpaTimeline: new BxRpaTimelineService().clone({
+                callType,
+            } as unknown as BitrixBaseApi),
             user: { getCurrent: this.getCurrentUser },
         } as unknown as BitrixService;
     }

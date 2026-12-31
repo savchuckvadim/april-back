@@ -34,9 +34,19 @@ export interface SupplySet {
     isLtCommon: boolean;
 }
 
-/** Вариант узнаётся по элементу смарта; без элемента по месту в заявке. */
-const keyOf = (variant: DocumentVariantDto, index: number): string =>
-    variant.variantSmartId ? `v${variant.variantSmartId}` : `n${index + 1}`;
+/**
+ * Вариант узнаётся по элементу смарта, без элемента по месту в заявке. Элемент
+ * повторился: место добавляется и к нему, иначе у двух наборов была бы одна
+ * метка и повторная отправка оставила бы в ленте только один из них.
+ */
+const keysOf = (variants: readonly DocumentVariantDto[]): string[] => {
+    const ids = variants.map(({ variantSmartId }) => variantSmartId);
+    return ids.map((id, index) => {
+        const place = `n${index + 1}`;
+        if (!id) return place;
+        return ids.indexOf(id) === index ? `v${id}` : `v${id}-${place}`;
+    });
+};
 
 const complectsOf = (
     dto: InitSupplyDto,
@@ -89,6 +99,7 @@ export const supplySetsOf = (dto: InitSupplyDto): SupplySet[] => {
             },
         ];
     }
+    const keys = keysOf(variants);
     return variants.map((variant, index) => {
         const own = initSupplyForVariant(dto, variant);
         const view =
@@ -97,7 +108,7 @@ export const supplySetsOf = (dto: InitSupplyDto): SupplySet[] => {
                 : own;
         const complects = complectsOf(view, variant);
         return {
-            key: keyOf(variant, index),
+            key: keys[index],
             title: variant.title || `Набор ${index + 1}`,
             dto: { ...view, supply: commonSupplyOf(view, complects) },
             goods: saleGoodsOf(variant),
