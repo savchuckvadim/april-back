@@ -7,12 +7,15 @@
 #   5037  kpi-service                    (шаблон next, префикс /kpi-service)
 #   5038  event-service                  (шаблон next, префикс /service)
 #   5039  admin.april-app.ru             фронт админки
+#   5040  alfa.front.april-app.ru        фронт Alfacentr (отдельный репозиторий, порт — PORT_ALFA в его .env на узле)
 #
 # имя                        вид      порт-или-файл          пометки
 admin.april-app.ru           front    5039                   body=50m
 bitrix.april-app.ru          front    5030                   body=20m alias=www.bitrix.april-app.ru
 konstructor.april-app.ru     special  konstructor.conf.tmpl  body=20m alias=www.konstructor.april-app.ru
 next.april-app.ru            special  next.conf.tmpl         body=20m
+# Alfacentr: на узел класть вместе со строкой его API в back.sites (пояснение там)
+alfa.front.april-app.ru      front    5040                   body=50m
 
 # порты, которые нужны только шаблонам special (группа серверов april_p<порт> с запасными соседями)
 -    upstream  5031
