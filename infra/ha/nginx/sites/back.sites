@@ -20,9 +20,9 @@ api.pbx.april-app.ru             api-all  8343   body=500m timeout=300s ws-long 
 api.bot.april-app.ru             api-all  8344   body=10m timeout=60s              # BOT_HOST_PORT
 # cabinet: кабинет клиента (вход, сессия, свои данные) — больших тел запросов нет
 api.cabinet.april-app.ru         api      8345   body=20m           # CABINET_HOST_PORT
-# Alfacentr: отдельный репозиторий и свой compose, в ports.env.example его порта нет —
-# он задан в корневом .env проекта Alfacentr на узле (PORT_API_ALFA). Базы и вебсокетов у него нет:
-# на /socket.io/, который вид api открывает всегда, само приложение ответит 404.
-# На узел эту строку класть, когда контейнеры Alfacentr там уже подняты: шаг переезда
-# «Проверка до клиентов» (migrate, check-sites) ждёт 200 от /api/health/ready у каждой строки таблицы.
-alfacentr.back.april-app.ru      api      8240   body=150m          # PORT_API_ALFA (Alfacentr)
+# Alfacentr: соседнее приложение (пометка guest) — отдельный репозиторий и свой compose, в ports.env.example
+# его порта нет: он задан в корневом .env проекта Alfacentr на узле (PORT_API_ALFA). Базы и вебсокетов у него
+# нет: на /socket.io/, который вид api открывает всегда, само приложение ответит 404.
+# Строка лежит на узле заранее, чтобы имя сразу было в сертификате. Пока Alfacentr на узле не запущен,
+# nginx отвечает на это имя 502, а шаг переезда «Проверка до клиентов» его не ждёт.
+alfacentr.back.april-app.ru      api      8240   body=150m guest    # PORT_API_ALFA (Alfacentr)

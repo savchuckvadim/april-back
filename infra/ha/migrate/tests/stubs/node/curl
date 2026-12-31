@@ -30,6 +30,9 @@ case "$url" in
     *)
         case "$resolve" in
             *:127.0.0.1)
+                # sim/site-code.<имя> — что nginx узла отвечает на это имя (502, если приложение не запущено)
+                code_file="$R/sim/site-code.${resolve%%:*}"
+                if [ -e "$code_file" ]; then say "$(cat "$code_file")"; exit 0; fi
                 case "$url" in
                     */socket.io/*) say 101 ;;
                     */files/*) say 200 "$(stat -c %s "$R/opt/april/back/storage/public/site-media/platform/${url##*/}")" ;;
