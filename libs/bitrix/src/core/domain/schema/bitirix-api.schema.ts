@@ -6,6 +6,8 @@ import {
     BxRpaItemSchema,
     BxRpaTypeSchema,
     BxRpaStageSchema,
+    BxRpaTimelineSchema,
+    BxRpaCommentSchema,
     UserFieldConfigSchema,
     UserSchema,
 } from '@/modules/bitrix';
@@ -99,6 +101,8 @@ export type BXApiSchema = {
         [EBXEntity.ITEM]: BxRpaItemSchema;
         [EBXEntity.TYPE]: BxRpaTypeSchema;
         [EBXEntity.STAGE]: BxRpaStageSchema;
+        [EBXEntity.TIMELINE]: BxRpaTimelineSchema;
+        [EBXEntity.COMMENT]: BxRpaCommentSchema;
     };
     [EBxNamespace.TASKS]: {
         [EBXEntity.TASK]: TaskSchema;

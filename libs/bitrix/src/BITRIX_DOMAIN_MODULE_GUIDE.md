@@ -184,6 +184,16 @@ export class SomeRepository {
   строкой, у STATUS — код статуса; порядок событий не гарантирован — сортировать самим. Метод на одну
   задачу: в batch — одна команда на задачу.
 
+Лента заявки RPA (2026-12, поставка и перезаключение):
+
+- `rpa.timeline.listForItem` и `rpa.comment.add/update/delete`: `BxRpaTimelineService`
+  (`bitrix.rpaTimeline.listAll/addComment/updateComment/deleteComment`). Параметры и ответ по MCP
+  b24-dev-mcp; методы помечены «развитие остановлено», замены в документации нет. Страница ленты
+  50 записей, новые первыми. Текст комментария отдаётся как записан: BB-разметка и адреса ссылок на
+  месте. Правит и удаляет комментарий его автор или администратор портала. `rpa.comment.update` без
+  поля `files` открепляет файлы комментария. Batch-сервиса нет: записей у заявки единицы, и порядок
+  в ленте задаёт порядок вызовов.
+
 Домены поддержки клиентов (2026-10, `@lib/support`):
 
 - `imopenlines.v2.Session.list` — `BxImOpenlinesV2SessionService` / `BxImOpenlinesV2SessionBatchService`

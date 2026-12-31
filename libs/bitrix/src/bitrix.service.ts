@@ -48,6 +48,7 @@ import { BxRpaItemService } from './domain/rpa/item/services/bx-rpa-item.service
 import { BxRpaItemBatchService } from './domain/rpa/item/services/bx-rpa-item.batch.service';
 import { BxRpaTypeService } from './domain/rpa/type/services/bx-rpa-type.service';
 import { BxRpaStageService } from './domain/rpa/stage/services/bx-rpa-stage.service';
+import { BxRpaTimelineService } from './domain/rpa/timeline/services/bx-rpa-timeline.service';
 import { BxFileService } from './domain/file/bx-file.service';
 import { BxListItemBatchService, BxListItemService } from './domain/list-item';
 import { BxRecentService } from './domain/chat/recent/services/bx-recent.service';
@@ -146,6 +147,7 @@ export class BitrixService {
     public rpaItem: BxRpaItemService;
     public rpaType: BxRpaTypeService;
     public rpaStage: BxRpaStageService;
+    public rpaTimeline: BxRpaTimelineService;
     public file: BxFileService;
     public dialog: BxDialogService;
     public recent: BxRecentService;
@@ -275,6 +277,7 @@ export class BitrixService {
         this.initRpaItem();
         this.initRpaType();
         this.initRpaStage();
+        this.initRpaTimeline();
         this.initFile();
         this.initRecent();
         this.initMessage();
@@ -453,6 +456,9 @@ export class BitrixService {
     }
     private initRpaStage() {
         this.rpaStage = this.cloner.clone(BxRpaStageService, this.api);
+    }
+    private initRpaTimeline() {
+        this.rpaTimeline = this.cloner.clone(BxRpaTimelineService, this.api);
     }
     private initFile() {
         this.file = this.cloner.clone(BxFileService, this.api);

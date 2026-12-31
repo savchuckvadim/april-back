@@ -75,6 +75,8 @@ export enum EBxMethod {
     STAGE_ADD = 'stage.add',
     STAGE_UPDATE = 'stage.update',
     STAGE_LIST_FOR_TYPE = 'stage.listForType',
+    /** rpa.timeline.listForItem — лента элемента RPA. */
+    LIST_FOR_ITEM = 'listForItem',
 
     // Lists field methods (lists.field.*)
     FIELD_ADD = 'field.add',

@@ -6,6 +6,7 @@ export * from './userfieldconfig';
 export * from './rpa/item';
 export * from './rpa/type';
 export * from './rpa/stage';
+export * from './rpa/timeline';
 export * from './user';
 export * from './imbot';
 export * from './imbot-v2';
