@@ -101,6 +101,35 @@ describe('ServiceDealCompositionService: сборка в сервисной сд
         expect(stage.mock.invocationCallOrder[0]).toBeLessThan(copying);
     });
 
+    it.each([
+        ['REJECTED', []],
+        ['FAILED', []],
+        ['OFFER', [[5001, 1046, { stageId: 'DT1046_3:SUPPLY' }]]],
+    ])(
+        'проданный вариант на стадии %s: отказ облегчённая передача не снимает',
+        async (suffix, updates) => {
+            const { context, service, stage } = setup();
+            stage.mockRestore();
+            const update = jest
+                .fn()
+                .mockResolvedValue({ result: { item: { id: 5001 } } });
+            const get = jest.fn().mockResolvedValue({
+                result: { item: { id: 5001, stageId: `DT1046_3:${suffix}` } },
+            });
+            Object.assign(context.bitrix, { item: { get, update } });
+            jest.spyOn(context.portalModel, 'getSmartByType').mockReturnValue({
+                entityTypeId: 1046,
+            } as unknown as ReturnType<
+                typeof context.portalModel.getSmartByType
+            >);
+
+            await service.move(context, NEW_DEAL);
+
+            expect(get).toHaveBeenCalledTimes(1);
+            expect(update.mock.calls).toEqual(updates);
+        },
+    );
+
     it('у продажи нет сохранённой сборки: замечание, варианты едут', async () => {
         const { context, copySnapshot, service } = setup();
         copySnapshot.mockResolvedValue({

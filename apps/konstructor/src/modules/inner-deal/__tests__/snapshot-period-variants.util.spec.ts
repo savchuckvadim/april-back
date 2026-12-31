@@ -64,7 +64,7 @@ describe('readSnapshotPeriodVariants', () => {
         expect([...(period?.builds.keys() ?? [])]).toEqual([5003]);
     });
 
-    it('решения периода: закрытые варианты и полный ли список', () => {
+    it('решения периода: кто закрыт, кто в работе и полный ли список', () => {
         const readBlock = (block: Record<string, unknown>) =>
             readSnapshotPeriodVariants(rowsWith({ periodVariants: block }));
         const decided = readBlock({
@@ -79,9 +79,12 @@ describe('readSnapshotPeriodVariants', () => {
         });
 
         expect([...(decided?.closedIds ?? [])]).toEqual([5002]);
+        // незнакомый код стадии решением не считается
+        expect([...(decided?.activeIds ?? [])]).toEqual([5001]);
         expect(decided?.isComplete).toBe(true);
         expect(readBlock({ builds: [] })).toMatchObject({
             closedIds: new Set(),
+            activeIds: new Set(),
             isComplete: false,
         });
     });

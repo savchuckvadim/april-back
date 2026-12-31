@@ -67,6 +67,7 @@ interface ItemUpdateFields {
  *
  * Варианты сделки: `dealVariants` — строки слепков сделки (listVariants),
  * `stageById` — текущая стадия элемента смарта; по умолчанию черновик.
+ * `periodSnapshot` — слепок следующего периода (findByServiceSmartId).
  */
 const setup = async (
     options: {
@@ -76,6 +77,8 @@ const setup = async (
         dealVariants?: { smartId: number }[];
         stageById?: Record<number, string>;
         listVariantsError?: Error;
+        periodSnapshot?: { rows: string } | null;
+        periodSnapshotError?: Error;
         failItemUpdateFor?: number;
         dispatch?: DispatchMock;
         contacts?: InitSupplyContactsResult;
@@ -89,6 +92,8 @@ const setup = async (
         dealVariants = [],
         stageById = {},
         listVariantsError,
+        periodSnapshot = null,
+        periodSnapshotError,
         failItemUpdateFor,
         dispatch = okDispatch(),
         contacts = { contactIds: [], linked: [], warnings: [] },
@@ -156,6 +161,14 @@ const setup = async (
             ? Promise.reject(listVariantsError)
             : Promise.resolve(dealVariants),
     );
+    const findByServiceSmartId = jest.fn<
+        Promise<{ rows: string } | null>,
+        [string, number]
+    >(() =>
+        periodSnapshotError
+            ? Promise.reject(periodSnapshotError)
+            : Promise.resolve(periodSnapshot),
+    );
 
     const moduleRef = await Test.createTestingModule({
         providers: [
@@ -209,7 +222,10 @@ const setup = async (
                 useValue: { get: jest.fn().mockReturnValue(dealFileFields) },
             },
             { provide: InitSupplyDiskService, useValue: { save: saveToDisk } },
-            { provide: InnerDealService, useValue: { listVariants } },
+            {
+                provide: InnerDealService,
+                useValue: { listVariants, findByServiceSmartId },
+            },
             // поток продаж: настоящий сервис постановки, очередь подменена
             SalesDocumentFlowService,
             { provide: QueueDispatcherService, useValue: { dispatch } },
@@ -226,6 +242,7 @@ const setup = async (
         saveToDisk,
         itemUpdate,
         listVariants,
+        findByServiceSmartId,
         dispatch,
         syncContacts,
         getRpaFields,
@@ -628,22 +645,112 @@ describe('InitSupplyUseCase: варианты сделки при поставк
         expect(result.closedVariantIds).toEqual([5002]);
     });
 
-    it('в заявку вернули отклонённый и не выбранный раньше: оба в «Поставке»', async () => {
-        const { useCase, itemUpdate } = await setup({
-            dealVariants: TWO_VARIANTS,
-            stageById: {
-                5001: `DT${ENTITY_TYPE_ID}_3:REJECTED`,
-                5002: `DT${ENTITY_TYPE_ID}_3:FAILED`,
-            },
+    describe('прежний отказ у участников заявки', () => {
+        const SERVICE_SMART_ID = 901;
+        const REFUSED = {
+            5001: `DT${ENTITY_TYPE_ID}_3:REJECTED`,
+            5002: `DT${ENTITY_TYPE_ID}_3:FAILED`,
+        };
+        const BOTH = [participant(5001), participant(5002)];
+
+        /** Слепок следующего периода, в котором записаны стадии вариантов. */
+        const periodWith = (...stages: [number, string][]) => ({
+            rows: JSON.stringify({
+                schemaVersion: 2,
+                documents: {
+                    periodVariants: {
+                        stages: stages.map(([variantSmartId, stage]) => ({
+                            variantSmartId,
+                            stage,
+                        })),
+                    },
+                },
+            }),
         });
 
-        await useCase.initSupply(
-            dtoOf({ variants: [participant(5001), participant(5002)] }),
+        const renew = async (options: Parameters<typeof setup>[0]) => {
+            const prepared = await setup({
+                dealVariants: TWO_VARIANTS,
+                stageById: REFUSED,
+                ...options,
+            });
+            const result = await prepared.useCase.initSupply(
+                dtoOf({
+                    flow: InitSupplyFlow.RENEWAL,
+                    serviceSmartId: SERVICE_SMART_ID,
+                    variants: BOTH,
+                }),
+            );
+            return { ...prepared, result };
+        };
+
+        it('следующий период держит варианты в работе: отказ снимается, оба в «Поставке»', async () => {
+            const { findByServiceSmartId, itemUpdate } = await renew({
+                periodSnapshot: periodWith(
+                    [5001, 'cvar_draft'],
+                    [5002, 'cvar_supply'],
+                ),
+            });
+
+            expect(findByServiceSmartId).toHaveBeenCalledWith(
+                'gsr.bitrix24.ru',
+                SERVICE_SMART_ID,
+            );
+            expect(stagesSet(itemUpdate)).toEqual({
+                5001: 'SUPPLY',
+                5002: 'SUPPLY',
+            });
+        });
+
+        it('период вернул один вариант: у второго отказ остаётся', async () => {
+            const { itemUpdate } = await renew({
+                periodSnapshot: periodWith([5001, 'cvar_draft']),
+            });
+
+            expect(stagesSet(itemUpdate)).toEqual({ 5001: 'SUPPLY' });
+        });
+
+        it.each([
+            ['слепка у периода нет', null],
+            [
+                'слепок собирал прежний конструктор',
+                { rows: JSON.stringify({ schemaVersion: 2, documents: {} }) },
+            ],
+            [
+                'период сам их закрыл',
+                periodWith([5001, 'cvar_rejected'], [5002, 'cvar_rejected']),
+            ],
+        ])(
+            '%s: отказ остаётся, заявка создаётся',
+            async (_label, periodSnapshot) => {
+                const { itemUpdate, result } = await renew({ periodSnapshot });
+
+                expect(itemUpdate).not.toHaveBeenCalled();
+                expect(result.id_rpa).toBe(77);
+            },
         );
 
-        expect(stagesSet(itemUpdate)).toEqual({
-            5001: 'SUPPLY',
-            5002: 'SUPPLY',
+        it('слепок периода не прочитался: отказ остаётся, вариант в работе идёт в «Поставку»', async () => {
+            const { itemUpdate, result } = await renew({
+                stageById: { 5001: REFUSED[5001] },
+                periodSnapshotError: new Error('БД недоступна'),
+            });
+
+            expect(stagesSet(itemUpdate)).toEqual({ 5002: 'SUPPLY' });
+            expect(result.id_rpa).toBe(77);
+        });
+
+        it('заявка без следующего периода: отказ остаётся, слепок периода не ищется', async () => {
+            const { useCase, findByServiceSmartId, itemUpdate } = await setup({
+                dealVariants: TWO_VARIANTS,
+                stageById: REFUSED,
+                periodSnapshot: periodWith([5001, 'cvar_draft']),
+            });
+
+            await useCase.initSupply(dtoOf({ variants: BOTH }));
+
+            expect(findByServiceSmartId).not.toHaveBeenCalled();
+            expect(itemUpdate).not.toHaveBeenCalled();
         });
     });
 

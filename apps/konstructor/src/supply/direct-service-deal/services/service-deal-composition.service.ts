@@ -42,7 +42,8 @@ export class ServiceDealCompositionService {
 
     /**
      * Стадия «Поставка» ставится до переноса, как по заявке: копия приезжает
-     * в сервис с ней.
+     * в сервис с ней. Прежний отказ остаётся: снять его может решение следующего
+     * периода, у продажи такого периода нет.
      */
     private async markSupply(
         { bitrix, dto, portalModel, steps }: HandoverContext,
