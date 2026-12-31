@@ -489,6 +489,13 @@ export const PORTAL_APP_SETTING_GROUPS = {
             'постоянная ссылка СБП для счетов физических лиц.',
         links: [],
     },
+    supply_report: {
+        title: 'Отчёт о поставке: поля',
+        description:
+            'Какие поля видит менеджер на экране «Отчёт о поставке», какие ' +
+            'из них обязательные и можно ли сформировать отчёт с пустыми.',
+        links: [LINK.dealFields],
+    },
     supply_handover: {
         title: 'Поставка: передача в отдел сервиса',
         description:
@@ -729,6 +736,7 @@ const GROUP_RULES: Record<EnumPortalAppCode, readonly GroupRule[]> = {
     [EnumPortalAppCode.konstructor]: [
         { group: 'konstructor_features', codes: ['zakupki_enabled'] },
         { group: 'konstructor_alerts', prefixes: ['alert_level_'] },
+        { group: 'supply_report', prefixes: ['supply_report_'] },
         { group: 'supply_handover', prefixes: ['supply_light_handover_'] },
         { group: 'init_deal_rescue', prefixes: ['init_deal_rescue_'] },
         { group: 'requisites_lookup', prefixes: ['requisites_lookup_'] },

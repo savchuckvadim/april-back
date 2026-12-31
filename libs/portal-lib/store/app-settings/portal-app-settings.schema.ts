@@ -69,6 +69,14 @@ import {
     REPORT_SHEET_BACKFILL_DAYS_LIMITS,
     REPORT_SHEET_DEFAULTS,
 } from './lib/report-sheet.const';
+import {
+    SUPPLY_REPORT_COMPANY_OPTIONS,
+    SUPPLY_REPORT_HIDEABLE_OPTIONS,
+    SUPPLY_REPORT_REQUIRED_DEFAULT,
+    SUPPLY_REPORT_REQUIRED_MODE_DEFAULT,
+    SUPPLY_REPORT_REQUIRED_MODE_OPTIONS,
+    SUPPLY_REPORT_REQUIRED_OPTIONS,
+} from './lib/supply-report-fields.const';
 import { TRANSCRIPTION_CHUNKING_DEFAULTS } from './lib/transcription-chunking.const';
 import { EVENT_TAG_LIMITS } from './lib/event-tags.const';
 import {
@@ -4024,6 +4032,59 @@ export const PORTAL_APP_SETTINGS_SCHEMA = {
             type: 'string',
             default: KONSTRUCTOR_ALERT_LEVEL_DEFAULT,
             options: KONSTRUCTOR_ALERT_LEVEL_OPTIONS,
+        }),
+        // --- Экран «Отчёт о поставке»: состав полей и обязательность.
+        supplyReportCompanyFields: setting({
+            code: 'supply_report_company_fields',
+            name: 'Отчёт о поставке: поля компании',
+            description:
+                'Отмеченные поля компании появляются на экране «Отчёт о ' +
+                'поставке» блоком «Клиент», значения сразу пишутся в ' +
+                'компанию. Ничего не отмечено — блока нет. В прежнем ' +
+                'конструкторе такие поля были только на gsr.bitrix24.ru.',
+            type: 'string',
+            default: '',
+            isList: true,
+            options: SUPPLY_REPORT_COMPANY_OPTIONS,
+        }),
+        supplyReportFieldsHidden: setting({
+            code: 'supply_report_fields_hidden',
+            name: 'Отчёт о поставке: скрытые поля',
+            description:
+                'Отмеченных полей сделки и формы «Поставка» на экране не ' +
+                'будет, и заполнять их не требуется. Значение, которое уже ' +
+                'записано в сделке, в отчёт попадает как раньше.',
+            type: 'string',
+            default: '',
+            isList: true,
+            options: SUPPLY_REPORT_HIDEABLE_OPTIONS,
+        }),
+        supplyReportFieldsRequired: setting({
+            code: 'supply_report_fields_required',
+            name: 'Отчёт о поставке: обязательные поля',
+            description:
+                'Поля со звёздочкой. Пустое обязательное поле видно в списке ' +
+                'готовности и под кнопкой «Сформировать отчёт». Файл и номер ' +
+                'договора или счёта требуются, только когда на вопрос ' +
+                '«Создавался ли…» ответили «Да». Обязательность, заданная у ' +
+                'шаблона отчёта в Word, сильнее этой настройки.',
+            type: 'string',
+            default: SUPPLY_REPORT_REQUIRED_DEFAULT,
+            isList: true,
+            options: SUPPLY_REPORT_REQUIRED_OPTIONS,
+        }),
+        supplyReportRequiredMode: setting({
+            code: 'supply_report_required_mode',
+            name: 'Отчёт о поставке: пустые обязательные поля',
+            description:
+                'Что делать, пока обязательные поля не заполнены. ' +
+                '«Предупреждать» — отчёт формируется, пустые поля названы ' +
+                'под кнопкой. «Не пропускать» — кнопка закрыта, пока поля не ' +
+                'заполнены. Реквизиты клиента и контакты кнопку не закрывают ' +
+                'при любом варианте.',
+            type: 'string',
+            default: SUPPLY_REPORT_REQUIRED_MODE_DEFAULT,
+            options: SUPPLY_REPORT_REQUIRED_MODE_OPTIONS,
         }),
         // --- Подстраховка сервисной сделки после поставки (крон
         // konstructor-init-deal-rescue в supply/init-deal). Робот заявки RPA

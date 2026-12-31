@@ -109,13 +109,14 @@ function applyFieldOverrides(
  * Возвращается новая копия на каждый вызов: фронт присылает форму обратно
  * заполненной, поэтому значения по умолчанию мутировать нельзя.
  *
- * Без `overrides` результат байт в байт тот же, что был до появления
+ * Настройки применяются по порядку, следующая сильнее: портал, затем шаблон
+ * отчёта. Без `overrides` результат байт в байт тот же, что был до появления
  * портальной настройки.
  */
 export const getSupplyReportFormFields = (
-    overrides?: SupplyReportFieldOverrides,
+    ...overrides: (SupplyReportFieldOverrides | undefined)[]
 ): SupplyReportFormField[] =>
-    applyFieldOverrides(buildSupplyReportFormFields(), overrides);
+    overrides.reduce(applyFieldOverrides, buildSupplyReportFormFields());
 
 const buildSupplyReportFormFields = (): SupplyReportFormField[] => [
     {

@@ -338,6 +338,16 @@ describe('категории настроек приложений', () => {
                 'supply_light_handover_enabled',
             ),
         ).toBe('supply_handover');
+        for (const code of [
+            'supply_report_company_fields',
+            'supply_report_fields_hidden',
+            'supply_report_fields_required',
+            'supply_report_required_mode',
+        ]) {
+            expect(
+                resolveAppSettingGroup(EnumPortalAppCode.konstructor, code),
+            ).toBe('supply_report');
+        }
         // Вид отчёта — своя категория, а не «Прочее».
         for (const code of [
             'report_view_tabs_hidden',
