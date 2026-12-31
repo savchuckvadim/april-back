@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { COMPLECT_VARIANT_STAGE } from '@lib/portal-lib/pbx/pbx-complect-variant-smart';
 import { ComplectVariantLifecycleService } from '../../../modules/complect-variant-lifecycle';
 import { InnerDealService } from '../../../modules/inner-deal/services/inner-deal.service';
 import { closeSourceVariants } from '../../init-deal/services/close-source-variants';
@@ -50,13 +49,9 @@ export class ServiceDealCompositionService {
         participantIds: readonly number[],
     ): Promise<void> {
         await steps.run('Стадия «Поставка» вариантам не проставлена', () =>
-            new ComplectVariantLifecycleService(
-                bitrix,
-                portalModel,
-            ).markStageForward(
+            new ComplectVariantLifecycleService(bitrix, portalModel).markSupply(
                 dto.domain,
                 participantIds,
-                COMPLECT_VARIANT_STAGE.SUPPLY,
             ),
         );
     }

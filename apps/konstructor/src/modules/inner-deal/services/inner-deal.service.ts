@@ -271,6 +271,7 @@ export class InnerDealService {
             userId: params.userId,
             department: params.department,
             variantSmartId: params.variantSmartId,
+            rows: params.rows,
         });
         if (target) {
             const updated = await this.innerDealRepository.update(

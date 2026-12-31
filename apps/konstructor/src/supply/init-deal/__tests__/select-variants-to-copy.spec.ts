@@ -1,5 +1,6 @@
 import {
     isFinalVariantStage,
+    selectPeriodVariants,
     selectVariantsToCopy,
 } from '../lib/select-variants-to-copy';
 
@@ -79,5 +80,52 @@ describe('selectVariantsToCopy', () => {
         // чужая и пустая стадия финалом не считаются
         expect(isFinalVariantStage('DT999_1:SOMETHING')).toBe(false);
         expect(isFinalVariantStage(null)).toBe(false);
+    });
+});
+
+describe('selectPeriodVariants', () => {
+    const candidates = [
+        { sourceItemId: 5001, stageId: 'DT1046_1:SUPPLY' },
+        { sourceItemId: 5002, stageId: 'DT1046_1:SUPPLY' },
+        { sourceItemId: 5003, stageId: 'DT1046_1:DRAFT' },
+    ];
+    const build = { rows: '{}', productRows: [] };
+    const idsOf = (
+        period: Partial<Parameters<typeof selectPeriodVariants>[1]>,
+        variants = candidates,
+    ): number[] =>
+        selectPeriodVariants(variants, {
+            builds: new Map([
+                [5001, build],
+                [5002, build],
+            ]),
+            closedIds: new Set<number>(),
+            isComplete: true,
+            ...period,
+        }).map(variant => variant.sourceItemId);
+
+    it('своего решения у периода нет — едут все', () => {
+        expect(selectPeriodVariants(candidates, null)).toEqual(candidates);
+    });
+
+    it('заведённый в текущем периоде позже остаётся на исходной сделке', () => {
+        expect(idsOf({})).toEqual([5001, 5002]);
+    });
+
+    it('названный заявкой едет и без набора в списке', () => {
+        const requested = candidates.map(variant => ({
+            ...variant,
+            stageId: 'DT1046_1:SUPPLY',
+        }));
+
+        expect(idsOf({}, requested)).toEqual([5001, 5002, 5003]);
+    });
+
+    it('закрытый в следующем периоде остаётся, хотя элемент ещё в «Поставке»', () => {
+        expect(idsOf({ closedIds: new Set([5002]) })).toEqual([5001]);
+    });
+
+    it('список неполный: о варианте без набора период не решал, и он едет', () => {
+        expect(idsOf({ isComplete: false })).toEqual([5001, 5002, 5003]);
     });
 });

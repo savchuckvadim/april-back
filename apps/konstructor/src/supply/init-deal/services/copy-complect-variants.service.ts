@@ -8,11 +8,17 @@ import {
     COMPLECT_VARIANT_STAGE,
 } from '@lib/portal-lib/pbx/pbx-complect-variant-smart';
 import { ListProductRowDto } from '@lib/bitrix/domain/crm/product-row/dto/list-product-row.sto';
+import type { IBXProductRowRow } from '@lib/bitrix/domain/crm/product-row/interface/bx-product-row.interface';
 import { getErrorString } from '@lib/shared';
+import {
+    readSnapshotPeriodVariants,
+    type PeriodVariants,
+} from '../../../modules/inner-deal/lib/snapshot-period-variants.util';
 import { InnerDealService } from '../../../modules/inner-deal/services/inner-deal.service';
 import { parseComplectComposition } from '../../../modules/inner-deal/type/complect-composition.type';
 import {
     isFinalVariantStage,
+    selectPeriodVariants,
     selectVariantsToCopy,
 } from '../lib/select-variants-to-copy';
 
@@ -32,6 +38,12 @@ interface VariantsRoute {
     entityTypeId: number;
     /** Префикс смарта из портальной схемы: `T416_`. */
     smartCrm: string;
+    /**
+     * Перезаключение: кто едет, решает следующий период, и его наборы встают
+     * на место наборов действующего комплекта. Нет — едет то, что лежит в самих
+     * вариантах.
+     */
+    period: PeriodVariants | null;
 }
 
 /** Что удалось перенести. */
@@ -167,6 +179,8 @@ export class CopyComplectVariantsService {
          * едут все незакрытые.
          */
         participantIds: readonly number[] = [],
+        /** Элемент смарта следующего периода: только перезаключение. */
+        serviceSmartId: number | null = null,
     ): Promise<CopyComplectVariantsResult> {
         const smart = this.portalSmart();
         if (!smart) {
@@ -197,13 +211,23 @@ export class CopyComplectVariantsService {
             return emptyResult(variants.length);
         }
 
-        const route = { domain, sourceDealId, targetDealId, userId, ...smart };
+        const route = {
+            domain,
+            sourceDealId,
+            targetDealId,
+            userId,
+            period: await this.readPeriodVariants(domain, serviceSmartId),
+            ...smart,
+        };
         const candidates = await this.readCandidates(
             route.entityTypeId,
             variants,
         );
         const participants = new Set(participantIds);
-        const selected = selectVariantsToCopy(candidates).filter(
+        const selected = selectPeriodVariants(
+            selectVariantsToCopy(candidates),
+            route.period,
+        ).filter(
             candidate =>
                 !participants.size || participants.has(candidate.sourceItemId),
         );
@@ -266,7 +290,15 @@ export class CopyComplectVariantsService {
             this.innerDealService.listVariants(domain, sourceDealId),
             this.innerDealService.listVariants(domain, targetDealId),
         ]);
-        const route = { domain, sourceDealId, targetDealId, userId, ...smart };
+        const route = {
+            domain,
+            sourceDealId,
+            targetDealId,
+            userId,
+            // облегчённая передача идёт из отдела продаж: следующего периода там нет
+            period: null,
+            ...smart,
+        };
         const copyIds = new Map<number, number>();
         try {
             const candidates = await this.readCandidates(
@@ -319,6 +351,23 @@ export class CopyComplectVariantsService {
     }
 
     /**
+     * Наборы следующего периода лежат в его слепке, в самих вариантах —
+     * действующий комплект. Слепок не прочитался — ошибка, и шаг робота
+     * повторится: с наборами действующего комплекта новая сделка была бы неверной.
+     */
+    private async readPeriodVariants(
+        domain: string,
+        serviceSmartId: number | null,
+    ): Promise<PeriodVariants | null> {
+        if (!serviceSmartId) return null;
+        const snapshot = await this.innerDealService.findByServiceSmartId(
+            domain,
+            serviceSmartId,
+        );
+        return readSnapshotPeriodVariants(snapshot?.rows);
+    }
+
+    /**
      * Элементы читаем до переноса: кто из вариантов вообще едет, решает
      * стадия, а она есть только в элементе смарта.
      */
@@ -368,13 +417,21 @@ export class CopyComplectVariantsService {
         return copied;
     }
 
-    /** Товарные строки и слепок варианта; false — слепка у варианта нет. */
+    /**
+     * Товарные строки и слепок варианта; false — слепка у варианта нет. Набор
+     * следующего периода, если он есть, встаёт на место набора источника.
+     */
     private async copyContent(
         route: VariantsRoute,
         { sourceItemId }: SourceVariant,
         newItemId: number,
     ): Promise<boolean> {
-        await this.copyProductRows(route, sourceItemId, newItemId);
+        const build = route.period?.builds.get(sourceItemId);
+        if (build?.productRows.length) {
+            await this.setProductRows(route, newItemId, build.productRows);
+        } else {
+            await this.copyProductRows(route, sourceItemId, newItemId);
+        }
         const result = await this.innerDealService.copySnapshot({
             domain: route.domain,
             source: {
@@ -387,6 +444,7 @@ export class CopyComplectVariantsService {
             userId: route.userId,
             department: 'service',
             force: true,
+            rows: build?.rows,
         });
         return result.copied;
     }
@@ -399,7 +457,9 @@ export class CopyComplectVariantsService {
      * конструктор в сервисной сделке открывал бы чужой элемент. Здесь
      * `openVariantSmartId` получает id копии открытого варианта. Если
      * открытый вариант остался на исходной сделке, указатель получает null.
-     * Остальные настройки остаются теми, что принёс слепок.
+     * Остальные настройки остаются теми, что принёс слепок. У перезаключения
+     * настройки свои, вместе с открытым вариантом: в исходной сделке остались
+     * настройки действующего комплекта.
      *
      * Ничего не пишем, когда у исходной сделки нет открытого варианта и когда
      * у цели нет строки слепка: строка с одними настройками заблокировала бы
@@ -407,7 +467,7 @@ export class CopyComplectVariantsService {
      * варианты уже созданы, и робот должен закрыть исходники.
      */
     private async pointOpenVariantToCopy(
-        { domain, sourceDealId, targetDealId }: VariantsRoute,
+        { domain, sourceDealId, targetDealId, period }: VariantsRoute,
         copyIds: ReadonlyMap<number, number>,
     ): Promise<void> {
         try {
@@ -416,8 +476,10 @@ export class CopyComplectVariantsService {
                 sourceDealId,
                 null,
             );
-            const source = parseComplectComposition(sourceRow?.settings);
-            if (!source || source.openVariantSmartId === null) {
+            const source =
+                period?.composition ??
+                parseComplectComposition(sourceRow?.settings);
+            if (!source || (!period && source.openVariantSmartId === null)) {
                 return;
             }
 
@@ -433,10 +495,14 @@ export class CopyComplectVariantsService {
                 return;
             }
 
+            const settings =
+                period?.composition ??
+                parseComplectComposition(targetRow.settings) ??
+                source;
             await this.innerDealService.updateSettings(domain, targetDealId, {
-                ...(parseComplectComposition(targetRow.settings) ?? source),
+                ...settings,
                 openVariantSmartId:
-                    copyIds.get(source.openVariantSmartId) ?? null,
+                    copyIds.get(source.openVariantSmartId ?? 0) ?? null,
             });
         } catch (error) {
             this.logger.warn(
@@ -509,18 +575,12 @@ export class CopyComplectVariantsService {
 
     /** Товарные строки варианта — из элемента в элемент. */
     private async copyProductRows(
-        { entityTypeId, smartCrm }: VariantsRoute,
+        route: VariantsRoute,
         sourceItemId: number,
         targetItemId: number,
     ): Promise<void> {
-        // ownerType динамического типа: `T{hex(entityTypeId)}` — в портальной
-        // схеме он лежит в smarts.crm с хвостовым подчёркиванием
-        const ownerType = smartCrm
-            ? smartCrm.replace(/_$/, '')
-            : `T${entityTypeId.toString(16)}`;
-
         const listed = await this.bitrix.productRow.list({
-            '=ownerType': ownerType,
+            '=ownerType': this.rowsOwnerType(route),
             '=ownerId': sourceItemId,
         } as ListProductRowDto);
 
@@ -529,14 +589,37 @@ export class CopyComplectVariantsService {
             return;
         }
 
-        await this.bitrix.productRow.set({
-            ownerType: ownerType as BitrixOwnerType,
-            ownerId: targetItemId,
-            productRows: rows.map(row => {
+        await this.setProductRows(
+            route,
+            targetItemId,
+            rows.map(row => {
                 const copy = { ...row };
                 delete copy.id;
                 return copy;
             }),
+        );
+    }
+
+    /** Товарные строки элемента целиком: прежние Битрикс заменяет. */
+    private async setProductRows(
+        route: VariantsRoute,
+        targetItemId: number,
+        productRows: readonly object[],
+    ): Promise<void> {
+        await this.bitrix.productRow.set({
+            ownerType: this.rowsOwnerType(route) as BitrixOwnerType,
+            ownerId: targetItemId,
+            productRows: productRows as IBXProductRowRow[],
         });
+    }
+
+    /**
+     * ownerType динамического типа: `T{hex(entityTypeId)}` — в портальной
+     * схеме он лежит в smarts.crm с хвостовым подчёркиванием.
+     */
+    private rowsOwnerType({ entityTypeId, smartCrm }: VariantsRoute): string {
+        return smartCrm
+            ? smartCrm.replace(/_$/, '')
+            : `T${entityTypeId.toString(16)}`;
     }
 }

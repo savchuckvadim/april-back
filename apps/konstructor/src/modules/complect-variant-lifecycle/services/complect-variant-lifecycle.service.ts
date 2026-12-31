@@ -29,6 +29,29 @@ export const isForwardMove = (
     return stageSort(target) > stageSort(current);
 };
 
+/** Отказ, который снимает заявка на поставку. «Успех» — факт прошлого, он остаётся. */
+const REOPENED_BY_SUPPLY: readonly ComplectVariantStageCode[] = [
+    COMPLECT_VARIANT_STAGE.REJECTED,
+    COMPLECT_VARIANT_STAGE.FAILED,
+];
+
+/**
+ * Можно ли поставить участнику заявки «Поставку»: вперёд по воронке, как
+ * обычно, и ещё из прежнего отказа.
+ */
+export const isSupplyMove = (
+    current: ComplectVariantStageCode | null,
+    target: ComplectVariantStageCode,
+): boolean =>
+    (current !== null && REOPENED_BY_SUPPLY.includes(current)) ||
+    isForwardMove(current, target);
+
+/** Правило: можно ли с текущей стадии перейти на нужную. */
+type StageMoveRule = (
+    current: ComplectVariantStageCode | null,
+    target: ComplectVariantStageCode,
+) => boolean;
+
 /** Итог перевода пачки вариантов на стадию. */
 export interface ComplectVariantLifecycleResult {
     /** Сколько элементов попросили перевести (после дедупликации id). */
@@ -106,18 +129,29 @@ export class ComplectVariantLifecycleService {
             domain,
             variantSmartIds,
             COMPLECT_VARIANT_STAGE.FAILED,
-            true,
+            isForwardMove,
         );
     }
 
     /**
-     * Перевести элементы смарта на стадию `stage`.
-     *
-     * Устойчив ко всему, что может отсутствовать на портале: смарт не
-     * установлен, у типа выключены стадии, элемент удалён — сервис тихо
-     * ничего не делает и пишет в лог. Ни одно из этих состояний не должно
-     * ронять робота, который его позвал.
+     * Участники заявки на поставку → «Поставка». Прежний отказ («Отклонён»,
+     * «Не состоялся») снимается: раз вариант назван в заявке, менеджер вернул
+     * его в поставку, а закрытый перенос в новую сделку пропустит. Так бывает
+     * при перезаключении: стадии следующего периода хранит конструктор, и до
+     * заявки элемент смарта про возврат не знает. В остальном только вперёд.
      */
+    async markSupply(
+        domain: string,
+        variantSmartIds: readonly number[],
+    ): Promise<ComplectVariantLifecycleResult> {
+        return this.markStage(
+            domain,
+            variantSmartIds,
+            COMPLECT_VARIANT_STAGE.SUPPLY,
+            isSupplyMove,
+        );
+    }
+
     /**
      * Стадия продажи «только вперёд» (КП → счёт → договор → поставка):
      * элемент дальше по воронке или закрытый остаётся где был. Это и есть
@@ -128,14 +162,23 @@ export class ComplectVariantLifecycleService {
         variantSmartIds: readonly number[],
         stage: ComplectVariantStageCode,
     ): Promise<ComplectVariantLifecycleResult> {
-        return this.markStage(domain, variantSmartIds, stage, true);
+        return this.markStage(domain, variantSmartIds, stage, isForwardMove);
     }
 
+    /**
+     * Перевести элементы смарта на стадию `stage`; `canMove` решает по
+     * текущей стадии, без него переводятся все.
+     *
+     * Устойчив ко всему, что может отсутствовать на портале: смарт не
+     * установлен, у типа выключены стадии, элемент удалён — сервис тихо
+     * ничего не делает и пишет в лог. Ни одно из этих состояний не должно
+     * ронять робота, который его позвал.
+     */
     async markStage(
         domain: string,
         variantSmartIds: readonly number[],
         stage: ComplectVariantStageCode,
-        forwardOnly = false,
+        canMove: StageMoveRule = () => true,
     ): Promise<ComplectVariantLifecycleResult> {
         const ids = this.normalizeIds(variantSmartIds);
         if (!ids.length) {
@@ -161,7 +204,7 @@ export class ComplectVariantLifecycleService {
                 entityTypeId,
                 id,
                 stage,
-                forwardOnly,
+                canMove,
             );
             if (isMoved) {
                 moved += 1;
@@ -179,7 +222,7 @@ export class ComplectVariantLifecycleService {
         entityTypeId: number,
         itemId: number,
         stage: ComplectVariantStageCode,
-        forwardOnly = false,
+        canMove: StageMoveRule,
     ): Promise<boolean> {
         try {
             const response = await this.bitrix.item.get(
@@ -201,7 +244,7 @@ export class ComplectVariantLifecycleService {
                 // уже там: лишний update засоряет историю карточки
                 return false;
             }
-            if (forwardOnly && !isForwardMove(currentStage, stage)) {
+            if (!canMove(currentStage, stage)) {
                 this.logger.debug(
                     `Вариант ${itemId}: стадия ${currentStage ?? '?'} дальше ${stage} — не откатываем`,
                 );

@@ -554,6 +554,8 @@ export class InitDealUseCase {
                     oldDealId,
                     newDealId,
                     ctx.responsibleId,
+                    [],
+                    ctx.serviceSmartId,
                 );
                 await closeSourceVariants(
                     domain,

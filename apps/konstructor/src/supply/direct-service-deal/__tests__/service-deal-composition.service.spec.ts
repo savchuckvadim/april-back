@@ -47,7 +47,7 @@ const setup = () => {
         .spyOn(variantsClosing, 'closeSourceVariants')
         .mockResolvedValue(undefined);
     const stage = jest
-        .spyOn(ComplectVariantLifecycleService.prototype, 'markStageForward')
+        .spyOn(ComplectVariantLifecycleService.prototype, 'markSupply')
         .mockResolvedValue({ requested: 1, moved: 1, skipped: 0 });
     const context = makeContext({
         dto: makeDto({
@@ -95,7 +95,7 @@ describe('ServiceDealCompositionService: сборка в сервисной сд
                 force: true,
             }),
         );
-        expect(stage).toHaveBeenCalledWith(DOMAIN, [5001], 'cvar_supply');
+        expect(stage).toHaveBeenCalledWith(DOMAIN, [5001]);
         const copying = copy.mock.invocationCallOrder[0] ?? 0;
         expect(copySnapshot.mock.invocationCallOrder[0]).toBeLessThan(copying);
         expect(stage.mock.invocationCallOrder[0]).toBeLessThan(copying);

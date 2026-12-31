@@ -199,6 +199,30 @@ describe('ComplectVariantLifecycleService', () => {
         ];
         expect(fields.stageId).toBe('DT1046_3:OFFER');
     });
+
+    it('участники заявки: отказ снимается, «Успех» и «Согласование» остаются', async () => {
+        const { bitrix, itemUpdate } = makeBitrix({
+            7001: 'DT1046_3:REJECTED',
+            7002: 'DT1046_3:FAILED',
+            7003: 'DT1046_3:OFFER',
+            7004: 'DT1046_3:SUCCESS',
+            7005: 'DT1046_3:APPROVAL',
+        });
+
+        const result = await makeService(bitrix).markSupply(
+            'd.ru',
+            [7001, 7002, 7003, 7004, 7005],
+        );
+
+        expect(result).toEqual({ requested: 5, moved: 3, skipped: 2 });
+        expect(itemUpdate).toHaveBeenCalledTimes(3);
+        for (const id of [7001, 7002, 7003]) {
+            expect(itemUpdate).toHaveBeenCalledWith(id, ENTITY_TYPE_ID, {
+                stageId: 'DT1046_3:SUPPLY',
+            });
+        }
+    });
+
     it('только вперёд: черновик → КП ставится, договор и закрытые остаются, порядок по sort', async () => {
         const { bitrix, itemUpdate } = makeBitrix({
             7001: 'DT1046_3:DRAFT',

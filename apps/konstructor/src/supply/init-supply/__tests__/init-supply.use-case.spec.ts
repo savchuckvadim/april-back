@@ -628,6 +628,25 @@ describe('InitSupplyUseCase: варианты сделки при поставк
         expect(result.closedVariantIds).toEqual([5002]);
     });
 
+    it('в заявку вернули отклонённый и не выбранный раньше: оба в «Поставке»', async () => {
+        const { useCase, itemUpdate } = await setup({
+            dealVariants: TWO_VARIANTS,
+            stageById: {
+                5001: `DT${ENTITY_TYPE_ID}_3:REJECTED`,
+                5002: `DT${ENTITY_TYPE_ID}_3:FAILED`,
+            },
+        });
+
+        await useCase.initSupply(
+            dtoOf({ variants: [participant(5001), participant(5002)] }),
+        );
+
+        expect(stagesSet(itemUpdate)).toEqual({
+            5001: 'SUPPLY',
+            5002: 'SUPPLY',
+        });
+    });
+
     it('сделка без вариантов в базе: участники в «Поставке», закрывать нечего', async () => {
         const { useCase, itemUpdate } = await setup({ dealVariants: [] });
 

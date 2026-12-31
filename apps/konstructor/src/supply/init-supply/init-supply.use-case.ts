@@ -16,7 +16,6 @@ import {
 import { toTimelineCommentDirect } from '@lib/bitrix/consts/timeline.consts';
 import { InitSupplyResponseDto } from './dto/init-supply-response.dto';
 import { addRpaComment } from './services/rpa-timeline-comment/lib/rpa-comment.writer';
-import { COMPLECT_VARIANT_STAGE } from '@lib/portal-lib/pbx/pbx-complect-variant-smart';
 import { ComplectVariantLifecycleService } from '../../modules/complect-variant-lifecycle';
 import { InnerDealService } from '../../modules/inner-deal/services/inner-deal.service';
 import { SalesDocumentFlowService } from '../../modules/sales-document-flow/services/sales-document-flow.service';
@@ -94,10 +93,10 @@ export class InitSupplyUseCase {
         }
         const rpaId = dto.rpa_id || rpaResponse?.id;
 
-        // Участники заявки → стадия «Поставка» (README lifecycle, п.4; только
-        // вперёд). Остальные варианты сделки закрываются «Не состоялся»: в
-        // сервисную сделку переезжают только проданные. Запрос без вариантов
-        // ничего не двигает и не закрывает.
+        // Участники заявки → стадия «Поставка», прежний отказ снимается
+        // (README lifecycle). Остальные варианты сделки закрываются «Не
+        // состоялся»: в сервисную сделку переезжают только проданные. Запрос
+        // без вариантов ничего не двигает и не закрывает.
         const variantIds = participantVariantIds(dto);
         let closedVariantIds: number[] = [];
         if (variantIds.length) {
@@ -106,11 +105,7 @@ export class InitSupplyUseCase {
                 PortalModel,
             );
             try {
-                await lifecycle.markStageForward(
-                    dto.domain,
-                    variantIds,
-                    COMPLECT_VARIANT_STAGE.SUPPLY,
-                );
+                await lifecycle.markSupply(dto.domain, variantIds);
             } catch (error) {
                 this.logger.warn(
                     `${dto.domain}: стадия «Поставка» вариантам не проставлена: ${error instanceof Error ? error.message : String(error)}`,
