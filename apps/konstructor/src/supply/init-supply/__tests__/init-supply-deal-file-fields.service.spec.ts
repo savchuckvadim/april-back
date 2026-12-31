@@ -24,6 +24,48 @@ describe('InitSupplyDealFileFieldsService', () => {
         expect(service.get(dtoWith([]), portalModelWith({}))).toEqual({});
     });
 
+    it('«следующий период» сервиса: файлы действующего периода в сделке не затираются', () => {
+        const dto = dtoWith([
+            {
+                code: 'current_contract',
+                filename: 'dogovor.docx',
+                base64: 'QkFTRTY0',
+            },
+        ]);
+
+        expect(
+            service.get(
+                { ...dto, serviceSmartId: 501 },
+                portalModelWith({ current_contract: 'UF_CRM_1684144993' }),
+            ),
+        ).toEqual({});
+    });
+
+    it('файл уже записан в сделку конструктором: второй раз не пишется', () => {
+        const result = service.get(
+            dtoWith([
+                {
+                    code: 'current_contract',
+                    filename: 'dogovor.docx',
+                    base64: 'QkFTRTY0',
+                    isStored: true,
+                },
+                {
+                    code: 'current_invoice',
+                    filename: 'schet.pdf',
+                    base64: 'QkFTRTY0',
+                    isStored: false,
+                },
+            ]),
+            portalModelWith({
+                current_contract: 'UF_CRM_CONTRACT',
+                current_invoice: 'UF_CRM_INVOICE',
+            }),
+        );
+
+        expect(Object.keys(result)).toEqual(['UF_CRM_INVOICE']);
+    });
+
     it('берёт имя поля сделки из pbx', () => {
         const result = service.get(
             dtoWith([

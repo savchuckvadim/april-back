@@ -31,19 +31,24 @@ export type DealFileFields = Record<string, { fileData: [string, string] }>;
  *
  * Пишем только то, что менеджер приложил в конструкторе (`dto.files`): файл,
  * пришедший как `downloadUrl`, уже лежит в этой сделке — его достаточно
- * скопировать в RPA (см. InitSupplyRpaSupplyReportFieldsService).
+ * скопировать в RPA (см. InitSupplyRpaSupplyReportFieldsService). Приложенный
+ * файл конструктор пишет в сделку сам и помечает `isStored`: повторная запись
+ * сменила бы id файла, а по нему конструктор помнит имя.
+ *
+ * «Следующий период» сервисного отдела (`dto.serviceSmartId`) сделку не
+ * трогает: в её полях лежат договор и счёт действующего периода.
  */
 @Injectable()
 export class InitSupplyDealFileFieldsService {
     public get(dto: InitSupplyDto, portalModel: PortalModel): DealFileFields {
         const result: DealFileFields = {};
-        if (!dto.files?.length) {
+        if (dto.serviceSmartId || !dto.files?.length) {
             return result;
         }
 
         for (const code of DEAL_FILE_CODES) {
             const uploaded = dto.files.find(file => file.code === code);
-            if (!uploaded?.base64) {
+            if (!uploaded?.base64 || uploaded.isStored) {
                 continue;
             }
 

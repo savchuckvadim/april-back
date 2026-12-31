@@ -10,6 +10,8 @@ export abstract class InfoblockRepository {
     abstract findById(id: number): Promise<InfoblockEntity | null>;
     abstract findByCode(code: string): Promise<InfoblockEntity | null>;
     abstract findByCodes(codes: string[]): Promise<InfoblockEntity[] | null>;
+    /** Блоки-пакеты группы вместе с составом (packageInfoblocks). */
+    abstract findPackagesByGroup(groupCode: string): Promise<InfoblockEntity[]>;
     abstract findMany(): Promise<InfoblockEntity[] | null>;
     abstract delete(id: string): Promise<boolean>;
     // Методы для управления связями

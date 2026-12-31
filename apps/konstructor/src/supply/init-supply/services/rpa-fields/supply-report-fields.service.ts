@@ -4,15 +4,20 @@ import { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
 import { IBxRpaItem } from '@lib/bitrix';
 import { PbxFieldItemDto } from '@app/konstructor/document-generate/dto/entity-form-field/entity-form-field.dto';
 import { SupplyReportCodeEnum } from '../../dto/supply-fields/supply-fields.dto';
-import { InitSupplyFileService } from '../file/init-supply-file.service';
+import type { FormFile } from '../../lib/form-files';
 
 @Injectable()
 export class InitSupplyRpaSupplyReportFieldsService {
-    constructor(private readonly fileService: InitSupplyFileService) {}
-    public async get(dto: InitSupplyDto, PortalModel: PortalModel) {
-        const supplyReportRpaValues = await this.processSupplyReportFields(
+    /** `formFiles` — файлы формы, уже скачанные для заявки. */
+    public get(
+        dto: InitSupplyDto,
+        PortalModel: PortalModel,
+        formFiles: readonly FormFile[],
+    ) {
+        const supplyReportRpaValues = this.processSupplyReportFields(
             dto,
             PortalModel,
+            formFiles,
         );
 
         const rpaFields = {
@@ -22,10 +27,11 @@ export class InitSupplyRpaSupplyReportFieldsService {
         return rpaFields;
     }
 
-    private async processSupplyReportFields(
+    private processSupplyReportFields(
         dto: InitSupplyDto,
         PortalModel: PortalModel,
-    ): Promise<Record<string, string | number | [string, string]> | undefined> {
+        formFiles: readonly FormFile[],
+    ): Record<string, string | number | [string, string]> {
         const result = {} as Record<string, string | number | [string, string]>;
 
         for (const supplyReportRqItem of dto.supplyReport) {
@@ -42,12 +48,10 @@ export class InitSupplyRpaSupplyReportFieldsService {
                 continue;
             }
             if (supplyReportRqItem.type === 'file') {
-                const fileValue = await this.fileService.resolveFormFile(
-                    supplyReportRqItem,
-                    dto,
-                );
-                if (fileValue) {
-                    result[rpaFieldBitrixId] = fileValue;
+                const code: string = supplyReportRqItem.code;
+                const file = formFiles.find(item => item.code === code);
+                if (file) {
+                    result[rpaFieldBitrixId] = file.value;
                 } else if (supplyReportRqItem.value === null) {
                     result[rpaFieldBitrixId] = '';
                 }

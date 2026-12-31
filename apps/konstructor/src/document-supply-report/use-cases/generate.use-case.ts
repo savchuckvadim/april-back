@@ -1,7 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DocumentSupplyReportGenerateDto } from '../dto/document-supply-report-generate.dto';
-import { SupplyReportDataService } from '../services/data/supply-report-data.service';
+import {
+    SupplyReportDataService,
+    type SupplyReportTemplateData,
+} from '../services/data/supply-report-data.service';
 import { SupplyReportTemplateService } from '../services/template/supply-report-template.service';
 import { SupplyReportTemplateSourceService } from '../services/template/supply-report-template-source.service';
 import { SupplyReportPdfService } from '../services/pdf/supply-report-pdf.service';
@@ -13,6 +16,7 @@ import dayjs from 'dayjs';
 import { PBXService } from '@lib/pbx';
 import { getErrorString } from '@lib/shared';
 import { SupplyReportGenerateResultDto } from '../dto/document-supply-report-response.dto';
+import { ErPacketCatalogService } from '../../document-generate/infoblocks/er-packet-catalog.service';
 
 /** Файл отчёта и ссылки на него. */
 interface ReportFiles {
@@ -35,6 +39,7 @@ export class GenerateUseCase {
         private readonly pbx: PBXService,
         private readonly fileLinkService: FileLinkService,
         private readonly configService: ConfigService,
+        private readonly erPacketCatalog: ErPacketCatalogService,
     ) {}
 
     /**
@@ -104,7 +109,7 @@ export class GenerateUseCase {
             supplyType: dto.supply?.type,
         });
 
-        const templateData = this.dataService.prepareTemplateData(dto);
+        const templateData = await this.prepareTemplateData(dto);
 
         const { filePath: docxFilePath, fileName } =
             await this.templateService.createWordDocument(
@@ -143,7 +148,7 @@ export class GenerateUseCase {
         dto: DocumentSupplyReportGenerateDto,
     ): Promise<ReportFiles> {
         const { domain, userId } = dto;
-        const templateData = this.dataService.prepareTemplateData(dto);
+        const templateData = await this.prepareTemplateData(dto);
 
         const { fileName, year } = await this.directPdf.createPdfDocument(
             templateData,
@@ -157,6 +162,16 @@ export class GenerateUseCase {
             fileName,
         );
         return { fileName, link, pdfLink: link };
+    }
+
+    /** Данные отчёта; состав пакетов ЭР в запросе не приходит, он из каталога. */
+    private async prepareTemplateData(
+        dto: DocumentSupplyReportGenerateDto,
+    ): Promise<SupplyReportTemplateData> {
+        return this.dataService.prepareTemplateData(
+            dto,
+            await this.erPacketCatalog.getPackets(),
+        );
     }
 
     /**

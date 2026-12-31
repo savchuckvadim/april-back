@@ -70,6 +70,15 @@ const SPECIFICATION_CODE_BY_GROUP: Partial<
 };
 
 /**
+ * Пакеты ЭР и их состав. Пакета у участника может не быть вовсе, и тогда
+ * строки заявки показали бы на его странице пакет открытого набора.
+ */
+const ER_PACKET_CODES = [
+    ContractSpecificationCodeEnum.IERS_PACKETS,
+    ContractSpecificationCodeEnum.IERS_IN_PACKETS,
+] as const;
+
+/**
  * Спецификация участника из его наполнения.
  *
  * Спецификацию договора фронт получает от Laravel при инициализации формы —
@@ -99,6 +108,7 @@ export const specificationFromComplect = (
 
     const overridden = new Set<string>([
         ...values.keys(),
+        ...(variant.complect?.length ? ER_PACKET_CODES : []),
         ContractSpecificationCodeEnum.COMPLECT_NAME,
     ]);
     const lt = variantLtRows(variant, base);
