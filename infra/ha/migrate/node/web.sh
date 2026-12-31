@@ -20,8 +20,18 @@ check_web() {
     fi
 }
 
-# Строки «имя вид порт» из таблиц nginx
-site_rows() { cat "$SITES_DIR"/*.sites | sed 's/#.*//' | awk 'NF >= 3 && $1 != "-" { print $1, $2, $3 }'; }
+# Строки «имя вид порт пометка» из таблиц nginx. Пометка — guest у сайта соседнего приложения, у своих «-»
+site_rows() {
+    cat "$SITES_DIR"/*.sites | sed 's/#.*//' | awk 'NF >= 3 && $1 != "-" {
+        mark = "-"; for (i = 4; i <= NF; i++) if ($i == "guest") mark = "guest"
+        print $1, $2, $3, mark }'
+}
+# Слушает ли кто-нибудь порт на этом узле: по нему видно, запущено ли соседнее приложение
+port_listens() { # <порт>
+    ss -H -tln 2>/dev/null | awk -v end=":$1" '
+        { at = length($4) - length(end) + 1; if (at > 0 && substr($4, at) == end) found = 1 }
+        END { exit !found }'
+}
 site_code() { # <имя> <путь> [параметры curl…]
     local name="$1" path="$2"; shift 2
     curl -s -o /dev/null -m 10 -w '%{http_code}' --resolve "$name:443:127.0.0.1" "$@" "https://$name$path" </dev/null || true
@@ -29,9 +39,12 @@ site_code() { # <имя> <путь> [параметры curl…]
 
 check_sites() {
     local name kind target path code bad_ready="" bad_pages="" bad_ws="" apis=0 pages=0 file size got
-    local bot_port bot_name="" ws_ports answers
+    local bot_port bot_name="" ws_ports answers guest waiting=""
     bot_port=$(sed -n 's/^BOT_HOST_PORT=//p' "$PORTS_FILE" | tr -d '\r')
-    while read -r name kind target; do
+    while read -r name kind target guest; do
+        # Соседнее приложение ставит и запускает его проект, а не переезд April. Пока его порт молчит,
+        # сайт не проверяем и говорим об этом отдельной строкой. Запущено — спрос как со своих
+        if [ "$guest" = guest ] && ! port_listens "$target"; then waiting="$waiting $name"; continue; fi
         case "$kind" in
             api|api-all)
                 apis=$((apis + 1))
@@ -48,10 +61,11 @@ check_sites() {
     done < <(site_rows)
     if [ "$apis" -gt 0 ] && [ -z "$bad_ready" ]; then ok 'Программные адреса готовы' "$apis"; else bad 'Программные адреса готовы' "не готовы:${bad_ready:- в таблице нет ни одного}"; fi
     if [ "$pages" -gt 0 ] && [ -z "$bad_pages" ]; then ok 'Страницы открываются' "$pages"; else bad 'Страницы открываются' "не открываются:${bad_pages:- в таблице нет ни одной}"; fi
+    [ -z "$waiting" ] || ok 'Сайты соседних приложений' "ещё не запущены на узле, не проверялись:$waiting"
 
     # После удачного рукопожатия соединение остаётся открытым — curl обрываем через 3 с, код уже есть
     ws_ports=" $(app_ports | grep -E "^($WS_APPS) " | cut -d' ' -f2 | paste -sd' ' -) "
-    answers=$(while read -r name kind target; do
+    answers=$(while read -r name kind target guest; do
         [[ "$kind" == api* && "$ws_ports" == *" $target "* ]] || continue
         { echo "$name $(site_code "$name" '/socket.io/?EIO=4&transport=websocket' --http1.1 -m 3 -H 'Connection: Upgrade' \
             -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==')"; } &

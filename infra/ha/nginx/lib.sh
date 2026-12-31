@@ -92,7 +92,10 @@ load_sites() {
                         case "$seen" in *" $v "*) die "$where: имя $v уже есть в таблицах" ;; esac
                         seen="$seen$v "
                         aliases="${aliases:+$aliases }$v" ;;
-                    *) die "$where: неизвестная пометка «$m» (бывает: body=<размер>, timeout=<N>s, ws-long, alias=<имя>)" ;;
+                    guest)
+                        # nginx строку не различает; пометку читает проверка сайтов переезда (migrate/node/web.sh)
+                        [ "$kind" != special ] || die "$where: guest не применим к special — у шаблона нет одного порта, по которому видно, запущено ли приложение" ;;
+                    *) die "$where: неизвестная пометка «$m» (бывает: body=<размер>, timeout=<N>s, ws-long, alias=<имя>, guest)" ;;
                 esac
             done
 
