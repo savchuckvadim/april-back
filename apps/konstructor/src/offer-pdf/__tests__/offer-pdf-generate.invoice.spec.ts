@@ -452,6 +452,16 @@ describe('генерация PDF-КП: счёт', () => {
         );
     });
 
+    it('следующий период отдела сервиса: новый номер в ответе, сделка не тронута', async () => {
+        const ctx = await setup({ guard: renumbered });
+        const result = await ctx.service.generate(
+            requestWithInvoice({ isNextPeriod: true }),
+        );
+
+        expect(result.invoiceNumber).toBe('16');
+        expect(ctx.numberGuard.writeDealNumber).not.toHaveBeenCalled();
+    });
+
     it('счёт не собрался: новый номер в поле сделки не пишется', async () => {
         const ctx = await setup({ guard: renumbered, renderData: 'fails' });
         await ctx.service.generate(requestWithInvoice());

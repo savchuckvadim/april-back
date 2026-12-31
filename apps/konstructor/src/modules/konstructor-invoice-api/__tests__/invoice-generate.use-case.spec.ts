@@ -544,6 +544,26 @@ describe('KonstructorInvoiceGenerateUseCase', () => {
             );
         });
 
+        it('следующий период отдела сервиса: новый номер в ответе, сделка не тронута', async () => {
+            const ctx = await setup({
+                decision: {
+                    number: '112-552',
+                    renumbered: true,
+                    previousNumber: '112-551',
+                    warning: null,
+                },
+            });
+
+            const result = await ctx.useCase.execute(
+                makeDto({ isNextPeriod: true }),
+                '447',
+            );
+
+            expect(result.invoiceNumber).toBe('112-552');
+            expect(result.warnings).toEqual([]);
+            expect(ctx.guard.writeDealNumber).not.toHaveBeenCalled();
+        });
+
         it('сборка упала: номер в поле сделки не пишется', async () => {
             const ctx = await setup({
                 notBuiltReason: 'нет шаблона',

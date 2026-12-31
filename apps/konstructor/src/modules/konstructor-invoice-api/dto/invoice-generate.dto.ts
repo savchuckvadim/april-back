@@ -22,6 +22,7 @@ import { CONTRACT_LTYPE } from '@app/konstructor/document-generate/type/contract
 import { ProductRowSetDto } from '@app/konstructor/document-generate/dto/product-row-set/product-row-set.dto';
 import { ContractDto } from '@app/konstructor/dto/contract.dto';
 import { SupplyDto } from '@app/konstructor/dto';
+import { NextPeriodProperty } from '@app/konstructor/modules/invoice-number-guard/dto/next-period-field';
 import {
     SalesDocumentPresentationDto,
     SalesFlowProperty,
@@ -356,6 +357,9 @@ export class KonstructorInvoiceGenerateDto {
 
     @SalesPresentationProperty()
     presentation?: SalesDocumentPresentationDto;
+
+    @NextPeriodProperty()
+    isNextPeriod?: boolean;
 }
 
 /** Выданный счёт в ответе. */
