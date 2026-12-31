@@ -166,6 +166,64 @@ describe('InitSupplyDiskService', () => {
         });
     });
 
+    it('файлы по ссылке лежат рядом с приложенными, скачивается только отчёт', async () => {
+        const { service, folder, downloadFileAndConvertToBase64 } =
+            await setup();
+        const dto = dtoOf({ files: [] });
+
+        const result = await service.save({
+            dto,
+            rpaId: 77,
+            formFiles: [
+                {
+                    code: 'current_contract',
+                    value: ['Договор из сделки.pdf', 'RA=='],
+                    isLinked: true,
+                },
+            ],
+        });
+
+        expect(downloadFileAndConvertToBase64).toHaveBeenCalledTimes(1);
+        expect(folder.uploadfile).toHaveBeenLastCalledWith(
+            expect.objectContaining({
+                fileContent: ['Договор из сделки.pdf', 'RA=='],
+            }),
+        );
+        expect(result.fileNames).toEqual([
+            'Отчёт.docx',
+            'Договор из сделки.pdf',
+        ]);
+    });
+
+    it('файл приложен в форме или совпал с приложенным: второй раз не кладётся', async () => {
+        const { service } = await setup();
+        const dto = dtoOf();
+        const [contract, invoice] = dto.files ?? [];
+
+        const result = await service.save({
+            dto,
+            rpaId: 77,
+            formFiles: [
+                {
+                    code: contract.code,
+                    value: [contract.filename, contract.base64],
+                    isLinked: false,
+                },
+                {
+                    code: invoice.code,
+                    value: ['Счёт из сделки.pdf', invoice.base64],
+                    isLinked: true,
+                },
+            ],
+        });
+
+        expect(result.fileNames).toEqual([
+            'Отчёт.docx',
+            'Договор 1.docx',
+            'Счёт 1.pdf',
+        ]);
+    });
+
     it('папки сделки и подпапки нет: обе создаются, файлы идут в новую подпапку', async () => {
         const { service, storage, folder } = await setup({
             dealFolderExists: false,

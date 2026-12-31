@@ -21,6 +21,11 @@ export class InfoblockService {
         return await this.infoblockRepository.findByCodes(codes);
     }
 
+    /** Пакеты группы каталога (например, `per` — пакеты ЭР) с их составом. */
+    async getPackagesByGroup(groupCode: string): Promise<InfoblockEntity[]> {
+        return await this.infoblockRepository.findPackagesByGroup(groupCode);
+    }
+
     async getInfoblockById(id: number): Promise<InfoblockEntity | null> {
         return this.infoblockRepository.findById(id);
     }

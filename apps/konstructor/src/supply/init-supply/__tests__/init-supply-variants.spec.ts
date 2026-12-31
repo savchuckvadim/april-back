@@ -127,6 +127,41 @@ describe('init-supply: варианты', () => {
             expect(byCode.specification_supply).toBe('ОД сделки');
         });
 
+        it('пакеты ЭР заявки участнику не достаются: есть только свои', () => {
+            const base = {
+                items: [
+                    {
+                        code: 'specification_ers_packets',
+                        value: 'Пакет заявки',
+                    },
+                    {
+                        code: 'specification_ers_in_packets',
+                        value: 'ЭР заявки',
+                    },
+                ],
+            } as unknown as InitSupplyDto['contractSpecificationState'];
+            const valueOf = (
+                groups: DocumentVariantDto['complect'],
+                code: string,
+            ) =>
+                specificationFromComplect(
+                    variant({ complect: groups }),
+                    base,
+                ).items.find(item => item.code === code)?.value;
+            const without = [complect('npa', ['НПА'])];
+            const own = [...without, complect('per', ['Пакет юристу'])];
+
+            expect(valueOf(own, 'specification_ers_packets')).toBe(
+                'Пакет юристу',
+            );
+            expect(valueOf(own, 'specification_ers_in_packets')).toBe(
+                undefined,
+            );
+            expect(valueOf(without, 'specification_ers_packets')).toBe(
+                undefined,
+            );
+        });
+
         it('невыбранные инфоблоки не попадают', () => {
             const spec = specificationFromComplect(
                 variant({

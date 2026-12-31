@@ -1,5 +1,7 @@
 import { InitSupplyDto } from '../../dto/init-supply.dto';
 import { Injectable } from '@nestjs/common';
+import { ErPacketCatalogService } from '@app/konstructor/document-generate/infoblocks/er-packet-catalog.service';
+import type { ErCatalogPacket } from '@app/konstructor/document-generate/lib/specification-er.util';
 import {
     initSupplyForVariant,
     regionForVariant,
@@ -25,9 +27,13 @@ export class InitSupplyTimelineCommentService {
         private readonly infoblocksCommentService: InfoblocksCommentService,
         private readonly contractCommentService: ContractCommentService,
         private readonly totalSumCommentService: TotalSumCommentService,
+        private readonly erPacketCatalog: ErPacketCatalogService,
     ) {}
 
-    public async getTimelineComment(dto: InitSupplyDto): Promise<string> {
+    private async getTimelineComment(
+        dto: InitSupplyDto,
+        erCatalog: readonly ErCatalogPacket[],
+    ): Promise<string> {
         let timelineComment = '';
         const armComment = this.armCommentService.getArmString(
             dto.clientArmId,
@@ -69,7 +75,7 @@ export class InitSupplyTimelineCommentService {
         INFOBLOCKS
         */
         const infoblocksComment =
-            this.infoblocksCommentService.getInfoblocksComment(dto);
+            this.infoblocksCommentService.getInfoblocksComment(dto, erCatalog);
         if (infoblocksComment) {
             timelineComment += infoblocksComment;
         }
@@ -105,6 +111,8 @@ export class InitSupplyTimelineCommentService {
         flowTitle: string,
     ): Promise<{ title: string; description: string }[]> {
         const variants = dto.variants ?? [];
+        // каталог один на все страницы: состав пакетов ЭР в заявке не приходит
+        const erCatalog = await this.erPacketCatalog.getPackets();
         if (variants.length < 2) {
             return [
                 {
@@ -113,6 +121,7 @@ export class InitSupplyTimelineCommentService {
                         variants[0]
                             ? initSupplyForVariant(dto, variants[0])
                             : dto,
+                        erCatalog,
                     ),
                 },
             ];
@@ -123,10 +132,13 @@ export class InitSupplyTimelineCommentService {
             const title = variant.title || `Набор ${index + 1}`;
             entries.push({
                 title: `${flowTitle}: ${title}`,
-                description: await this.getTimelineComment({
-                    ...initSupplyForVariant(dto, variant),
-                    region: regionForVariant(dto.region, variant),
-                }),
+                description: await this.getTimelineComment(
+                    {
+                        ...initSupplyForVariant(dto, variant),
+                        region: regionForVariant(dto.region, variant),
+                    },
+                    erCatalog,
+                ),
             });
         }
         return entries;

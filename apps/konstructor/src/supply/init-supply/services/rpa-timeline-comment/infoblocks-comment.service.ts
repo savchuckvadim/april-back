@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type { ErCatalogPacket } from '@app/konstructor/document-generate/lib/specification-er.util';
 import { InitSupplyDto } from '../../dto/init-supply.dto';
 import { InfoblockOtherService } from './infoblock/infoblock-other.service';
 import { InfoblockLtService } from './infoblock/infoblock-lt.service';
@@ -12,11 +13,15 @@ export class InfoblocksCommentService {
         private readonly infoblockLtService: InfoblockLtService,
     ) {}
 
-    getInfoblocksComment(dto: InitSupplyDto): string {
+    getInfoblocksComment(
+        dto: InitSupplyDto,
+        erCatalog: readonly ErCatalogPacket[],
+    ): string {
         let timelineComment = '';
         const infoblockGeneralComment =
             this.infoblockGeneralService.getInfoblockGeneralComment(
                 dto.contractSpecificationState,
+                erCatalog,
             );
         if (infoblockGeneralComment) {
             timelineComment += infoblockGeneralComment;

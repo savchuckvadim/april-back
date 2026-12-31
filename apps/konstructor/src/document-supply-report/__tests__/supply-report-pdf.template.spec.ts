@@ -13,6 +13,12 @@ import {
     SUPPLY_REPORT_PDF_MINIMAL_STYLE,
 } from '../direct-pdf/style/supply-report-pdf-style.registry';
 import type { SupplyReportTemplateData } from '../services/data/supply-report-data.service';
+import {
+    expandHost,
+    flattenHost,
+    hostText,
+    type HostNode,
+} from '../../offer-pdf/__tests__/helpers/host-tree';
 import { collectTexts } from '../../offer-pdf/__tests__/helpers/react-pdf.mock';
 import { createSupplyReportTemplateDataFixture } from './fixtures/supply-report-dto.fixture';
 
@@ -134,6 +140,127 @@ describe('PDF-шаблон отчёта о поставке', () => {
 
         expect(text).not.toContain('undefined');
         expect(text).not.toContain('[object');
+    });
+});
+
+describe('верхний ряд отчёта: две колонки', () => {
+    const data = createSupplyReportTemplateDataFixture();
+
+    const modelOf = (over: Partial<SupplyReportTemplateData> = {}) =>
+        new SupplyReportPdfModelService().build({ ...data, ...over }, WITH_RQ);
+
+    const nodesOf = (model: ReturnType<typeof modelOf>): HostNode[] =>
+        flattenHost(expandHost(renderSupplyReportPdf(model)));
+
+    const styleOf = (node: HostNode): Record<string, unknown> =>
+        Object.assign({}, ...[node.props.style].flat()) as Record<
+            string,
+            unknown
+        >;
+
+    /** Самый внутренний ряд, в котором стоят оба раздела. */
+    const topRowOf = (nodes: HostNode[]): HostNode => {
+        const row = nodes
+            .filter(
+                node =>
+                    styleOf(node).flexDirection === 'row' &&
+                    hostText(node).includes('Продажа и поставка') &&
+                    hostText(node).includes('Договор и счёт'),
+            )
+            .pop();
+        if (!row) throw new Error('верхнего ряда нет');
+        return row;
+    };
+
+    const columnsOf = (nodes: HostNode[]): HostNode[] =>
+        flattenHost(topRowOf(nodes).children).filter(
+            node => styleOf(node).width === '48%',
+        );
+
+    const headingsOf = (node: HostNode): string[] =>
+        [
+            'Продажа и поставка',
+            'Клиент',
+            'Договор и счёт',
+            'Комплект и стоимость',
+        ].filter(title =>
+            flattenHost(node.children).some(
+                child => child.type === 'TEXT' && hostText(child) === title,
+            ),
+        );
+
+    it('слева продажа и клиент, справа договор, остальное ниже ряда', () => {
+        const columns = columnsOf(nodesOf(modelOf()));
+
+        expect(columns.map(headingsOf)).toEqual([
+            ['Продажа и поставка', 'Клиент'],
+            ['Договор и счёт'],
+        ]);
+    });
+
+    it('правая колонка держится справа и без левой: на следующем листе', () => {
+        const [left, right] = columnsOf(nodesOf(modelOf()));
+
+        expect(styleOf(left).marginLeft).toBeUndefined();
+        expect(styleOf(right).marginLeft).toBe('auto');
+    });
+
+    it('в ряду стоят все поля трёх разделов, порядок прежний', () => {
+        const model = modelOf();
+        const [left, right] = columnsOf(nodesOf(model));
+        const fieldTexts = (column: HostNode): string[] =>
+            flattenHost(column.children)
+                .filter(node => styleOf(node).flexDirection === 'row')
+                .map(hostText);
+        const expected = (
+            fields: Array<{ label: string | null; value: string }>,
+        ): string[] =>
+            fields.map(field => `${field.label ?? ''}${field.value}`);
+
+        expect(fieldTexts(left)).toEqual(
+            expected([...model.sale.fields, ...model.client.fields]),
+        );
+        expect(fieldTexts(right)).toEqual(expected(model.contract.fields));
+    });
+
+    it('место под подпись держит отступ значения, с подписью и без неё', () => {
+        const [, right] = columnsOf(nodesOf(modelOf()));
+        const nodes = flattenHost(right.children);
+        const label = nodes.find(
+            node => node.type === 'TEXT' && hostText(node) === 'Срок действия',
+        );
+        const values = nodes.filter(
+            node =>
+                node.type === 'TEXT' &&
+                /^(с 1 ноября|Период в подарок)/.test(hostText(node)),
+        );
+        const width = label ? Number(styleOf(label).width) : 0;
+
+        expect(width).toBeGreaterThan(0);
+        expect(label && styleOf(label).marginRight).toBe(-width);
+        expect(values.map(node => styleOf(node).marginLeft)).toEqual([
+            width,
+            width,
+        ]);
+    });
+
+    it('короткая строка неделима, длинный текст делится между листами', () => {
+        const long = 'Клиент просит установить справочник. '.repeat(40).trim();
+        const nodes = nodesOf(
+            modelOf({ companyItems: { supply_information: long } }),
+        );
+        const rowWith = (text: string): HostNode | undefined =>
+            nodes
+                .filter(
+                    node =>
+                        styleOf(node).flexDirection === 'row' &&
+                        hostText(node).startsWith(text),
+                )
+                .pop();
+
+        expect(rowWith('Что известно')?.props.wrap).toBe(true);
+        expect(hostText(rowWith('Что известно') ?? '')).toContain(long);
+        expect(rowWith('ИНН')?.props.wrap).toBe(false);
     });
 });
 

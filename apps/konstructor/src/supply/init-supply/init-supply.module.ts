@@ -27,6 +27,7 @@ import { ContractCommentService } from './services/rpa-timeline-comment/contract
 import { TotalSumCommentService } from './services/rpa-timeline-comment/total-comment.service';
 import { TelegramModule } from '@lib/telegram/telegram.module';
 import { OfferWordModule } from '../../offer-word/offer-word.module';
+import { DocumentGenerateModule } from '../../document-generate/document-generate.module';
 import { InitSupplyDiskService } from './services/disk/init-supply-disk.service';
 import { InnerDealModule } from '../../modules/inner-deal/inner-deal.module';
 import { SalesDocumentFlowModule } from '../../modules/sales-document-flow/sales-document-flow.module';
@@ -39,6 +40,8 @@ import { SalesDocumentFlowModule } from '../../modules/sales-document-flow/sales
  * Варианты сделки (слепки с элементами смарта) читает InnerDealService из
  * InnerDealModule: по ним заявка закрывает варианты, не вошедшие в поставку.
  *
+ * DocumentGenerateModule раскрывает пакеты ЭР по каталогу для страниц таймлайна.
+ *
  * SalesDocumentFlowModule ставит событие «поставка» в поток продаж event-sales.
  */
 @Module({
@@ -47,6 +50,7 @@ import { SalesDocumentFlowModule } from '../../modules/sales-document-flow/sales
         ProviderModule,
         TelegramModule,
         OfferWordModule,
+        DocumentGenerateModule,
         InnerDealModule,
         SalesDocumentFlowModule,
     ],

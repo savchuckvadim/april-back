@@ -11,6 +11,7 @@ import {
 } from 'class-validator';
 import { DocumentVariantDto } from '@app/konstructor/document-generate/dto/document-variant/document-variant.dto';
 import { ComplectCompositionDto } from '@app/konstructor/modules/inner-deal/dto/complect-composition.dto';
+import { NextPeriodProperty } from '@app/konstructor/modules/invoice-number-guard/dto/next-period-field';
 import {
     SalesDocumentPresentationDto,
     SalesFlowProperty,
@@ -290,4 +291,7 @@ export class OfferPdfGenerateDto extends OmitType(
 
     @SalesPresentationProperty()
     presentation?: SalesDocumentPresentationDto;
+
+    @NextPeriodProperty()
+    isNextPeriod?: boolean;
 }

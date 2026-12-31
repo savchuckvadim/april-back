@@ -44,6 +44,10 @@ import {
 } from '../../../document-generate/dto/specification/specification.dto';
 import { getErrorString } from '@lib/shared';
 import { readLtPaidPackets } from '../../../document-generate/lib/specification-lt.util';
+import {
+    readErPackets,
+    type ErCatalogPacket,
+} from '../../../document-generate/lib/specification-er.util';
 
 /** Куда в блоке реквизитов кладётся банковское поле. */
 type BankRqSlot = 'bank' | 'rs' | 'ks' | 'bik' | 'other';
@@ -130,6 +134,8 @@ export class SupplyReportDataService {
      */
     prepareTemplateData(
         dto: DocumentSupplyReportGenerateDto,
+        /** Пакеты ЭР каталога; без них печатаются одни названия пакетов. */
+        erCatalog: readonly ErCatalogPacket[] = [],
     ): SupplyReportTemplateData {
         const {
             companyId,
@@ -198,6 +204,7 @@ export class SupplyReportDataService {
         const specificationData = this.processSpecification(
             filteredSpecification,
             consaltingString,
+            erCatalog,
         );
 
         // Обрабатываем даты
@@ -426,6 +433,7 @@ export class SupplyReportDataService {
     private processSpecification(
         filteredSpecification: ContractSpecificationItemDto[],
         consaltingString: string,
+        erCatalog: readonly ErCatalogPacket[],
     ): {
         iblocks: string;
         ifree: string;
@@ -447,6 +455,21 @@ export class SupplyReportDataService {
             return found ? readFieldText(found.value) : '';
         };
 
+        const { packets, separateErs } = readErPackets(
+            filteredSpecification,
+            erCatalog,
+        );
+        // отдельные ЭР раньше пакетов: под названием пакета они читались бы как
+        // его состав; состав пакета неизвестен — печатается одно название
+        let ersText = [
+            ...separateErs,
+            ...packets.flatMap(({ name, ers }) =>
+                ers.length ? [`${name}: `, ...ers] : [name],
+            ),
+        ]
+            .map(line => `${line}\n`)
+            .join('');
+
         for (const item of filteredSpecification) {
             const value = readFieldText(item.value);
 
@@ -455,15 +478,12 @@ export class SupplyReportDataService {
             } else if (item.code === ContractSpecificationCodeEnum.IERS) {
                 iblocks += `${value}\n`;
             } else if (
-                item.code === ContractSpecificationCodeEnum.IERS_PACKETS
-            ) {
-                if (value) {
-                    iblocks += `${value}: \n`;
-                }
-            } else if (
+                item.code === ContractSpecificationCodeEnum.IERS_PACKETS ||
                 item.code === ContractSpecificationCodeEnum.IERS_IN_PACKETS
             ) {
-                iblocks += `${value}\n`;
+                // оба пункта одним блоком, на месте первого из них
+                iblocks += ersText;
+                ersText = '';
             } else if (item.code === ContractSpecificationCodeEnum.IFREE) {
                 ifree = value;
             } else if (item.code === ContractSpecificationCodeEnum.LT_FREE) {

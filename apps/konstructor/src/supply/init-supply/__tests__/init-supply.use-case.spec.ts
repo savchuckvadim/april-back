@@ -8,6 +8,8 @@ import {
     InitSupplyDiskService,
 } from '../services/disk/init-supply-disk.service';
 import { InitSupplyDealFileFieldsService } from '../services/file/init-supply-deal-file-fields.service';
+import { InitSupplyFileService } from '../services/file/init-supply-file.service';
+import type { FormFile, FormFiles } from '../lib/form-files';
 import { InitSupplyRpaFieldsService } from '../services/rpa-fields/init-supply-rpa-fields.service';
 import {
     InitSupplyContactsResult,
@@ -77,6 +79,7 @@ const setup = async (
         failItemUpdateFor?: number;
         dispatch?: DispatchMock;
         contacts?: InitSupplyContactsResult;
+        formFiles?: FormFiles;
     } = {},
 ) => {
     const {
@@ -89,6 +92,7 @@ const setup = async (
         failItemUpdateFor,
         dispatch = okDispatch(),
         contacts = { contactIds: [], linked: [], warnings: [] },
+        formFiles = { files: [], warnings: [] },
     } = options;
 
     const rpaAdd = jest
@@ -136,7 +140,13 @@ const setup = async (
     >(() => Promise.resolve(contacts));
     const getRpaFields = jest.fn<
         Promise<object>,
-        [InitSupplyDto, unknown, unknown, (readonly number[])?]
+        [
+            InitSupplyDto,
+            unknown,
+            unknown,
+            readonly number[],
+            readonly FormFile[],
+        ]
     >(() => Promise.resolve({}));
     const listVariants = jest.fn<
         Promise<{ smartId: number }[]>,
@@ -189,6 +199,12 @@ const setup = async (
                 },
             },
             {
+                provide: InitSupplyFileService,
+                useValue: {
+                    resolveFormFiles: jest.fn().mockResolvedValue(formFiles),
+                },
+            },
+            {
                 provide: InitSupplyDealFileFieldsService,
                 useValue: { get: jest.fn().mockReturnValue(dealFileFields) },
             },
@@ -234,7 +250,11 @@ describe('InitSupplyUseCase: документы заявки на Диске', (
 
         const result = await useCase.initSupply(dto);
 
-        expect(saveToDisk).toHaveBeenCalledWith({ dto, rpaId: 77 });
+        expect(saveToDisk).toHaveBeenCalledWith({
+            dto,
+            rpaId: 77,
+            formFiles: [],
+        });
         expect(rpaAdd.mock.invocationCallOrder[0]).toBeLessThan(
             saveToDisk.mock.invocationCallOrder[0],
         );
@@ -311,7 +331,11 @@ describe('InitSupplyUseCase: документы заявки на Диске', (
 
         await useCase.initSupply(dto);
 
-        expect(saveToDisk).toHaveBeenCalledWith({ dto, rpaId: 77 });
+        expect(saveToDisk).toHaveBeenCalledWith({
+            dto,
+            rpaId: 77,
+            formFiles: [],
+        });
         const [, page] = apiCall.mock.calls[1];
         expect(titleOf(page)).toBe('[b]Документы перезаключения[/b]');
         const [comment] = addTimelineComment.mock.calls[0];
@@ -327,7 +351,11 @@ describe('InitSupplyUseCase: документы заявки на Диске', (
 
         expect(rpaUpdate).toHaveBeenCalledTimes(1);
         expect(rpaAdd).not.toHaveBeenCalled();
-        expect(saveToDisk).toHaveBeenCalledWith({ dto, rpaId: 55 });
+        expect(saveToDisk).toHaveBeenCalledWith({
+            dto,
+            rpaId: 55,
+            formFiles: [],
+        });
     });
 
     it('сбой Диска: заявка создана, diskFolderUrl null, причина в ответе, таймлайн как раньше', async () => {
@@ -375,6 +403,71 @@ describe('InitSupplyUseCase: документы заявки на Диске', (
         expect(result.id_rpa).toBe(77);
         expect(result.diskWarning).toContain('RPA отказала');
         expect(addTimelineComment).toHaveBeenCalledTimes(1);
+    });
+
+    it('договор по ссылке скачан один раз: тот же файл идёт в заявку и на Диск', async () => {
+        const files: FormFile[] = [
+            {
+                code: 'current_contract',
+                value: ['Договор.pdf', 'RA=='],
+                isLinked: true,
+            },
+        ];
+        const { useCase, getRpaFields, saveToDisk } = await setup({
+            formFiles: { files, warnings: [] },
+        });
+
+        await useCase.initSupply(dtoOf());
+
+        expect(getRpaFields.mock.calls[0][4]).toBe(files);
+        expect(saveToDisk.mock.calls[0][0].formFiles).toBe(files);
+    });
+
+    it('файл по ссылке не скачался: заявка создана, причины файла и Диска приходят вместе', async () => {
+        const { useCase, rpaAdd } = await setup({
+            formFiles: {
+                files: [],
+                warnings: ['Файл «Текущий договор» не скачан по ссылке'],
+            },
+            disk: { ...DISK_OK, warning: 'Диск принял не всё' },
+        });
+
+        const result = await useCase.initSupply(dtoOf());
+
+        expect(rpaAdd).toHaveBeenCalledTimes(1);
+        expect(result.id_rpa).toBe(77);
+        expect(result.diskWarning).toBe(
+            'Файл «Текущий договор» не скачан по ссылке; Диск принял не всё',
+        );
+    });
+
+    it('ответ без пользовательских полей заявки: в файловых ссылки с ключом', async () => {
+        const { useCase, rpaAdd } = await setup();
+        rpaAdd.mockResolvedValue({
+            result: {
+                item: {
+                    id: 77,
+                    typeId: 9,
+                    stageId: 3,
+                    name: 'Поставка',
+                    UF_RPA_9_CONTRACT: {
+                        id: 5,
+                        urlMachine: 'https://gsr.bitrix24.ru/rest/1/secret/',
+                    },
+                },
+            },
+        });
+
+        const result = await useCase.initSupply(dtoOf());
+
+        expect(result.id_rpa).toBe(77);
+        expect(result.rpaResponse).toEqual({
+            id: 77,
+            typeId: 9,
+            stageId: 3,
+            name: 'Поставка',
+        });
+        expect(JSON.stringify(result)).not.toContain('secret');
     });
 
     it('файловые поля сделки заполняются как раньше', async () => {

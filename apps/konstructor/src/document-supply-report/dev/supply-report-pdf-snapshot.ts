@@ -1,7 +1,8 @@
 /**
  * Настоящий рендер PDF-отчёта о поставке на фикстуре: без БД и без сервера.
  * Пишет PDF по вариантам (с блоком реквизитов и без, пустые необязательные
- * поля, длинная таблица, длинные тексты), печатает страницы, размер, время и
+ * поля, длинная таблица, длинные тексты, верхний ряд с длинными значениями и
+ * с переносом колонки на следующий лист), печатает страницы, размер, время и
  * проверку раскладки.
  *
  *   npm run supply-report-pdf:snapshot -- --out tmp/supply-report-pdf
@@ -41,6 +42,37 @@ const WITHOUT_RQ = 'gsr.bitrix24.ru';
 
 const LONG_TEXT =
     'Клиент просит установить справочник до начала отчётного периода, согласовать удалённое подключение для двух рабочих мест и передать логины на почту бухгалтера. ';
+
+/** Длинные значения верхнего ряда: названия, период, адреса без пробелов. */
+const longTopRow = (
+    base: SupplyReportTemplateData,
+): SupplyReportTemplateData => ({
+    ...base,
+    client_company_name:
+        'Федеральное государственное бюджетное образовательное учреждение высшего образования «Южно-Российский государственный технический университет имени Образцова»',
+    provider_fullname:
+        'Общество с ограниченной ответственностью «Гарант-Сервис-Регионы-Северо-Запад»',
+    region: 'Ханты-Мансийский автономный округ — Югра',
+    contract_start: '30 декабря 2026 г.',
+    contract_end: '29 декабря 2027 г.',
+    present_period:
+        'Период в подарок с 30 декабря 2027 г. по 29 февраля 2028 г.',
+    companyItems: {
+        ...base.companyItems,
+        supply_information:
+            'Доступ уже открыт: https://online.example.test/crm/company/details/99325/documents/contract-2026-12-30.pdf',
+    },
+    dealItems: {
+        ...base.dealItems,
+        manager_op:
+            'Константинопольская-Верхнеудинская Александра Константиновна',
+    },
+    supplyReportItems: {
+        ...base.supplyReportItems,
+        contract_number:
+            'ГС-2026/12-30/ИНТЕРНЕТ-ПРОКСИМА-ЮФО-000123456789 от 30.12.2026',
+    },
+});
 
 const buildVariants = (): Variant[] => {
     const base = createSupplyReportTemplateDataFixture();
@@ -96,6 +128,36 @@ const buildVariants = (): Variant[] => {
                 supplyReportItems: {
                     ...base.supplyReportItems,
                     situation_comments: LONG_TEXT.repeat(30),
+                },
+            },
+        },
+        {
+            // верхний ряд: длинные значения переносятся внутри своей колонки
+            name: 'top-row-long',
+            domain: WITH_RQ,
+            data: longTopRow(base),
+        },
+        {
+            // верхний ряд: левая колонка выше листа, правая помещается
+            name: 'top-row-left-split',
+            domain: WITH_RQ,
+            data: {
+                ...base,
+                companyItems: {
+                    ...base.companyItems,
+                    supply_information: LONG_TEXT.repeat(14),
+                },
+            },
+        },
+        {
+            // верхний ряд: правая колонка выше листа, левая помещается
+            name: 'top-row-right-split',
+            domain: WITHOUT_RQ,
+            data: {
+                ...base,
+                supplyReportItems: {
+                    ...base.supplyReportItems,
+                    contract_number: LONG_TEXT.repeat(14),
                 },
             },
         },

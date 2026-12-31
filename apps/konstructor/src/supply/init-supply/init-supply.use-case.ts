@@ -7,6 +7,7 @@ import { PBXService } from '@lib/pbx/pbx.service';
 import { IBxRpaItem } from '@lib/bitrix/domain/rpa/item/interface/bx-rpa-item.interface';
 import { EBXEntity, IBXDeal } from '@lib/bitrix';
 import { InitSupplyDealFileFieldsService } from './services/file/init-supply-deal-file-fields.service';
+import { InitSupplyFileService } from './services/file/init-supply-file.service';
 import { InitSupplyDiskService } from './services/disk/init-supply-disk.service';
 import {
     buildDiskCommentLine,
@@ -23,6 +24,7 @@ import {
     participantVariantIds,
     selectLeftoutVariantIds,
 } from './lib/init-supply-variants';
+import { rpaItemSummary } from './lib/rpa-item-summary';
 import { buildSupplySalesFlow } from './lib/supply-sales-flow';
 
 @Injectable()
@@ -34,6 +36,7 @@ export class InitSupplyUseCase {
         private readonly initSupplyRpaFieldsService: InitSupplyRpaFieldsService,
         private readonly initSupplyContactsService: InitSupplyContactsService,
         private readonly initSupplyTimelineCommentService: InitSupplyTimelineCommentService,
+        private readonly initSupplyFileService: InitSupplyFileService,
         private readonly initSupplyDealFileFieldsService: InitSupplyDealFileFieldsService,
         private readonly initSupplyDiskService: InitSupplyDiskService,
         private readonly innerDealService: InnerDealService,
@@ -57,12 +60,18 @@ export class InitSupplyUseCase {
         // rpa_crm_contacts. Сбой шага заявку не роняет: причина в ответе.
         const contacts = await this.initSupplyContactsService.sync(dto, bitrix);
 
+        // Договор и счёт скачиваются один раз: они нужны и полям заявки, и
+        // Диску. Не скачались — заявка создаётся без них, причина в ответе.
+        const formFiles =
+            await this.initSupplyFileService.resolveFormFiles(dto);
+
         let rpaResponse: IBxRpaItem | null = null;
         const rpaFields = await this.initSupplyRpaFieldsService.getRpaFields(
             dto,
             PortalModel,
             bitrix,
             contacts.contactIds,
+            formFiles.files,
         );
 
         if (dto.rpa_id && rpaTypeId) {
@@ -116,7 +125,8 @@ export class InitSupplyUseCase {
 
         // Договор и счёт, приложенные менеджером в конструкторе, кладём ещё и
         // в саму сделку: в RPA они ушли вместе с rpaFields. Файл, который уже
-        // лежал в сделке (downloadUrl), сюда не попадает — он там есть.
+        // лежал в сделке (downloadUrl), сюда не попадает — он там есть. Запрос
+        // «следующего периода» сервиса полей сделки не трогает.
         const dealFileFields = this.initSupplyDealFileFieldsService.get(
             dto,
             PortalModel,
@@ -135,8 +145,15 @@ export class InitSupplyUseCase {
         // Документы заявки — на Диск, в подпапку папки сделки. Диск дополняет
         // файловые поля: заявка создаётся при любом исходе, сбой Диска
         // приходит в ответе причиной.
-        const disk = await this.initSupplyDiskService.save({ dto, rpaId });
-        const diskWarnings = disk.warning ? [disk.warning] : [];
+        const disk = await this.initSupplyDiskService.save({
+            dto,
+            rpaId,
+            formFiles: formFiles.files,
+        });
+        const diskWarnings = [
+            ...formFiles.warnings,
+            ...(disk.warning ? [disk.warning] : []),
+        ];
 
         // страница таймлайна на каждого участника: наборы сервис смотрит по
         // отдельности
@@ -212,7 +229,7 @@ export class InitSupplyUseCase {
             id_rpa: rpaId ?? null,
             rpaDb: rpaType ?? null,
             rpaTypeId,
-            rpaResponse,
+            rpaResponse: rpaItemSummary(rpaResponse),
             dealFileFields: Object.keys(dealFileFields),
             rpaFields: this.withoutFileBlobs(rpaFields),
             diskFolderUrl: disk.folderUrl,

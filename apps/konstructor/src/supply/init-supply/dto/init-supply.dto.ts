@@ -3,6 +3,7 @@ import { ContractSpecificationDto } from '@app/konstructor/document-generate/dto
 import { ApiProperty } from '@nestjs/swagger';
 import {
     IsArray,
+    IsBoolean,
     IsEnum,
     IsNumber,
     IsOptional,
@@ -72,6 +73,17 @@ export class InitSupplyFileDto {
     })
     @IsString()
     base64: string;
+
+    @ApiProperty({
+        description:
+            'Файл уже записан в поле сделки: конструктор кладёт его туда сразу. ' +
+            'Второй раз в сделку он не пишется, в заявку и на Диск идёт как обычно',
+        type: Boolean,
+        required: false,
+    })
+    @IsOptional()
+    @IsBoolean()
+    isStored?: boolean;
 }
 
 export class InitSupplyDto {

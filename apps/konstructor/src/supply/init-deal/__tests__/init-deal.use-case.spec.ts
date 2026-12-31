@@ -48,7 +48,27 @@ interface HarnessOptions {
     aliveDeals?: number[];
     /** Сделки компании, созданные после начала создания. */
     createdDeals?: number[];
+    /** Перезаключение: элемент смарта следующего периода и поля портала. */
+    renewal?: {
+        smartItem: Record<string, unknown>;
+        /** Код поля смарта → ключ элемента. */
+        smartFields: Record<string, string>;
+        /** Код поля сделки → id поля без приставки. */
+        dealFields: Record<string, string>;
+        /** Код поля заявки → UF-имя. */
+        rpaFields?: Record<string, string>;
+        /** Слепок следующего периода или сбой его чтения. */
+        snapshot: { rows: string } | Error | null;
+    };
 }
+
+const SMART_ID = 901;
+const fieldsOf = (codes: Record<string, string>, key: string) =>
+    Object.entries(codes).map(([code, id]) => ({
+        code,
+        type: 'date',
+        [key]: id,
+    }));
 
 const clone = <T>(value: T): T =>
     value === null || value === undefined
@@ -67,18 +87,29 @@ function harness(options: HarnessOptions = {}) {
     };
     let journal: InitDealProgress | null = clone(options.journal ?? null);
 
+    const { renewal } = options;
     const portalModel = {
         getDeal: () => ({
             categories: [{ code: 'service_base', bitrixId: 5, stages: [] }],
-            bitrixfields: [],
+            bitrixfields: fieldsOf(renewal?.dealFields ?? {}, 'bitrixId'),
         }),
         getRpaByCode: () => ({
             bitrixId: TYPE,
             entityTypeId: TYPE,
-            bitrixfields: [],
+            bitrixfields: fieldsOf(renewal?.rpaFields ?? {}, 'bitrixId'),
         }),
         getRpaFieldBitrixIdByCode: (_rpa: string, code: string) => F(code),
-        getSmartByType: () => undefined,
+        getSmartByType: (type: string) =>
+            type === 'service_offer' && renewal
+                ? {
+                      entityTypeId: 1042,
+                      crm: 'T412_',
+                      bitrixfields: fieldsOf(
+                          renewal.smartFields,
+                          'bitrixCamelId',
+                      ),
+                  }
+                : undefined,
         getTimezone: () => 'Europe/Moscow',
         getDealFieldBitrixIdByCode: (code: string) =>
             `UF_CRM_${code.toUpperCase()}`,
@@ -132,11 +163,18 @@ function harness(options: HarnessOptions = {}) {
             }),
         },
         api: { call: apiCall },
+        item: {
+            get: jest.fn(async () => {
+                await Promise.resolve();
+                return { result: { item: renewal?.smartItem ?? {} } };
+            }),
+        },
         productRow: {
             list: jest.fn(async () => {
                 await Promise.resolve();
                 return { result: { productRows: options.dealRows ?? [] } };
             }),
+            set: jest.fn(async () => Promise.resolve({ result: true })),
         },
         timeline: {
             addTimelineComment: jest.fn(async () => {
@@ -177,12 +215,21 @@ function harness(options: HarnessOptions = {}) {
         ),
     };
 
+    const innerDeal = {
+        findByServiceSmartId: jest.fn(async () => {
+            await Promise.resolve();
+            const snapshot = renewal?.snapshot ?? null;
+            if (snapshot instanceof Error) throw snapshot;
+            return snapshot;
+        }),
+    };
+
     const useCase = new InitDealUseCase(
         pbx as unknown as PBXService,
         copyInnerDeal as unknown as CopyInnerDealService,
         orkHistory as unknown as OrkHistoryBxListService,
         dispatcher as unknown as QueueDispatcherService,
-        {} as InnerDealService,
+        innerDeal as unknown as InnerDealService,
         store as unknown as InitDealProgressStore,
     );
 
@@ -203,6 +250,7 @@ function harness(options: HarnessOptions = {}) {
         rpa,
         bitrix,
         copyInnerDeal,
+        innerDeal,
         dispatcher,
         journal: () => journal,
         rpaComments,
@@ -210,6 +258,114 @@ function harness(options: HarnessOptions = {}) {
         orkDispatches,
     };
 }
+
+/**
+ * «Период в подарок» в форме заполнен, а в новой сделке пусто (gsr,
+ * 31.12.2026): у смарта портала таких полей нет, у заявки тоже.
+ */
+describe('InitDealUseCase: поля следующего периода при перезаключении', () => {
+    const renewalDto: InitDealDto = { ...dto, flow: 'renewal' };
+    const rows = JSON.stringify({
+        schemaVersion: 2,
+        documents: {
+            contractFields: {
+                contract_present_start: '2027-01-01',
+                contract_present_end: '2027-02-01',
+                contract_start: '2020-01-01',
+                no_such_field: 'x',
+            },
+        },
+    });
+    const renewal: NonNullable<HarnessOptions['renewal']> = {
+        smartItem: { id: SMART_ID, ufCrm1Start: '2027-03-01' },
+        smartFields: { contract_start: 'ufCrm1Start' },
+        dealFields: {
+            contract_start: 'START',
+            contract_present_start: 'PRESENT_START',
+            contract_present_end: 'PRESENT_END',
+        },
+        snapshot: { rows },
+    };
+    const run = async (over: Partial<typeof renewal> = {}, rpa = {}) => {
+        const h = harness({
+            rpa: { [F('service_offer_smart')]: SMART_ID, ...rpa },
+            renewal: { ...renewal, ...over },
+        });
+        const result = await h.useCase.execute(renewalDto);
+        const [values] = h.bitrix.deal.set.mock.calls[0] as unknown as [
+            Record<string, unknown>,
+        ];
+        return { h, result, values };
+    };
+
+    let warn: jest.SpyInstance;
+    beforeEach(() => {
+        warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+        jest.spyOn(Logger.prototype, 'log').mockImplementation();
+    });
+    afterEach(() => jest.restoreAllMocks());
+
+    it('поля без места на смарте берутся из слепка периода', async () => {
+        const { h, result, values } = await run();
+
+        expect(result).toEqual({ status: 'created', dealId: NEW_DEAL });
+        expect(h.innerDeal.findByServiceSmartId).toHaveBeenCalledWith(
+            DOMAIN,
+            SMART_ID,
+        );
+        expect(values).toEqual(
+            expect.objectContaining({
+                UF_CRM_PRESENT_START: '2027-01-01',
+                UF_CRM_PRESENT_END: '2027-02-01',
+                // значение смарта слепок не перетирает
+                UF_CRM_START: '2027-03-01',
+            }),
+        );
+    });
+
+    it('поле есть и заполнено в заявке: остаётся значение заявки', async () => {
+        const { values } = await run(
+            { rpaFields: { contract_present_start: 'UF_RPA_9_GIFT' } },
+            { UF_RPA_9_GIFT: '2027-01-15' },
+        );
+
+        expect(values.UF_CRM_PRESENT_START).toBe('2027-01-15');
+        expect(values.UF_CRM_PRESENT_END).toBe('2027-02-01');
+    });
+
+    it('поле на смарте есть и пусто: старое значение слепка не возвращается', async () => {
+        const { values } = await run({
+            smartItem: { id: SMART_ID, ufCrm1Start: '2027-03-01' },
+            smartFields: {
+                contract_start: 'ufCrm1Start',
+                contract_present_start: 'ufCrm1PresentStart',
+            },
+        });
+
+        expect(values.UF_CRM_PRESENT_START).toBeFalsy();
+        expect(values.UF_CRM_PRESENT_END).toBe('2027-02-01');
+    });
+
+    it('слепок не прочитался: сделка создана без этих полей', async () => {
+        const { result, values } = await run({
+            snapshot: new Error('база недоступна'),
+        });
+
+        expect(result.status).toBe('created');
+        expect(values).not.toHaveProperty('UF_CRM_PRESENT_START');
+        expect(warn).toHaveBeenCalledWith(
+            expect.stringContaining('база недоступна'),
+        );
+    });
+
+    it('поставка из отдела продаж: слепок периода не читается', async () => {
+        const h = harness();
+
+        await h.useCase.execute(dto);
+
+        expect(h.innerDeal.findByServiceSmartId).not.toHaveBeenCalled();
+    });
+});
 
 describe('InitDealUseCase: идемпотентность', () => {
     let warn: jest.SpyInstance;

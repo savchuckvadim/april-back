@@ -5,6 +5,11 @@ import type { SupplyReportPdfTheme } from '../style/supply-report-pdf-style.regi
 export const PAGE_MARGIN = 57;
 /** Ширина колонки подписей у строк «поле — значение» (5 см). */
 export const LABEL_WIDTH = 142;
+/**
+ * Верхний ряд в две колонки: ширина колонки (остаток строки — промежуток) и
+ * подпись внутри неё. В подпись одной строкой входит «Дата и номер договора».
+ */
+export const TOP_COLUMN = { width: '48%', label: 106 } as const;
 /** Нижнее поле: под номер страницы. */
 const PAGE_BOTTOM = 62;
 
@@ -24,6 +29,23 @@ export const CONTACT_COLUMNS = {
     status: '22%',
     comment: '26%',
 } as const;
+
+/**
+ * Колонка подписей. Место под неё держит отступ значения, поэтому значение
+ * стоит в своей колонке и без подписи, и на следующем листе, куда уходит
+ * только продолжение длинного текста.
+ */
+const labelBox = (width: number) =>
+    ({ width, marginRight: -width, paddingRight: 6, flexShrink: 0 }) as const;
+
+/** Колонка значений: остаток строки за колонкой подписей. */
+const valueBox = (labelWidth: number) =>
+    ({
+        flexGrow: 1,
+        flexShrink: 1,
+        flexBasis: 0,
+        marginLeft: labelWidth,
+    }) as const;
 
 const cache = new WeakMap<
     SupplyReportPdfTheme,
@@ -90,19 +112,13 @@ const buildStyles = ({
         },
 
         fieldRow: { flexDirection: 'row', marginBottom: 3.5 },
-        fieldLabel: {
-            width: LABEL_WIDTH,
-            flexShrink: 0,
+        fieldLabel: { ...labelBox(LABEL_WIDTH), color: colors.muted },
+        fieldValue: valueBox(LABEL_WIDTH),
+        fieldLabelNarrow: {
+            ...labelBox(TOP_COLUMN.label),
             color: colors.muted,
         },
-        fieldValue: { flexGrow: 1, flexShrink: 1, flexBasis: 0 },
-        // значение без подписи стоит в той же колонке, что остальные
-        fieldValueBare: {
-            flexGrow: 1,
-            flexShrink: 1,
-            flexBasis: 0,
-            marginLeft: LABEL_WIDTH,
-        },
+        fieldValueNarrow: valueBox(TOP_COLUMN.label),
         line: { marginBottom: 3.5 },
 
         tableHead: {
@@ -138,6 +154,11 @@ const buildStyles = ({
         totalLabel: { width: 170, textAlign: 'right', paddingRight: 8 },
         totalValue: { width: 80, textAlign: 'right' },
         strong: { fontWeight: 'bold' },
+
+        topRow: { flexDirection: 'row' },
+        topColumn: { width: TOP_COLUMN.width },
+        // отступ держит колонку справа и на листе, где левая уже закончилась
+        topColumnRight: { marginLeft: 'auto' },
 
         columns: { flexDirection: 'row' },
         column: { width: '50%', paddingRight: 10 },

@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 
 import { InitSupplyDto } from '../../dto/init-supply.dto';
+import type { FormFile } from '../../lib/form-files';
 import { buildInitSupplyFlowFields } from '../../lib/init-supply-flow-fields';
 import { buildVariantLinksField } from '../../lib/init-supply-variants';
 import { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
@@ -25,7 +26,9 @@ export class InitSupplyRpaFieldsService {
         PortalModel: PortalModel,
         bitrix: BitrixService,
         /** Полный список контактов клиента для `rpa_crm_contacts`. */
-        contactIds?: readonly number[],
+        contactIds: readonly number[],
+        /** Договор и счёт из формы, уже с содержимым. */
+        formFiles: readonly FormFile[],
     ) {
         // название заявки, галка «Перезаключение» и тип договора: по ним отдел
         // сервиса отличает поставку от перезаключения и фильтрует заявки
@@ -50,9 +53,10 @@ export class InitSupplyRpaFieldsService {
         const bxDealItemsRpaValues =
             await this.initSupplyRpaPbxItemsFieldsService.get(dto, PortalModel);
         const supplyReportRpaValues =
-            await this.initSupplyRpaSupplyReportFieldsService.get(
+            this.initSupplyRpaSupplyReportFieldsService.get(
                 dto,
                 PortalModel,
+                formFiles,
             );
         const bxrqValues = await this.initSupplyRpaRqFieldsService.get(
             dto,

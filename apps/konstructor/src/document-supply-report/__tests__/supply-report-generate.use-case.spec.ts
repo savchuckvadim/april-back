@@ -10,6 +10,7 @@ import { SupplyReportTemplateService } from '../services/template/supply-report-
 import { SupplyReportTemplateSourceService } from '../services/template/supply-report-template-source.service';
 import { SupplyReportPdfBuildService } from '../direct-pdf/services/supply-report-pdf-build.service';
 import { GenerateUseCase } from '../use-cases/generate.use-case';
+import { ErPacketCatalogService } from '../../document-generate/infoblocks/er-packet-catalog.service';
 
 jest.mock('../services/bitrix/supply-report-bitrix.service');
 
@@ -20,6 +21,7 @@ jest.mock('../services/bitrix/supply-report-bitrix.service');
 describe('GenerateUseCase: формат отчёта о поставке', () => {
     const YEAR = '2026';
     const templateData = { bx_deal: '10500' };
+    const erPackets = [{ name: 'Пакет ЭР', ers: [{ name: 'ЭР. Налоги' }] }];
 
     const bitrix = { domain: 'gsr.bitrix24.ru' };
 
@@ -99,8 +101,25 @@ describe('GenerateUseCase: формат отчёта о поставке', () =>
             {
                 get: jest.fn().mockReturnValue('https://api.example.test'),
             } as unknown as ConfigService,
+            {
+                getPackets: jest.fn().mockResolvedValue(erPackets),
+            } as unknown as ErPacketCatalogService,
         );
     });
+
+    it.each([SupplyReportFormat.DOCX, SupplyReportFormat.PDF])(
+        'format=%s: данные отчёта собираются с пакетами ЭР каталога',
+        async format => {
+            const request = dto({ format });
+
+            await useCase.execute(request);
+
+            expect(dataService.prepareTemplateData).toHaveBeenCalledWith(
+                request,
+                erPackets,
+            );
+        },
+    );
 
     it('без format: Word по шаблону и PDF-копия через LibreOffice, как раньше', async () => {
         const result = await useCase.execute(dto());

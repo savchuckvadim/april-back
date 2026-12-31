@@ -4,9 +4,9 @@ import type { SupplyReportPdfModel } from '../model/supply-report-pdf.model';
 import type { SupplyReportPdfTheme } from '../style/supply-report-pdf-style.registry';
 import { SupplyReportContacts } from './SupplyReportContacts';
 import { SupplyReportContent } from './SupplyReportContent';
-import { SupplyReportFieldsSection } from './SupplyReportFieldsSection';
 import { SupplyReportProducts } from './SupplyReportProducts';
 import { SupplyReportSection } from './SupplyReportSection';
+import { SupplyReportTopRow } from './SupplyReportTopRow';
 import { supplyReportStyles } from './supply-report-pdf.styles';
 
 export interface SupplyReportPdfDocumentProps {
@@ -41,16 +41,10 @@ export const SupplyReportPdfDocument: FC<SupplyReportPdfDocumentProps> = ({
                         <Text style={styles.subtitle}>{model.subtitle}</Text>
                     ) : null}
 
-                    <SupplyReportFieldsSection
-                        section={model.sale}
-                        theme={theme}
-                    />
-                    <SupplyReportFieldsSection
-                        section={model.client}
-                        theme={theme}
-                    />
-                    <SupplyReportFieldsSection
-                        section={model.contract}
+                    <SupplyReportTopRow
+                        sale={model.sale}
+                        client={model.client}
+                        contract={model.contract}
                         theme={theme}
                     />
                     <SupplyReportProducts

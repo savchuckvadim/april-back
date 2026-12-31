@@ -204,6 +204,31 @@ export class InfoblockPrismaRepository implements InfoblockRepository {
         );
     }
 
+    async findPackagesByGroup(groupCode: string): Promise<InfoblockEntity[]> {
+        const packages = await this.prisma.infoblock.findMany({
+            where: { group: { code: groupCode } },
+            include: {
+                infoblock_package_package_idToinfoblocks: {
+                    orderBy: { id: 'asc' },
+                    include: {
+                        infoblocks_infoblock_package_infoblock_idToinfoblocks: true,
+                    },
+                },
+            },
+        });
+
+        return packages.map(item => {
+            const entity = createInfoblockEntityFromPrisma(item);
+            entity.packageInfoblocks =
+                item.infoblock_package_package_idToinfoblocks.map(pkg =>
+                    createInfoblockEntityFromPrisma(
+                        pkg.infoblocks_infoblock_package_infoblock_idToinfoblocks,
+                    ),
+                );
+            return entity;
+        });
+    }
+
     async findManyWithRelations(): Promise<InfoblockEntity[] | null> {
         const infoblocks = await this.prisma.infoblock.findMany({
             include: {

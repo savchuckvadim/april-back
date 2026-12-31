@@ -47,9 +47,12 @@ export class InitSupplyRpaPbxItemsFieldsService {
             throw new Error('Rpa not found');
         }
         for (const key in bxCompanyItems) {
-            const pbxItem = bxCompanyItems[key] as EntityFormFieldDto;
+            const pbxItem = bxCompanyItems[key] as
+                | EntityFormFieldDto
+                | undefined;
 
-            if (pbxItem.current) {
+            // поле не пришло: у экземпляра DTO ключ есть, значения нет
+            if (pbxItem?.current) {
                 const fieldResult = this.processPbxEntityField(
                     pbxItem,
                     PortalModel,
@@ -73,7 +76,8 @@ export class InitSupplyRpaPbxItemsFieldsService {
 
         const enumValues = Object.values(PbxDealEnum);
         for (const key in bxDealItems) {
-            const pbxItem = bxDealItems[key] as EntityFormFieldDto;
+            const pbxItem = bxDealItems[key] as EntityFormFieldDto | undefined;
+            if (!pbxItem) continue;
             const isTargetField = enumValues.includes(
                 pbxItem.field.code as PbxDealEnum,
             );

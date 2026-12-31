@@ -287,12 +287,15 @@ export class KonstructorInvoiceGenerateUseCase {
         );
     }
 
-    /** Номер, который сменили или взяли у нумератора, пишем в поле сделки. */
+    /**
+     * Номер, который сменили или взяли у нумератора, пишем в поле сделки. У
+     * следующего периода отдела сервиса там номер действующего комплекта.
+     */
     private async writeDealNumber(
         dto: KonstructorInvoiceGenerateDto,
         numbering: InvoiceNumbering,
     ): Promise<StepResult> {
-        if (!numbering.renumbered) return { warnings: [] };
+        if (!numbering.renumbered || dto.isNextPeriod) return { warnings: [] };
         const result = await this.builder.writeDealNumber(
             dto.domain,
             dto.dealId,

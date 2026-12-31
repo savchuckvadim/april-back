@@ -239,8 +239,13 @@ export class OfferWordMultiGenerateUseCase {
                 );
 
                 // счёт собран и записан в сделку: сменённый сторожем номер
-                // можно писать в поле сделки (раньше номер там делать нечего)
-                if (numbering.renumbered && buildResult.invoices.length > 0) {
+                // можно писать в поле сделки (раньше номер там делать нечего);
+                // у следующего периода там номер действующего комплекта
+                if (
+                    numbering.renumbered &&
+                    buildResult.invoices.length > 0 &&
+                    !dto.isNextPeriod
+                ) {
                     await this.numberGuard.writeDealNumber(
                         domain,
                         dealId,

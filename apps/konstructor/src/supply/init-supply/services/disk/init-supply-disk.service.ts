@@ -4,6 +4,7 @@ import {
     IDealFolderFile,
 } from '@app/konstructor/offer-word/services/bitrix/bitrix-document-save-flow.service';
 import { InitSupplyDto } from '../../dto/init-supply.dto';
+import type { FormFile } from '../../lib/form-files';
 import { buildDiskFolderName } from '../../lib/init-supply-disk';
 import { InitSupplyFileService } from '../file/init-supply-file.service';
 
@@ -13,6 +14,8 @@ export interface InitSupplyDiskParams {
     rpaId?: number;
     /** Имя подпапки, когда заявки нет (облегчённая передача в сервис). */
     subfolder?: string;
+    /** Файлы формы, уже скачанные для заявки: второй раз их не качаем. */
+    formFiles?: readonly FormFile[];
 }
 
 export interface InitSupplyDiskResult {
@@ -30,7 +33,8 @@ const reasonOf = (error: unknown): string =>
 /**
  * Документы заявки поставки на Диске Битрикса: в папке сделки подпапка
  * `Поставка {id заявки}` (`Перезаключение {id заявки}`), в ней отчёт о
- * поставке и все файлы менеджера (договоры, счета).
+ * поставке и все файлы менеджера (договоры, счета): приложенные в форме и
+ * взятые по ссылке из сделки или смарта.
  *
  * Диск — дополнение к файловым полям заявки: исключений сервис наружу не
  * отдаёт, сбой записывается в лог и в `warning`, заявка живёт дальше.
@@ -59,7 +63,11 @@ export class InitSupplyDiskService {
         }
 
         const problems: string[] = [];
-        const files = await this.collectFiles(dto, problems);
+        const files = await this.collectFiles(
+            dto,
+            params.formFiles ?? [],
+            problems,
+        );
         if (files.length === 0) {
             return this.failed(
                 where,
@@ -106,10 +114,12 @@ export class InitSupplyDiskService {
     /**
      * Что кладём: отчёт о поставке (тот же файл по ссылке `dto.file`, что идёт
      * в поле `current_supply`) и все файлы менеджера. Файлов с одним `code`
-     * может быть несколько, на Диск идут все.
+     * может быть несколько, на Диск идут все. Файлы по ссылке добавляются к
+     * ним; тот же файл, что уже приложен в форме, второй раз не кладётся.
      */
     private async collectFiles(
         dto: InitSupplyDto,
+        formFiles: readonly FormFile[],
         problems: string[],
     ): Promise<IDealFolderFile[]> {
         const files: IDealFolderFile[] = [];
@@ -129,6 +139,12 @@ export class InitSupplyDiskService {
         for (const file of dto.files ?? []) {
             if (file.base64) {
                 files.push({ name: file.filename, content: file.base64 });
+            }
+        }
+        for (const { isLinked, value } of formFiles) {
+            const [name, content] = value;
+            if (isLinked && !files.some(file => file.content === content)) {
+                files.push({ name, content });
             }
         }
         return files;

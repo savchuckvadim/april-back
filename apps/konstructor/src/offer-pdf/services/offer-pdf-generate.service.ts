@@ -254,8 +254,13 @@ export class OfferPdfGenerateService {
         // без записи в сделку, например при saveToDeal: false, ничего не уходит)
         if (attached) {
             // счёт собран и записан в сделку: сменённый сторожем номер можно
-            // писать в поле сделки (при сбое сборки номера в сделке нет)
-            if (numbering.renumbered && invoices.length > 0) {
+            // писать в поле сделки (при сбое сборки номера в сделке нет); у
+            // следующего периода там номер действующего комплекта
+            if (
+                numbering.renumbered &&
+                invoices.length > 0 &&
+                !dto.isNextPeriod
+            ) {
                 await this.numberGuard.writeDealNumber(
                     dto.domain,
                     dto.dealId,

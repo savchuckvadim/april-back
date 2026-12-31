@@ -190,6 +190,66 @@ describe('SupplyReportDataService.prepareTemplateData', () => {
         expect(data.prepayment_sum).toBe(5401.2);
     });
 
+    describe('пакеты энциклопедий решений', () => {
+        const spec = (code: string, value: string) => ({
+            code,
+            value,
+            contractType: [CONTRACT_LTYPE.ABON],
+        });
+        const BUH = 'Пакет ЭР для бухгалтера';
+        const LAW = 'Пакет ЭР для юриста';
+        const catalog = [
+            { name: BUH, ers: [{ name: 'ЭР. Налоги' }, { name: 'ЭР. Кадры' }] },
+            { name: LAW, ers: [{ name: 'ЭР. Госзакупки' }] },
+        ];
+        const request = (packets: string, inPackets = '') =>
+            dto({
+                supply: undefined,
+                contractSpecificationState: {
+                    items: [
+                        spec('specification_iblocks', 'НПА'),
+                        spec('specification_ers_packets', packets),
+                        spec('specification_ers_in_packets', inPackets),
+                    ],
+                },
+            });
+
+        it('состав каждого пакета напечатан под его названием', () => {
+            const data = service.prepareTemplateData(
+                request(`${BUH}, ${LAW}`),
+                catalog,
+            );
+
+            expect(data.complect_fields_left).toBe(
+                `НПА\n${BUH}: \nЭР. Налоги\nЭР. Кадры\n${LAW}: \nЭР. Госзакупки\n`,
+            );
+        });
+
+        it('отдельная ЭР стоит раньше пакета: его составом она не читается', () => {
+            expect(
+                service.prepareTemplateData(
+                    request(BUH, 'ЭР. Налоги\nЭР. Банкротство'),
+                    catalog,
+                ).complect_fields_left,
+            ).toBe(`НПА\nЭР. Банкротство\n${BUH}: \nЭР. Налоги\nЭР. Кадры\n`);
+        });
+
+        it('пакетов нет: отдельная ЭР напечатана один раз', () => {
+            expect(
+                service.prepareTemplateData(
+                    request('', 'ЭР. Банкротство'),
+                    catalog,
+                ).complect_fields_left,
+            ).toBe('НПА\nЭР. Банкротство\n');
+        });
+
+        it('состав неизвестен: одно название, пустых строк нет', () => {
+            expect(
+                service.prepareTemplateData(request(BUH)).complect_fields_left,
+            ).toBe(`НПА\n${BUH}\n`);
+        });
+    });
+
     it('форму отчёта раскладывает по кодам, у селекта берёт название пункта', () => {
         const data = service.prepareTemplateData(dto());
 
