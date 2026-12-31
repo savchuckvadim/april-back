@@ -430,26 +430,39 @@ describe('OfferWordMultiGenerateUseCase: сторож номера счёта', 
         );
     });
 
-    it('следующий период отдела сервиса: новый номер в ответе, сделка не тронута', async () => {
-        const ctx = await setup();
-        const { useCase, numberGuard, saveDocuments, build } = ctx;
-        numberGuard.decide.mockResolvedValueOnce({
-            number: '16',
-            renumbered: true,
-            previousNumber: '15',
-            warning: null,
-        });
-        const invoices = [invoiceOf('16')];
-        build.mockResolvedValueOnce({ ...buildResult, invoices });
-        saveDocuments.mockResolvedValueOnce(savedWith(invoices, [700, 701]));
+    it.each([
+        ['номер пишется в его элемент', 77],
+        ['элемента в запросе нет: номер только в ответе', undefined],
+    ])(
+        'следующий период отдела сервиса, сделка не тронута: %s',
+        async (_title, serviceSmartId) => {
+            const ctx = await setup();
+            const { useCase, numberGuard, saveDocuments, build } = ctx;
+            numberGuard.decide.mockResolvedValueOnce({
+                number: '16',
+                renumbered: true,
+                previousNumber: '15',
+                warning: null,
+            });
+            const invoices = [invoiceOf('16')];
+            build.mockResolvedValueOnce({ ...buildResult, invoices });
+            saveDocuments.mockResolvedValueOnce(
+                savedWith(invoices, [700, 701]),
+            );
+            const dto = Object.assign(withInvoice(ctx), {
+                isNextPeriod: true,
+                serviceSmartId,
+            });
 
-        const result = await useCase.execute(
-            Object.assign(withInvoice(ctx), { isNextPeriod: true }),
-        );
+            const result = await useCase.execute(dto);
 
-        expect(result.invoiceNumber).toBe('16');
-        expect(numberGuard.writeDealNumber).not.toHaveBeenCalled();
-    });
+            expect(result.invoiceNumber).toBe('16');
+            expect(numberGuard.writeDealNumber).not.toHaveBeenCalled();
+            expect(numberGuard.writeNextPeriodNumber.mock.calls).toEqual(
+                serviceSmartId ? [[dto.domain, serviceSmartId, '16']] : [],
+            );
+        },
+    );
 
     it('сборка упала: новый номер в поле сделки не пишется', async () => {
         const ctx = await setup();

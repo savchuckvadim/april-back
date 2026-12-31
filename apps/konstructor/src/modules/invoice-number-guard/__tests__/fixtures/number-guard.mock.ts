@@ -28,4 +28,7 @@ export const makeNumberGuardMock = (decision?: InvoiceNumberDecision) => ({
     writeDealNumber: jest.fn(() =>
         Promise.resolve({ written: true, reason: 'записано' }),
     ),
+    writeNextPeriodNumber: jest.fn(() =>
+        Promise.resolve({ written: true, reason: 'записано' }),
+    ),
 });

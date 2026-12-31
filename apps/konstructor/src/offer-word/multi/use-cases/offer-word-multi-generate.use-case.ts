@@ -103,6 +103,28 @@ export class OfferWordMultiGenerateUseCase {
     }
 
     /**
+     * Сменённый номер — в поле сделки, а у следующего периода отдела сервиса в
+     * его элемент смарта: в сделке там номер действующего комплекта. Ответа
+     * очереди конструктор не ждёт, поэтому пишет сервер. Элемента в запросе нет
+     * (прежний фронт) — номер остаётся в документе и в журнале.
+     */
+    private async writeNewNumber(
+        dto: OfferWordMultiGenerateDto,
+        dealId: number,
+        number: string,
+    ): Promise<void> {
+        if (!dto.isNextPeriod) {
+            await this.numberGuard.writeDealNumber(dto.domain, dealId, number);
+        } else if (dto.serviceSmartId) {
+            await this.numberGuard.writeNextPeriodNumber(
+                dto.domain,
+                dto.serviceSmartId,
+                number,
+            );
+        }
+    }
+
+    /**
      * Стадия `cvar_offer` участникам КП (README lifecycle, п.1): точка одна —
      * ручка генерации, она знает итоговый состав. Best-effort: сбой стадий не
      * ломает КП, он уже сохранён в Битрикс.
@@ -239,18 +261,9 @@ export class OfferWordMultiGenerateUseCase {
                 );
 
                 // счёт собран и записан в сделку: сменённый сторожем номер
-                // можно писать в поле сделки (раньше номер там делать нечего);
-                // у следующего периода там номер действующего комплекта
-                if (
-                    numbering.renumbered &&
-                    buildResult.invoices.length > 0 &&
-                    !dto.isNextPeriod
-                ) {
-                    await this.numberGuard.writeDealNumber(
-                        domain,
-                        dealId,
-                        numbering.number,
-                    );
+                // можно писать в её поле (раньше номер там делать нечего)
+                if (numbering.renumbered && buildResult.invoices.length > 0) {
+                    await this.writeNewNumber(dto, dealId, numbering.number);
                 }
 
                 // документы в сделке и в таймлайне: сообщаем о них потоку продаж

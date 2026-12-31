@@ -94,6 +94,7 @@ const setup = async (
         refs?: InvoiceProviderRefs | null;
         versions?: (number: string) => IssuedInvoice[];
         dealUpdate?: jest.Mock;
+        itemUpdate?: jest.Mock;
         fieldExists?: boolean;
         /** Что отдаёт нумератор счетов; null — нумератора нет. */
         counterNumber?: string | null;
@@ -130,15 +131,31 @@ const setup = async (
         ),
     };
     const dealUpdate = options.dealUpdate ?? jest.fn().mockResolvedValue({});
+    const itemUpdate = options.itemUpdate ?? jest.fn().mockResolvedValue({});
     const portal = {
         getEntityFieldByCode: jest.fn(() =>
             options.fieldExists === false ? null : { code: 'invoice_number' },
         ),
         getFieldBitrixId: jest.fn(() => 'UF_CRM_INVOICE_NUMBER'),
+        getSmartByType: jest.fn(() => ({
+            entityTypeId: 1042,
+            bitrixfields:
+                options.fieldExists === false
+                    ? []
+                    : [
+                          {
+                              code: 'invoice_number',
+                              bitrixCamelId: 'ufCrm11InvoiceNumber',
+                          },
+                      ],
+        })),
     };
     const pbx = {
         init: jest.fn().mockResolvedValue({
-            bitrix: { deal: { update: dealUpdate } },
+            bitrix: {
+                deal: { update: dealUpdate },
+                item: { update: itemUpdate },
+            },
             PortalModel: portal,
         }),
     };
@@ -156,6 +173,7 @@ const setup = async (
         counter,
         pbx,
         dealUpdate,
+        itemUpdate,
         portal,
     };
 };
@@ -538,5 +556,45 @@ describe('InvoiceNumberGuardService.writeDealNumber', () => {
 
         expect(result.written).toBe(false);
         expect(ctx.pbx.init).not.toHaveBeenCalled();
+    });
+});
+
+describe('InvoiceNumberGuardService.writeNextPeriodNumber', () => {
+    it('пишет номер в элемент следующего периода, сделка не тронута', async () => {
+        const ctx = await setup();
+
+        const result = await ctx.guard.writeNextPeriodNumber(DOMAIN, 77, '16');
+
+        expect(result).toEqual({ written: true, reason: 'записано' });
+        expect(ctx.portal.getSmartByType).toHaveBeenCalledWith('service_offer');
+        expect(ctx.itemUpdate).toHaveBeenCalledWith(77, '1042', {
+            ufCrm11InvoiceNumber: '16',
+        });
+        expect(ctx.dealUpdate).not.toHaveBeenCalled();
+    });
+
+    it('поля на смарте нет: не записано, причина названа', async () => {
+        const ctx = await setup({ fieldExists: false });
+
+        const result = await ctx.guard.writeNextPeriodNumber(DOMAIN, 77, '16');
+
+        expect(result).toEqual({
+            written: false,
+            reason: 'поля нет на портале',
+        });
+        expect(ctx.itemUpdate).not.toHaveBeenCalled();
+    });
+
+    it('Битрикс отказал: не записано, исключения нет', async () => {
+        const ctx = await setup({
+            itemUpdate: jest.fn().mockRejectedValue(new Error('отказ')),
+        });
+
+        const result = await ctx.guard.writeNextPeriodNumber(DOMAIN, 77, '16');
+
+        expect(result).toEqual({
+            written: false,
+            reason: 'не записано: отказ',
+        });
     });
 });

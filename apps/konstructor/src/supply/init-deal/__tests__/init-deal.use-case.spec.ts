@@ -333,17 +333,24 @@ describe('InitDealUseCase: поля следующего периода при �
         expect(values.UF_CRM_PRESENT_END).toBe('2027-02-01');
     });
 
-    it('поле на смарте есть и пусто: старое значение слепка не возвращается', async () => {
+    it('поле установили на смарт позже и оно пустое: значение из слепка', async () => {
         const { values } = await run({
-            smartItem: { id: SMART_ID, ufCrm1Start: '2027-03-01' },
+            smartItem: {
+                id: SMART_ID,
+                ufCrm1Start: '2027-03-01',
+                ufCrm1PresentStart: null,
+                ufCrm1PresentEnd: '2027-02-15',
+            },
             smartFields: {
                 contract_start: 'ufCrm1Start',
                 contract_present_start: 'ufCrm1PresentStart',
+                contract_present_end: 'ufCrm1PresentEnd',
             },
         });
 
-        expect(values.UF_CRM_PRESENT_START).toBeFalsy();
-        expect(values.UF_CRM_PRESENT_END).toBe('2027-02-01');
+        expect(values.UF_CRM_PRESENT_START).toBe('2027-01-01');
+        // заполненное поле смарта слепок не перетирает
+        expect(values.UF_CRM_PRESENT_END).toBe('2027-02-15');
     });
 
     it('слепок не прочитался: сделка создана без этих полей', async () => {

@@ -421,6 +421,59 @@ export class InvoiceNumberGuardService {
         return result;
     }
 
+    /**
+     * Номер счёта следующего периода отдела сервиса — в поле его элемента
+     * смарта: так же, как `writeDealNumber` пишет в сделку, и с теми же
+     * правилами на случай сбоя.
+     */
+    async writeNextPeriodNumber(
+        domain: string,
+        smartId: number,
+        number: string,
+    ): Promise<DealNumberWrite> {
+        const result = await this.tryWriteNextPeriodNumber(
+            domain,
+            smartId,
+            number,
+        );
+        const text = `${domain}: номер счёта № ${number}, поле «${INVOICE_NUMBER_DEAL_FIELD}» следующего периода (элемент ${smartId}): ${result.reason}`;
+        if (result.written) {
+            this.logger.log(text);
+        } else {
+            this.logger.warn(text, { domain, onec: true });
+        }
+        return result;
+    }
+
+    private async tryWriteNextPeriodNumber(
+        domain: string,
+        smartId: number,
+        number: string,
+    ): Promise<DealNumberWrite> {
+        try {
+            const { bitrix, PortalModel: portal } = await this.pbx.init(domain);
+            const smart = portal.getSmartByType('service_offer');
+            const field = smart?.bitrixfields.find(
+                item => item.code === INVOICE_NUMBER_DEAL_FIELD,
+            );
+            if (!smart?.entityTypeId || !field?.bitrixCamelId) {
+                return { written: false, reason: 'поля нет на портале' };
+            }
+            await bitrix.item.update(
+                smartId,
+                // библиотека типизирует entityTypeId константой сделки
+                String(smart.entityTypeId) as never,
+                { [field.bitrixCamelId]: number },
+            );
+            return { written: true, reason: 'записано' };
+        } catch (error) {
+            return {
+                written: false,
+                reason: `не записано: ${reasonOf(error)}`,
+            };
+        }
+    }
+
     private async tryWriteDealNumber(
         domain: string,
         dealIdRaw: number | string | null | undefined,

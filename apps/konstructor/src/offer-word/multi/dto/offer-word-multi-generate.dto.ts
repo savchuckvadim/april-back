@@ -10,7 +10,10 @@ import {
 import { WordTemplate } from '@app/konstructor/modules/offer-template/word';
 import { ComplectCompositionDto } from '@app/konstructor/modules/inner-deal/dto/complect-composition.dto';
 import { DocumentVariantDto } from '@app/konstructor/document-generate/dto/document-variant/document-variant.dto';
-import { NextPeriodProperty } from '@app/konstructor/modules/invoice-number-guard/dto/next-period-field';
+import {
+    NextPeriodProperty,
+    NextPeriodSmartIdProperty,
+} from '@app/konstructor/modules/invoice-number-guard/dto/next-period-field';
 import {
     SalesDocumentPresentationDto,
     SalesFlowProperty,
@@ -57,6 +60,9 @@ export class OfferWordMultiGenerateDto extends OfferWordByTemplateGenerateDto {
 
     @NextPeriodProperty()
     isNextPeriod?: boolean;
+
+    @NextPeriodSmartIdProperty()
+    serviceSmartId?: number;
 }
 
 /** Ссылка на готовый документ в ответе. */

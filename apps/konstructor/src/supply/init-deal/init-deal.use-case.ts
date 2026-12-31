@@ -789,7 +789,8 @@ export class InitDealUseCase {
 
     /**
      * Поля следующего периода из слепка конструктора: те, которым на смарте
-     * портала нет места. Слепок не прочитался — сделка создаётся без них.
+     * портала нет места или не было, когда их вводили. Слепок не прочитался —
+     * сделка создаётся без них.
      */
     private async getKeptPeriodValues(
         ctx: InitDealContext,
@@ -804,9 +805,6 @@ export class InitDealUseCase {
             return buildKeptPeriodValues({
                 rows: snapshot?.rows,
                 portalDeal: ctx.portalDeal,
-                smartCodes: (
-                    ctx.offerServicePortalSmart?.bitrixfields ?? []
-                ).map(field => field.code),
                 alreadySet,
             });
         } catch (error) {

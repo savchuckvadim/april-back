@@ -1,6 +1,6 @@
 import { applyDecorators } from '@nestjs/common';
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsBoolean, IsOptional } from 'class-validator';
+import { IsBoolean, IsInt, IsOptional } from 'class-validator';
 
 /**
  * Признак `isNextPeriod` для DTO документов со счётом: КП и счёт следующего
@@ -17,4 +17,21 @@ export const NextPeriodProperty = (): PropertyDecorator =>
         }),
         IsOptional(),
         IsBoolean(),
+    );
+
+/**
+ * Элемент сервисного смарта для DTO документов, ответа которых конструктор не
+ * ждёт: КП в Word собирает очередь, и номер, который сменил сервер, больше
+ * некому записать в следующий период.
+ */
+export const NextPeriodSmartIdProperty = (): PropertyDecorator =>
+    applyDecorators(
+        ApiPropertyOptional({
+            type: Number,
+            example: 77,
+            description:
+                'Элемент сервисного смарта следующего периода (service_offer). Нужен вместе с `isNextPeriod`: номер счёта, который сменил сервер, пишется в поле этого элемента. Без него номер есть только в документе и в журнале счетов',
+        }),
+        IsOptional(),
+        IsInt(),
     );
