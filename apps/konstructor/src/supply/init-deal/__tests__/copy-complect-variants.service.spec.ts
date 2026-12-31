@@ -512,12 +512,12 @@ describe('CopyComplectVariantsService', () => {
                     documents: { periodVariants },
                 }),
             });
-            await prepared.copy();
+            const result = await prepared.copy();
             expect(prepared.findByServiceSmartId).toHaveBeenCalledWith(
                 'd.ru',
                 SERVICE_SMART_ID,
             );
-            return prepared;
+            return { ...prepared, result };
         };
 
         it('у копии набор периода; вариант, который в нём не открывали, едет со своим', async () => {
@@ -605,6 +605,41 @@ describe('CopyComplectVariantsService', () => {
                 200,
                 composition({ openVariantSmartId: 9001 }),
             );
+        });
+
+        it('вариант отклонён на следующий период, участников в заявке нет: он не едет и закрывается', async () => {
+            const { itemAdd, result } = await copyWith({
+                composition: composition(),
+                builds: [
+                    { variantSmartId: 5001, snapshot, productRows },
+                    { variantSmartId: 5002, snapshot, productRows },
+                ],
+                stages: [
+                    { variantSmartId: 5001, stage: 'cvar_rejected' },
+                    { variantSmartId: 5002, stage: 'cvar_supply' },
+                ],
+                isComplete: true,
+            });
+
+            expect(itemAdd).toHaveBeenCalledTimes(1);
+            expect(result).toMatchObject({
+                movedSourceIds: [5002],
+                notMovedSourceIds: [5001],
+            });
+        });
+
+        it('вариант завели в текущем периоде после сохранения следующего: он не едет', async () => {
+            const { itemAdd, result } = await copyWith({
+                composition: opened,
+                builds: [{ variantSmartId: 5001, snapshot, productRows }],
+                isComplete: true,
+            });
+
+            expect(itemAdd).toHaveBeenCalledTimes(1);
+            expect(result).toMatchObject({
+                movedSourceIds: [5001],
+                notMovedSourceIds: [5002],
+            });
         });
 
         it('слепок периода собирал прежний конструктор: едет то, что лежит в вариантах', async () => {

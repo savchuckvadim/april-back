@@ -1,4 +1,8 @@
 import {
+    COMPLECT_VARIANT_FINAL_STAGES,
+    type ComplectVariantStageCode,
+} from '@lib/portal-lib/pbx/pbx-complect-variant-smart';
+import {
     DEFAULT_COMPLECT_COMPOSITION,
     parseComplectComposition,
     type ComplectComposition,
@@ -27,6 +31,13 @@ export interface PeriodVariants {
     composition: ComplectComposition;
     /** Наборы по id элемента смарта «Варианты комплекта». */
     builds: ReadonlyMap<number, PeriodVariantBuild>;
+    /** Варианты, закрытые в следующем периоде («Отклонён»). */
+    closedIds: ReadonlySet<number>;
+    /**
+     * В `builds` все варианты периода: кого в списке нет, того завели в текущем
+     * периоде позже. false — конструктор писал слепок без списка вариантов.
+     */
+    isComplete: boolean;
 }
 
 const toId = (value: unknown): number | null => {
@@ -52,6 +63,15 @@ const readBuild = (raw: unknown): [number, PeriodVariantBuild][] => {
     ];
 };
 
+const readClosedId = (raw: unknown): number[] => {
+    const { variantSmartId, stage } = asSnapshotRecord(raw);
+    const id = toId(variantSmartId);
+    const isClosed = COMPLECT_VARIANT_FINAL_STAGES.includes(
+        stage as ComplectVariantStageCode,
+    );
+    return id !== null && isClosed ? [id] : [];
+};
+
 /**
  * Варианты следующего периода из его слепка; null — слепок собирал прежний
  * конструктор, у него набор варианта один на оба периода.
@@ -61,7 +81,8 @@ export const readSnapshotPeriodVariants = (
 ): PeriodVariants | null => {
     const { periodVariants } = readSnapshotDocuments(rows);
     if (!periodVariants) return null;
-    const { composition, builds } = asSnapshotRecord(periodVariants);
+    const { composition, builds, stages, isComplete } =
+        asSnapshotRecord(periodVariants);
     return {
         composition:
             parseComplectComposition(JSON.stringify(composition)) ??
@@ -69,5 +90,9 @@ export const readSnapshotPeriodVariants = (
         builds: new Map(
             (Array.isArray(builds) ? builds : []).flatMap(readBuild),
         ),
+        closedIds: new Set(
+            (Array.isArray(stages) ? stages : []).flatMap(readClosedId),
+        ),
+        isComplete: isComplete === true,
     };
 };

@@ -64,6 +64,28 @@ describe('readSnapshotPeriodVariants', () => {
         expect([...(period?.builds.keys() ?? [])]).toEqual([5003]);
     });
 
+    it('решения периода: закрытые варианты и полный ли список', () => {
+        const readBlock = (block: Record<string, unknown>) =>
+            readSnapshotPeriodVariants(rowsWith({ periodVariants: block }));
+        const decided = readBlock({
+            stages: [
+                { variantSmartId: 5001, stage: 'cvar_supply' },
+                { variantSmartId: '5002', stage: 'cvar_rejected' },
+                { variantSmartId: 0, stage: 'cvar_failed' },
+                { variantSmartId: 5003, stage: 'неизвестная' },
+                null,
+            ],
+            isComplete: true,
+        });
+
+        expect([...(decided?.closedIds ?? [])]).toEqual([5002]);
+        expect(decided?.isComplete).toBe(true);
+        expect(readBlock({ builds: [] })).toMatchObject({
+            closedIds: new Set(),
+            isComplete: false,
+        });
+    });
+
     it.each([
         ['слепка нет', null],
         ['битый JSON', '{'],

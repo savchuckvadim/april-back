@@ -18,6 +18,7 @@ import { InnerDealService } from '../../../modules/inner-deal/services/inner-dea
 import { parseComplectComposition } from '../../../modules/inner-deal/type/complect-composition.type';
 import {
     isFinalVariantStage,
+    selectPeriodVariants,
     selectVariantsToCopy,
 } from '../lib/select-variants-to-copy';
 
@@ -38,8 +39,9 @@ interface VariantsRoute {
     /** Префикс смарта из портальной схемы: `T416_`. */
     smartCrm: string;
     /**
-     * Перезаключение: наборы следующего периода встают на место наборов
-     * действующего комплекта. Нет — едет то, что лежит в самих вариантах.
+     * Перезаключение: кто едет, решает следующий период, и его наборы встают
+     * на место наборов действующего комплекта. Нет — едет то, что лежит в самих
+     * вариантах.
      */
     period: PeriodVariants | null;
 }
@@ -222,7 +224,10 @@ export class CopyComplectVariantsService {
             variants,
         );
         const participants = new Set(participantIds);
-        const selected = selectVariantsToCopy(candidates).filter(
+        const selected = selectPeriodVariants(
+            selectVariantsToCopy(candidates),
+            route.period,
+        ).filter(
             candidate =>
                 !participants.size || participants.has(candidate.sourceItemId),
         );
