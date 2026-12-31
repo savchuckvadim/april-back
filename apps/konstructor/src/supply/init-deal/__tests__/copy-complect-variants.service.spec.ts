@@ -470,6 +470,173 @@ describe('CopyComplectVariantsService', () => {
         expect(payload.productRows[0].id).toBeUndefined();
     });
 
+    describe('перезаключение: наборы следующего периода', () => {
+        const SERVICE_SMART_ID = 901;
+        const snapshot = { schemaVersion: 2, sets: {} };
+        const productRows = [{ productName: 'Гарант-Аналитик', price: 100 }];
+
+        const opened = composition({ openVariantSmartId: 5001 });
+
+        const prepare = (
+            targetVariants: Partial<BxDocumentDeal>[] = [],
+            source: ComplectComposition | null = opened,
+        ) => {
+            const bx = makeBitrix();
+            const inner = makeInnerDeal(
+                [{ smartId: 5001 }, { smartId: 5002 }],
+                targetVariants,
+                { source },
+            );
+            const findByServiceSmartId = jest.fn();
+            const service = new CopyComplectVariantsService(
+                bx.bitrix,
+                portalModelWith({ entityTypeId: ENTITY_TYPE_ID, crm: 'T416_' }),
+                {
+                    ...inner.innerDeal,
+                    findByServiceSmartId,
+                } as unknown as InnerDealService,
+            );
+            const copy = () =>
+                service.copy('d.ru', 100, 200, 7, [], SERVICE_SMART_ID);
+            return { ...bx, ...inner, findByServiceSmartId, copy };
+        };
+
+        const copyWith = async (
+            periodVariants: unknown,
+            source: ComplectComposition | null = opened,
+        ) => {
+            const prepared = prepare([], source);
+            prepared.findByServiceSmartId.mockResolvedValue({
+                rows: JSON.stringify({
+                    schemaVersion: 2,
+                    documents: { periodVariants },
+                }),
+            });
+            await prepared.copy();
+            expect(prepared.findByServiceSmartId).toHaveBeenCalledWith(
+                'd.ru',
+                SERVICE_SMART_ID,
+            );
+            return prepared;
+        };
+
+        it('у копии набор периода; вариант, который в нём не открывали, едет со своим', async () => {
+            const { rowList, rowSet, copySnapshot } = await copyWith({
+                composition: opened,
+                builds: [{ variantSmartId: 5001, snapshot, productRows }],
+            });
+
+            expect(rowSet.mock.calls).toEqual([
+                [{ ownerType: 'T416', ownerId: 9001, productRows }],
+                [
+                    {
+                        ownerType: 'T416',
+                        ownerId: 9002,
+                        productRows: [{ productName: 'Гарант' }],
+                    },
+                ],
+            ]);
+            // строки действующего комплекта нужны только второму
+            expect(rowList).toHaveBeenCalledTimes(1);
+            expect(
+                copySnapshot.mock.calls.map(([params]) => params as unknown),
+            ).toEqual([
+                expect.objectContaining({
+                    variantSmartId: 9001,
+                    rows: JSON.stringify(snapshot),
+                }),
+                expect.objectContaining({
+                    variantSmartId: 9002,
+                    rows: undefined,
+                }),
+            ]);
+        });
+
+        it('строк у набора периода нет: едут строки варианта', async () => {
+            const { rowList, rowSet } = await copyWith({
+                composition: opened,
+                builds: [{ variantSmartId: 5001, snapshot, productRows: [] }],
+            });
+
+            expect(rowList).toHaveBeenCalledTimes(2);
+            expect(rowSet).toHaveBeenCalledTimes(2);
+        });
+
+        it('режим и открытый вариант следующего периода, у действующего комплекта были другие', async () => {
+            const { updateSettings } = await copyWith({
+                composition: composition({
+                    mode: ComplectModeEnum.SINGLE_CONTRACT,
+                    openVariantSmartId: 5002,
+                }),
+                builds: [],
+            });
+
+            expect(updateSettings).toHaveBeenCalledWith(
+                'd.ru',
+                200,
+                composition({
+                    mode: ComplectModeEnum.SINGLE_CONTRACT,
+                    openVariantSmartId: 9002,
+                }),
+            );
+        });
+
+        it('в следующем периоде вариант не открыт: указатель действующего не переносится', async () => {
+            const { updateSettings } = await copyWith({
+                composition: composition(),
+                builds: [],
+            });
+
+            expect(updateSettings).toHaveBeenCalledWith(
+                'd.ru',
+                200,
+                expect.objectContaining({ openVariantSmartId: null }),
+            );
+        });
+
+        it('у сделки настроек сборки нет: вариант периода всё равно открыт', async () => {
+            const { updateSettings } = await copyWith(
+                { composition: opened, builds: [] },
+                null,
+            );
+
+            expect(updateSettings).toHaveBeenCalledWith(
+                'd.ru',
+                200,
+                composition({ openVariantSmartId: 9001 }),
+            );
+        });
+
+        it('слепок периода собирал прежний конструктор: едет то, что лежит в вариантах', async () => {
+            const { rowList, updateSettings } = await copyWith(undefined);
+
+            expect(rowList).toHaveBeenCalledTimes(2);
+            expect(updateSettings).toHaveBeenCalledWith(
+                'd.ru',
+                200,
+                expect.objectContaining({ openVariantSmartId: 9001 }),
+            );
+        });
+
+        it('слепок не прочитался: копий нет, шаг робота повторится', async () => {
+            const { copy, findByServiceSmartId, itemAdd } = prepare();
+            findByServiceSmartId.mockRejectedValue(
+                new Error('база недоступна'),
+            );
+
+            await expect(copy()).rejects.toThrow('база недоступна');
+            expect(itemAdd).not.toHaveBeenCalled();
+        });
+
+        it('варианты уже в новой сделке: слепок не читается', async () => {
+            const { copy, findByServiceSmartId } = prepare([{ smartId: 9001 }]);
+
+            await copy();
+
+            expect(findByServiceSmartId).not.toHaveBeenCalled();
+        });
+    });
+
     it('повторный прогон робота не плодит копии вариантов', async () => {
         const { bitrix, itemAdd } = makeBitrix();
         const service = new CopyComplectVariantsService(

@@ -51,6 +51,9 @@ export const buildInnerDealCopyData = (
     // копия варианта принадлежит СВОЕМУ элементу смарта на новой сделке —
     // иначе в строке остался бы id элемента исходной сделки
     data.smartId = overrides.variantSmartId ?? null;
+    if (overrides.rows) {
+        data.rows = overrides.rows;
+    }
 
     return data;
 };
@@ -64,6 +67,11 @@ export interface InnerDealCopyOverrides {
      * становится вариантом; не задан — обычным слепком сделки.
      */
     variantSmartId?: number | null;
+    /**
+     * Слепок со сборкой, который встаёт на место сборки источника: у варианта
+     * в следующем периоде отдела сервиса набор свой. Не задан — как у источника.
+     */
+    rows?: string | null;
 }
 
 /**

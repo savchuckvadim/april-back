@@ -1,7 +1,7 @@
-const asRecord = (value: unknown): Record<string, unknown> =>
-    typeof value === 'object' && value !== null && !Array.isArray(value)
-        ? (value as Record<string, unknown>)
-        : {};
+import {
+    asSnapshotRecord,
+    readSnapshotDocuments,
+} from './snapshot-documents.util';
 
 /**
  * Поля договора, которым на портале нет места в самом периоде: например, у
@@ -12,14 +12,7 @@ const asRecord = (value: unknown): Record<string, unknown> =>
 export const readSnapshotContractFields = (
     rows: string | null | undefined,
 ): Record<string, string> => {
-    if (!rows) return {};
-    let snapshot: Record<string, unknown>;
-    try {
-        snapshot = asRecord(JSON.parse(rows));
-    } catch {
-        return {};
-    }
-    const fields = asRecord(asRecord(snapshot.documents).contractFields);
+    const fields = asSnapshotRecord(readSnapshotDocuments(rows).contractFields);
     return Object.fromEntries(
         Object.entries(fields).flatMap(([code, value]) => {
             const text = typeof value === 'string' ? value.trim() : '';

@@ -122,6 +122,25 @@ describe('InnerDealService.copySnapshot', () => {
         expect(mocks.findPortalIdByDomain).not.toHaveBeenCalled();
     });
 
+    it('своя сборка вместо сборки источника, остальное как у него', async () => {
+        const mocks = makeMocks();
+        mocks.findSnapshot.mockResolvedValueOnce(sourceRow);
+
+        await makeService(mocks).copySnapshot({
+            domain: 'gsr.bitrix24.ru',
+            source: fromDeal,
+            targetDealId: 182895,
+            rows: '{"schemaVersion":2}',
+        });
+
+        expect(mocks.create).toHaveBeenCalledWith(
+            expect.objectContaining({
+                rows: '{"schemaVersion":2}',
+                currentComplect: '{"type":"prof"}',
+            }),
+        );
+    });
+
     it('источник-смарт ищется по домену и берётся самый свежий', async () => {
         const mocks = makeMocks();
         mocks.findByServiceSmartId.mockResolvedValue(sourceRow);

@@ -5,6 +5,7 @@ import { QueueNames } from '@lib/queue/constants/queue-names.enum';
 import { OrkHistoryBxListService } from '@lib/portal-lib/pbx/pbx-ork-history-bx-list';
 import { InitDealUseCase } from '../init-deal.use-case';
 import { InitDealDto } from '../dto/init-deal.dto';
+import { CopyComplectVariantsService } from '../services/copy-complect-variants.service';
 import { CopyInnerDealService } from '../services/copy-inner-deal.service';
 import { InitDealProgressStore } from '../services/init-deal-progress.store';
 import { InnerDealService } from '../../../modules/inner-deal/services/inner-deal.service';
@@ -362,6 +363,28 @@ describe('InitDealUseCase: поля следующего периода при �
         expect(values).not.toHaveProperty('UF_CRM_PRESENT_START');
         expect(warn).toHaveBeenCalledWith(
             expect.stringContaining('база недоступна'),
+        );
+    });
+
+    it('вариантам передаётся элемент следующего периода: наборы лежат в его слепке', async () => {
+        const copy = jest
+            .spyOn(CopyComplectVariantsService.prototype, 'copy')
+            .mockResolvedValue({
+                found: 0,
+                selected: 0,
+                copied: 0,
+                movedSourceIds: [],
+                notMovedSourceIds: [],
+            });
+        await run();
+
+        expect(copy).toHaveBeenCalledWith(
+            DOMAIN,
+            BASE_DEAL,
+            NEW_DEAL,
+            77,
+            [],
+            SMART_ID,
         );
     });
 
