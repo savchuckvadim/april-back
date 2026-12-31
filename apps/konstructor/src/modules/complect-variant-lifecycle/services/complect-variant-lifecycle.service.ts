@@ -29,27 +29,16 @@ export const isForwardMove = (
     return stageSort(target) > stageSort(current);
 };
 
-/** Отказ, который снимает заявка на поставку. «Успех» — факт прошлого, он остаётся. */
-const REOPENED_BY_SUPPLY: readonly ComplectVariantStageCode[] = [
-    COMPLECT_VARIANT_STAGE.REJECTED,
-    COMPLECT_VARIANT_STAGE.FAILED,
-];
+/** Отказ по варианту: следующий период может его снять. «Успех» — факт прошлого, он остаётся. */
+const isRefusal = (stage: ComplectVariantStageCode | null): boolean =>
+    stage === COMPLECT_VARIANT_STAGE.REJECTED ||
+    stage === COMPLECT_VARIANT_STAGE.FAILED;
 
-/**
- * Можно ли поставить участнику заявки «Поставку»: вперёд по воронке, как
- * обычно, и ещё из прежнего отказа.
- */
-export const isSupplyMove = (
-    current: ComplectVariantStageCode | null,
-    target: ComplectVariantStageCode,
-): boolean =>
-    (current !== null && REOPENED_BY_SUPPLY.includes(current)) ||
-    isForwardMove(current, target);
-
-/** Правило: можно ли с текущей стадии перейти на нужную. */
+/** Правило: можно ли элементу с текущей стадии перейти на нужную. */
 type StageMoveRule = (
     current: ComplectVariantStageCode | null,
     target: ComplectVariantStageCode,
+    itemId: number,
 ) => boolean;
 
 /** Итог перевода пачки вариантов на стадию. */
@@ -134,21 +123,27 @@ export class ComplectVariantLifecycleService {
     }
 
     /**
-     * Участники заявки на поставку → «Поставка». Прежний отказ («Отклонён»,
-     * «Не состоялся») снимается: раз вариант назван в заявке, менеджер вернул
-     * его в поставку, а закрытый перенос в новую сделку пропустит. Так бывает
-     * при перезаключении: стадии следующего периода хранит конструктор, и до
-     * заявки элемент смарта про возврат не знает. В остальном только вперёд.
+     * Участники поставки → «Поставка», только вперёд по воронке.
+     *
+     * `reopenedIds` — варианты, которые следующий период записал в работе: с
+     * них снимается и прежний отказ («Отклонён», «Не состоялся»), иначе перенос
+     * в новую сделку пропустит закрытый вариант. Стадии этого периода хранит
+     * конструктор, элемент смарта узнаёт про них с заявкой. Без записи отказ
+     * остаётся: стадии у конструктора могли не загрузиться, и отклонённый
+     * вариант попал в заявку как черновик.
      */
     async markSupply(
         domain: string,
         variantSmartIds: readonly number[],
+        reopenedIds: ReadonlySet<number> = new Set(),
     ): Promise<ComplectVariantLifecycleResult> {
         return this.markStage(
             domain,
             variantSmartIds,
             COMPLECT_VARIANT_STAGE.SUPPLY,
-            isSupplyMove,
+            (current, target, itemId) =>
+                isForwardMove(current, target) ||
+                (reopenedIds.has(itemId) && isRefusal(current)),
         );
     }
 
@@ -244,7 +239,7 @@ export class ComplectVariantLifecycleService {
                 // уже там: лишний update засоряет историю карточки
                 return false;
             }
-            if (!canMove(currentStage, stage)) {
+            if (!canMove(currentStage, stage, itemId)) {
                 this.logger.debug(
                     `Вариант ${itemId}: стадия ${currentStage ?? '?'} дальше ${stage} — не откатываем`,
                 );

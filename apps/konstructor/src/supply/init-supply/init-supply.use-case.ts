@@ -17,6 +17,7 @@ import { toTimelineCommentDirect } from '@lib/bitrix/consts/timeline.consts';
 import { InitSupplyResponseDto } from './dto/init-supply-response.dto';
 import { addRpaComment } from './services/rpa-timeline-comment/lib/rpa-comment.writer';
 import { ComplectVariantLifecycleService } from '../../modules/complect-variant-lifecycle';
+import { readSnapshotPeriodVariants } from '../../modules/inner-deal/lib/snapshot-period-variants.util';
 import { InnerDealService } from '../../modules/inner-deal/services/inner-deal.service';
 import { SalesDocumentFlowService } from '../../modules/sales-document-flow/services/sales-document-flow.service';
 import {
@@ -93,10 +94,11 @@ export class InitSupplyUseCase {
         }
         const rpaId = dto.rpa_id || rpaResponse?.id;
 
-        // Участники заявки → стадия «Поставка», прежний отказ снимается
-        // (README lifecycle). Остальные варианты сделки закрываются «Не
-        // состоялся»: в сервисную сделку переезжают только проданные. Запрос
-        // без вариантов ничего не двигает и не закрывает.
+        // Участники заявки → стадия «Поставка» (README lifecycle): только
+        // вперёд, прежний отказ снимает решение следующего периода. Остальные
+        // варианты сделки закрываются «Не состоялся»: в сервисную сделку
+        // переезжают только проданные. Запрос без вариантов ничего не двигает
+        // и не закрывает.
         const variantIds = participantVariantIds(dto);
         let closedVariantIds: number[] = [];
         if (variantIds.length) {
@@ -105,7 +107,11 @@ export class InitSupplyUseCase {
                 PortalModel,
             );
             try {
-                await lifecycle.markSupply(dto.domain, variantIds);
+                await lifecycle.markSupply(
+                    dto.domain,
+                    variantIds,
+                    await this.readPeriodActiveIds(dto),
+                );
             } catch (error) {
                 this.logger.warn(
                     `${dto.domain}: стадия «Поставка» вариантам не проставлена: ${error instanceof Error ? error.message : String(error)}`,
@@ -249,6 +255,33 @@ export class InitSupplyUseCase {
     private async publishSalesFlow(dto: InitSupplyDto): Promise<void> {
         if (dto.salesFlow !== true) return;
         await this.salesDocumentFlow.publish(buildSupplySalesFlow(dto));
+    }
+
+    /**
+     * Варианты, которые следующий период записал в работе (перезаключение,
+     * `serviceSmartId`). Best-effort: слепок не прочитался — пусто, прежний
+     * отказ остаётся, а заявка и стадии остальных участников идут дальше.
+     */
+    private async readPeriodActiveIds({
+        domain,
+        serviceSmartId,
+    }: InitSupplyDto): Promise<ReadonlySet<number>> {
+        if (!serviceSmartId) return new Set();
+        try {
+            const snapshot = await this.innerDealService.findByServiceSmartId(
+                domain,
+                serviceSmartId,
+            );
+            return (
+                readSnapshotPeriodVariants(snapshot?.rows)?.activeIds ??
+                new Set()
+            );
+        } catch (error) {
+            this.logger.warn(
+                `${domain}: слепок следующего периода ${serviceSmartId} не прочитан, прежний отказ с вариантов не снят: ${error instanceof Error ? error.message : String(error)}`,
+            );
+            return new Set();
+        }
     }
 
     /**

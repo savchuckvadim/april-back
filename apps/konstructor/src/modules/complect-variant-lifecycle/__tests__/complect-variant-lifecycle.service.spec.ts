@@ -200,7 +200,7 @@ describe('ComplectVariantLifecycleService', () => {
         expect(fields.stageId).toBe('DT1046_3:OFFER');
     });
 
-    it('участники заявки: отказ снимается, «Успех» и «Согласование» остаются', async () => {
+    it('участники, которых следующий период держит в работе: отказ снимается, «Успех» и «Согласование» остаются', async () => {
         const { bitrix, itemUpdate } = makeBitrix({
             7001: 'DT1046_3:REJECTED',
             7002: 'DT1046_3:FAILED',
@@ -209,9 +209,11 @@ describe('ComplectVariantLifecycleService', () => {
             7005: 'DT1046_3:APPROVAL',
         });
 
+        const ids = [7001, 7002, 7003, 7004, 7005];
         const result = await makeService(bitrix).markSupply(
             'd.ru',
-            [7001, 7002, 7003, 7004, 7005],
+            ids,
+            new Set(ids),
         );
 
         expect(result).toEqual({ requested: 5, moved: 3, skipped: 2 });
@@ -222,6 +224,31 @@ describe('ComplectVariantLifecycleService', () => {
             });
         }
     });
+
+    it.each([
+        ['решений следующего периода нет', undefined],
+        ['период решил только про соседа', new Set([7003])],
+    ])(
+        'участники, %s: отказ остаётся, вариант в работе идёт в «Поставку»',
+        async (_label, reopenedIds) => {
+            const { bitrix, itemUpdate } = makeBitrix({
+                7001: 'DT1046_3:REJECTED',
+                7002: 'DT1046_3:FAILED',
+                7003: 'DT1046_3:OFFER',
+            });
+
+            const result = await makeService(bitrix).markSupply(
+                'd.ru',
+                [7001, 7002, 7003],
+                reopenedIds,
+            );
+
+            expect(result).toEqual({ requested: 3, moved: 1, skipped: 2 });
+            expect(itemUpdate.mock.calls).toEqual([
+                [7003, ENTITY_TYPE_ID, { stageId: 'DT1046_3:SUPPLY' }],
+            ]);
+        },
+    );
 
     it('только вперёд: черновик → КП ставится, договор и закрытые остаются, порядок по sort', async () => {
         const { bitrix, itemUpdate } = makeBitrix({
