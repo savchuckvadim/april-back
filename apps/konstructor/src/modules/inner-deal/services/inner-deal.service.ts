@@ -345,6 +345,7 @@ export class InnerDealService {
     async findByDomain(domain: string): Promise<BxDocumentDeal[] | null> {
         return await this.innerDealRepository.findByDomain(domain);
     }
+    /** Слепок следующего периода: самый свежий, его же копирует copySnapshot. */
     async findByServiceSmartId(
         domain: string,
         serviceSmartId: number,
@@ -352,6 +353,7 @@ export class InnerDealService {
         return await this.innerDealRepository.findByServiceSmartId(
             domain,
             serviceSmartId,
+            'newest',
         );
     }
     async setOfferTemplate(

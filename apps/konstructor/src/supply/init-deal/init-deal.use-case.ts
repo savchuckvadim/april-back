@@ -6,6 +6,7 @@ import { InitDealDto, SupplyInitDealFlow } from './dto/init-deal.dto';
 import { SupplyDealFlowService } from './services/supply-deal-flow.service';
 import { resolveInitDealFlow } from './lib/resolve-init-deal-flow';
 import { INIT_DEAL_RPA_FIELD } from './lib/init-deal-rpa-fields';
+import { buildKeptPeriodValues } from './lib/kept-period-values';
 import {
     InitDealRpaRef,
     initDealRpaLink,
@@ -746,6 +747,10 @@ export class InitDealUseCase {
             );
             dealValues = { ...dealValues, ...dealValuesFromRpa };
         }
+        dealValues = {
+            ...dealValues,
+            ...(await this.getKeptPeriodValues(ctx, dealValues)),
+        };
 
         const targetCategoryDeal = portalDeal.categories.find(
             category => category.code === 'service_base',
@@ -780,6 +785,36 @@ export class InitDealUseCase {
             }
         }
         return dealValues;
+    }
+
+    /**
+     * Поля следующего периода из слепка конструктора: те, которым на смарте
+     * портала нет места. Слепок не прочитался — сделка создаётся без них.
+     */
+    private async getKeptPeriodValues(
+        ctx: InitDealContext,
+        alreadySet: Partial<IBXDeal>,
+    ): Promise<Partial<IBXDeal>> {
+        if (!ctx.serviceSmartId) return {};
+        try {
+            const snapshot = await this.innerDealService.findByServiceSmartId(
+                ctx.domain,
+                ctx.serviceSmartId,
+            );
+            return buildKeptPeriodValues({
+                rows: snapshot?.rows,
+                portalDeal: ctx.portalDeal,
+                smartCodes: (
+                    ctx.offerServicePortalSmart?.bitrixfields ?? []
+                ).map(field => field.code),
+                alreadySet,
+            });
+        } catch (error) {
+            this.logger.warn(
+                `init-deal ${ctx.domain}: слепок следующего периода ${ctx.serviceSmartId} не прочитан, поля без места на смарте не перенесены — ${(error as Error).message}`,
+            );
+            return {};
+        }
     }
 
     /** Отметка в заявке, без которой прогон обойдётся. */

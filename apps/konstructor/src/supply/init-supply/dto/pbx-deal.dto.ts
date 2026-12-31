@@ -1,6 +1,6 @@
 import { EntityFormFieldDto } from '@app/konstructor/document-generate/dto/entity-form-field/entity-form-field.dto';
 import { Type } from 'class-transformer';
-import { ValidateNested } from 'class-validator';
+import { IsObject, IsOptional, ValidateNested } from 'class-validator';
 
 /**
  * contract_end
@@ -20,8 +20,8 @@ export enum PbxDealEnum {
     garant_client_assigned_phone = 'garant_client_assigned_phone',
     // garant_client_assigned_email = 'garant_client_assigned_email',
 
-    // contract_present_start = 'contract_present_start',
-    // contract_present_end = 'contract_present_end',
+    contract_present_start = 'contract_present_start', //Период в подарок с
+    contract_present_end = 'contract_present_end', //Период в подарок по
 
     garant_client_email = 'garant_client_email',
     // supply_comment = 'supply_comment',
@@ -74,13 +74,15 @@ export class PbxDealDto {
     // @Type(() => EntityFormFieldDto)
     // [PbxDealEnum.garant_client_assigned_email]: EntityFormFieldDto;
 
-    // @ValidateNested()
-    // @Type(() => EntityFormFieldDto)
-    // [PbxDealEnum.contract_present_start]: EntityFormFieldDto;
+    // «Период в подарок» есть не на всех порталах: вместо поля приходит
+    // заглушка без id, и строгая проверка отменила бы всю заявку
+    @IsOptional()
+    @IsObject()
+    [PbxDealEnum.contract_present_start]?: EntityFormFieldDto;
 
-    // @ValidateNested()
-    // @Type(() => EntityFormFieldDto)
-    // [PbxDealEnum.contract_present_end]: EntityFormFieldDto;
+    @IsOptional()
+    @IsObject()
+    [PbxDealEnum.contract_present_end]?: EntityFormFieldDto;
 
     @ValidateNested()
     @Type(() => EntityFormFieldDto)
