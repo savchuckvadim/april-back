@@ -1,5 +1,9 @@
 import { SupplyReportPdfModelService } from '../direct-pdf/services/supply-report-pdf-model.service';
 import { createSupplyReportTemplateDataFixture } from './fixtures/supply-report-dto.fixture';
+import {
+    LICENCE_VARIANT,
+    TWO_COMPLECTS,
+} from './fixtures/supply-report-variants.fixture';
 
 const WITH_RQ = 'april-garant.bitrix24.ru';
 const WITHOUT_RQ = 'gsr.bitrix24.ru';
@@ -26,7 +30,7 @@ describe('SupplyReportPdfModelService', () => {
             model.client.title,
             model.contract.title,
             model.products.title,
-            model.content.title,
+            ...model.contents.map(({ title }) => title),
             model.contacts.title,
             model.notes.title,
         ]).toEqual([
@@ -128,8 +132,12 @@ describe('SupplyReportPdfModelService', () => {
     it('таблица товаров и итоги', () => {
         const { products } = service.build(data, WITH_RQ);
 
-        expect(products.rows).toHaveLength(3);
-        expect(products.rows[0]).toEqual({
+        // вариант один: подзаголовка в таблице нет
+        expect(products.groups).toHaveLength(1);
+        const [{ title, note, sum, rows }] = products.groups;
+        expect([title, note, sum]).toEqual(['', '', '']);
+        expect(rows).toHaveLength(3);
+        expect(rows[0]).toEqual({
             number: '1',
             name: 'Гарант-Главный Бухгалтер',
             supply: 'Проксима 5 ОД',
@@ -139,7 +147,7 @@ describe('SupplyReportPdfModelService', () => {
             measure: 'мес.',
             sum: '36511.00',
         });
-        expect(products.rows[1].supply).toBe('');
+        expect(rows[1].supply).toBe('');
         expect(products.totals).toEqual([
             {
                 label: 'Итого стоимость в месяц',
@@ -152,7 +160,9 @@ describe('SupplyReportPdfModelService', () => {
     });
 
     it('наполнение: правовая поддержка и две колонки, LT-сервисы', () => {
-        const { content } = service.build(data, WITH_RQ);
+        const {
+            contents: [content],
+        } = service.build(data, WITH_RQ);
 
         expect(content.legalSupport).toEqual({
             label: 'Правовая поддержка',
@@ -162,6 +172,52 @@ describe('SupplyReportPdfModelService', () => {
         expect(content.fields.right).toContain('Архивы ГАРАНТа');
         expect(content.legalTech.left).toContain('Бесплатный LT');
         expect(content.legalTech.right).toContain('Платный Пакет Legal Tech');
+    });
+
+    it('несколько вариантов: товары по вариантам, наполнение по комплектам', () => {
+        const { products, contents } = service.build(
+            createSupplyReportTemplateDataFixture({
+                variants: [TWO_COMPLECTS, LICENCE_VARIANT],
+            }),
+            WITH_RQ,
+        );
+
+        expect(
+            products.groups.map(({ title, note, sum, rows }) => [
+                title,
+                note,
+                sum,
+                rows.map(row => row.number),
+            ]),
+        ).toEqual([
+            [
+                'Офис и юрист',
+                'Договор услуг, 12 месяцев, 21200.00 руб. в месяц',
+                '254400.00',
+                ['1', '2'],
+            ],
+            [
+                'Лицензия',
+                'Абонентский договор, 6 месяцев, 6200.00 руб. в месяц',
+                '37200.00',
+                ['3'],
+            ],
+        ]);
+        // сроки у вариантов разные: общего срока под таблицей нет
+        expect(products.totals.map(({ label }) => label)).toEqual([
+            'Итого стоимость в месяц',
+            'Итого стоимость',
+        ]);
+        expect(contents.map(({ title }) => title)).toEqual([
+            'Наполнение: Офис и юрист. ГАРАНТ-Профессионал. Офис, Интернет 3 ОД',
+            'Наполнение: Офис и юрист. ГАРАНТ-Профессионал. Юрист, Интернет 5 ОД',
+            'Наполнение: Лицензия',
+        ]);
+        expect(contents.map(({ legalSupport }) => legalSupport.value)).toEqual([
+            '—',
+            'Горячая линия',
+            '—',
+        ]);
     });
 
     it('контакты: контактное лицо и почта с подписями из значений, таблица', () => {

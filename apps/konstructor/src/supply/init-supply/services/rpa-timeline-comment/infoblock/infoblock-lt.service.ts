@@ -23,20 +23,26 @@ export class InfoblockLtService {
         return this.getFreeLt(dto) + this.getPaidLt(dto);
     }
 
-    private getFreeLt(dto: InitSupplyDto): string {
-        const items = dto.contractSpecificationState.items;
-        const packet = items.find(
-            item => item.code === ContractSpecificationCodeEnum.LT_FREE,
+    /** Сервисы одним списком, когда платные от бесплатных не отделены. */
+    getServicesComment(services: readonly string[]): string {
+        if (!services.length) return '';
+        const header = RpaCommentHelper.getHeaderWithIcon(
+            RpaIconEnum.INFOBLOCK,
+            'LegalTech: ',
         );
-        const name =
-            typeof packet?.value === 'string' ? packet.value.trim() : '';
+        return `${header}${RpaCommentHelper.getList([...services])}\n`;
+    }
+
+    private getFreeLt(dto: InitSupplyDto): string {
+        const valueOf = (code: string): unknown =>
+            dto.contractSpecificationState.items.find(
+                item => item.code === code,
+            )?.value;
+        const packet = valueOf(ContractSpecificationCodeEnum.LT_FREE);
+        const name = typeof packet === 'string' ? packet.trim() : '';
         if (!name) return '';
         const services = servicesOf(
-            items.find(
-                item =>
-                    item.code ===
-                    ContractSpecificationCodeEnum.LT_FREE_SERVICES,
-            )?.value,
+            valueOf(ContractSpecificationCodeEnum.LT_FREE_SERVICES),
         );
         const header = RpaCommentHelper.getHeaderWithIcon(
             RpaIconEnum.INFOBLOCK,

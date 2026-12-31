@@ -51,10 +51,12 @@ describe('init-supply: варианты', () => {
         expect(view.companyName).toBe('ООО Ромашка');
         expect(view.contractType).toBe(CONTRACT_LTYPE.ABON);
         expect(view.total).toEqual([{ name: 'Итого' }]);
-        // спецификации у варианта нет — остаётся спецификация заявки
-        expect(view.contractSpecificationState.items[0].code).toBe(
-            'complect_name',
-        );
+        // своей спецификации вариант не прислал: собирается из его данных,
+        // а Гаранта в нём нет, и наименованием служит название
+        expect(view.contractSpecificationState.items[0]).toMatchObject({
+            code: 'complect_name',
+            value: 'Юрист \n',
+        });
     });
 
     describe('регион страницы участника', () => {
@@ -91,28 +93,48 @@ describe('init-supply: варианты', () => {
     });
 
     describe('спецификация из наполнения', () => {
-        const complect = (type: string, names: string[]) =>
+        const complect = (type: string, names: string[], code?: string) =>
             ({
                 groupsName: type,
                 type,
-                value: names.map(name => ({ name, checked: true })),
+                value: names.map(name => ({
+                    name,
+                    code: code ?? name,
+                    weight: 0.5,
+                    checked: true,
+                })),
             }) as unknown as DocumentVariantDto['complect'][number];
 
-        it('инфоблоки и имя комплекта — из варианта, остальное — из заявки', () => {
+        // раньше соседний вариант печатал ПК/ГЛ и срок лицензии открытой сборки
+        it('всё своё: наполнение, ПК/ГЛ и срок лицензии; от заявки ничего', () => {
             const spec = specificationFromComplect(
                 variant({
                     title: 'Юрист',
+                    contractType: CONTRACT_LTYPE.LIC,
+                    contract: {
+                        prepayment: 12,
+                    } as DocumentVariantDto['contract'],
+                    rows: [
+                        {
+                            name: 'Гарант-Юрист',
+                            productType: 'garant',
+                            type: 'general',
+                            price: { month: 1000, sum: 24000, quantity: 2 },
+                        },
+                    ] as unknown as DocumentVariantDto['rows'],
                     complect: [
                         complect('npa', ['НПА']),
                         complect('la', ['Практика']),
                         complect('er', ['Энциклопедия']),
+                        complect('consulting', ['Горячая Линия'], 'hotline'),
                     ],
                 }),
                 {
                     items: [
                         { code: 'complect_name', value: 'X' },
-                        { code: 'specification_iblocks', value: 'старое' },
-                        { code: 'specification_supply', value: 'ОД сделки' },
+                        { code: 'specification_iblocks', value: 'чужое' },
+                        { code: 'specification_pk', value: 'Чужой консалтинг' },
+                        { code: 'lic_long', value: 'чужой срок' },
                     ],
                 } as unknown as InitSupplyDto['contractSpecificationState'],
             );
@@ -120,11 +142,11 @@ describe('init-supply: варианты', () => {
                 spec.items.map(item => [item.code, item.value]),
             );
 
-            expect(byCode.complect_name).toBe('Юрист');
-            expect(byCode.specification_iblocks).toBe('НПА\nПрактика');
-            expect(byCode.specification_ers).toBe('Энциклопедия');
-            // поле про ОД не относится к наполнению — остаётся от заявки
-            expect(byCode.specification_supply).toBe('ОД сделки');
+            expect(byCode.complect_name).toBe('Гарант-Юрист \n');
+            expect(byCode.specification_iblocks).toBe('НПА\nПрактика\n');
+            expect(byCode.specification_ers).toBe('Энциклопедия\n');
+            expect(byCode.specification_pk).toBe('Горячая Линия');
+            expect(JSON.stringify(spec)).not.toMatch(/чуж/i);
         });
 
         it('пакеты ЭР заявки участнику не достаются: есть только свои', () => {
@@ -154,12 +176,8 @@ describe('init-supply: варианты', () => {
             expect(valueOf(own, 'specification_ers_packets')).toBe(
                 'Пакет юристу',
             );
-            expect(valueOf(own, 'specification_ers_in_packets')).toBe(
-                undefined,
-            );
-            expect(valueOf(without, 'specification_ers_packets')).toBe(
-                undefined,
-            );
+            expect(valueOf(own, 'specification_ers_in_packets')).toBe('');
+            expect(valueOf(without, 'specification_ers_packets')).toBe('');
         });
 
         it('невыбранные инфоблоки не попадают', () => {
@@ -170,8 +188,8 @@ describe('init-supply: варианты', () => {
                             groupsName: 'npa',
                             type: 'npa',
                             value: [
-                                { name: 'Да', checked: true },
-                                { name: 'Нет', checked: false },
+                                { name: 'Да', weight: 1, checked: true },
+                                { name: 'Нет', weight: 1, checked: false },
                             ],
                         } as unknown as DocumentVariantDto['complect'][number],
                     ],
@@ -183,9 +201,11 @@ describe('init-supply: варианты', () => {
 
             expect(
                 spec.items.find(
-                    item => item.code === ContractSpecificationCodeEnum.IBLOCKS,
+                    item =>
+                        item.code ===
+                        String(ContractSpecificationCodeEnum.IBLOCKS),
                 )?.value,
-            ).toBe('Да');
+            ).toBe('Да\n');
         });
     });
 

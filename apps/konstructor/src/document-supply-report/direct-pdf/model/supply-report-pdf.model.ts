@@ -29,6 +29,17 @@ export interface SupplyReportPdfProductRow {
     sum: string;
 }
 
+/** Товары одного варианта. */
+export interface SupplyReportPdfProductGroup {
+    /** Название варианта; вариант один — подзаголовка в таблице нет. */
+    title: string;
+    /** Договор, срок и цена месяца под названием. */
+    note: string;
+    /** Стоимость варианта. */
+    sum: string;
+    rows: SupplyReportPdfProductRow[];
+}
+
 export interface SupplyReportPdfTotal {
     label: string;
     value: string;
@@ -49,6 +60,15 @@ export interface SupplyReportPdfColumns {
     right: string;
 }
 
+/** «Наполнение»: одного комплекта или всего набора. */
+export interface SupplyReportPdfContent {
+    title: string;
+    legalSupport: SupplyReportPdfField;
+    fields: SupplyReportPdfColumns;
+    /** LT-сервисы; обе колонки пусты — блока нет. */
+    legalTech: SupplyReportPdfColumns;
+}
+
 export interface SupplyReportPdfModel {
     /** Код стиля из реестра; неизвестный даёт стиль по умолчанию. */
     styleCode: string;
@@ -60,16 +80,11 @@ export interface SupplyReportPdfModel {
     contract: SupplyReportPdfSection;
     products: {
         title: string;
-        rows: SupplyReportPdfProductRow[];
+        groups: SupplyReportPdfProductGroup[];
         totals: SupplyReportPdfTotal[];
     };
-    content: {
-        title: string;
-        legalSupport: SupplyReportPdfField;
-        fields: SupplyReportPdfColumns;
-        /** LT-сервисы; обе колонки пусты — блока нет. */
-        legalTech: SupplyReportPdfColumns;
-    };
+    /** По разделу на комплект, когда комплектов или вариантов несколько. */
+    contents: SupplyReportPdfContent[];
     contacts: {
         title: string;
         /** Подписи уже в значениях: «Контактное лицо по Гаранту: …». */

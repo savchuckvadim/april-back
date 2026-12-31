@@ -2,6 +2,8 @@ import type { FC } from 'react';
 import { Text, View } from '@react-pdf/renderer';
 import type { SupplyReportPdfModel } from '../model/supply-report-pdf.model';
 import type { SupplyReportPdfTheme } from '../style/supply-report-pdf-style.registry';
+import { SupplyReportProductGroupCaption } from './SupplyReportProductGroupCaption';
+import { SupplyReportProductRow } from './SupplyReportProductRow';
 import { SupplyReportSection } from './SupplyReportSection';
 import { supplyReportStyles } from './supply-report-pdf.styles';
 
@@ -12,7 +14,8 @@ export interface SupplyReportProductsProps {
 
 /**
  * Таблица товаров с итогами. Строки не рвутся, шапка идёт вместе с первой
- * строкой, итоги стоят одним блоком справа.
+ * строкой, итоги стоят одним блоком справа. Вариантов несколько: товары каждого
+ * стоят под подзаголовком с его названием.
  */
 export const SupplyReportProducts: FC<SupplyReportProductsProps> = ({
     products,
@@ -42,26 +45,25 @@ export const SupplyReportProducts: FC<SupplyReportProductsProps> = ({
         </View>
     );
 
-    const rows = products.rows.map((row, index) => (
-        <View key={index} style={styles.tableRow} wrap={false}>
-            <Text style={styles.colNumber}>{row.number}</Text>
-            <View style={styles.colName}>
-                <Text>{row.name}</Text>
-                {row.supply ? (
-                    <Text style={styles.supply}>{row.supply}</Text>
-                ) : null}
-            </View>
-            <Text style={[styles.colPrice, styles.cellRight]}>
-                {row.defaultPrice}
-            </Text>
-            <Text style={[styles.colPrice, styles.cellRight]}>{row.price}</Text>
-            <Text style={[styles.colQuantity, styles.cellRight]}>
-                {row.quantity}
-            </Text>
-            <Text style={styles.colMeasure}>{row.measure}</Text>
-            <Text style={[styles.colSum, styles.cellRight]}>{row.sum}</Text>
-        </View>
-    ));
+    const rows = products.groups.flatMap((group, groupIndex) => {
+        const goods = group.rows.map((row, index) => (
+            <SupplyReportProductRow
+                key={`${groupIndex}-${index}`}
+                row={row}
+                theme={theme}
+            />
+        ));
+        if (!group.title) return goods;
+        // подзаголовок идёт вместе с первым товаром: одним внизу листа он не остаётся
+        const [first, ...rest] = goods;
+        return [
+            <View key={`${groupIndex}-caption`} wrap={false}>
+                <SupplyReportProductGroupCaption group={group} theme={theme} />
+                {first}
+            </View>,
+            ...rest,
+        ];
+    });
 
     const totals = (
         <View style={styles.totals} wrap={false}>

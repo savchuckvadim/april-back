@@ -21,6 +21,10 @@ import {
 } from '../../offer-pdf/__tests__/helpers/host-tree';
 import { collectTexts } from '../../offer-pdf/__tests__/helpers/react-pdf.mock';
 import { createSupplyReportTemplateDataFixture } from './fixtures/supply-report-dto.fixture';
+import {
+    LICENCE_VARIANT,
+    TWO_COMPLECTS,
+} from './fixtures/supply-report-variants.fixture';
 
 const WITH_RQ = 'april-garant.bitrix24.ru';
 
@@ -118,8 +122,14 @@ describe('PDF-шаблон отчёта о поставке', () => {
         const text = textOf(
             {
                 ...data,
-                complect_lt_left: '',
-                complect_lt_right: '',
+                sets: data.sets.map(set => ({
+                    ...set,
+                    contents: set.contents.map(content => ({
+                        ...content,
+                        ltFree: '',
+                        ltPaid: '',
+                    })),
+                })),
                 garant_client_assigned_name: undefined,
                 email_garant: undefined,
                 contacts: [],
@@ -133,6 +143,33 @@ describe('PDF-шаблон отчёта о поставке', () => {
         expect(text).not.toContain('Описание ситуации');
         expect(text).not.toContain('Реквизиты');
         expect(text).not.toContain('ФИО, должность');
+    });
+
+    it('несколько вариантов: название варианта раньше его товаров, наполнение у каждого комплекта', () => {
+        const text = textOf(
+            createSupplyReportTemplateDataFixture({
+                variants: [TWO_COMPLECTS, LICENCE_VARIANT],
+            }),
+        );
+        const table = text.slice(
+            text.indexOf('Комплект и стоимость'),
+            text.indexOf('Наполнение'),
+        );
+        const order = [
+            'Офис и юрист',
+            'ГАРАНТ-Профессионал. Офис',
+            'ГАРАНТ-Профессионал. Юрист',
+            'Лицензия',
+            'Абонентский договор, 6 месяцев',
+            'ГАРАНТ-Профессионал. Legal Tech',
+            'Итого стоимость',
+            '291600.00',
+        ].map(part => table.indexOf(part));
+
+        expect(order.every(position => position >= 0)).toBe(true);
+        expect([...order].sort((a, b) => a - b)).toEqual(order);
+        expect(text.match(/Наполнение: /g)).toHaveLength(3);
+        expect(text).not.toContain('undefined');
     });
 
     it('«undefined» и «[object Object]» в тексте нет', () => {

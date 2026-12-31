@@ -1,21 +1,15 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { InitSupplyDto, InitSupplyFlow } from './dto/init-supply.dto';
-import { InitSupplyTimelineCommentService } from './services/rpa-timeline-comment/init-supply-timeline-comment.service';
+import { InitSupplyDto } from './dto/init-supply.dto';
+import { SupplyTimelinesService } from './services/rpa-timeline-comment/supply-timelines.service';
 import { InitSupplyRpaFieldsService } from './services/rpa-fields/init-supply-rpa-fields.service';
 import { InitSupplyContactsService } from './services/contacts/init-supply-contacts.service';
 import { PBXService } from '@lib/pbx/pbx.service';
 import { IBxRpaItem } from '@lib/bitrix/domain/rpa/item/interface/bx-rpa-item.interface';
-import { EBXEntity, IBXDeal } from '@lib/bitrix';
+import { IBXDeal } from '@lib/bitrix';
 import { InitSupplyDealFileFieldsService } from './services/file/init-supply-deal-file-fields.service';
 import { InitSupplyFileService } from './services/file/init-supply-file.service';
 import { InitSupplyDiskService } from './services/disk/init-supply-disk.service';
-import {
-    buildDiskCommentLine,
-    buildDiskTimelineEntry,
-} from './lib/init-supply-disk';
-import { toTimelineCommentDirect } from '@lib/bitrix/consts/timeline.consts';
 import { InitSupplyResponseDto } from './dto/init-supply-response.dto';
-import { addRpaComment } from './services/rpa-timeline-comment/lib/rpa-comment.writer';
 import { ComplectVariantLifecycleService } from '../../modules/complect-variant-lifecycle';
 import { readSnapshotPeriodVariants } from '../../modules/inner-deal/lib/snapshot-period-variants.util';
 import { InnerDealService } from '../../modules/inner-deal/services/inner-deal.service';
@@ -35,7 +29,7 @@ export class InitSupplyUseCase {
         private readonly pbx: PBXService,
         private readonly initSupplyRpaFieldsService: InitSupplyRpaFieldsService,
         private readonly initSupplyContactsService: InitSupplyContactsService,
-        private readonly initSupplyTimelineCommentService: InitSupplyTimelineCommentService,
+        private readonly supplyTimelines: SupplyTimelinesService,
         private readonly initSupplyFileService: InitSupplyFileService,
         private readonly initSupplyDealFileFieldsService: InitSupplyDealFileFieldsService,
         private readonly initSupplyDiskService: InitSupplyDiskService,
@@ -140,9 +134,6 @@ export class InitSupplyUseCase {
             );
         }
 
-        const flowTitle =
-            dto.flow === InitSupplyFlow.SUPPLY ? 'Поставка' : 'Перезаключение';
-
         // Документы заявки — на Диск, в подпапку папки сделки. Диск дополняет
         // файловые поля: заявка создаётся при любом исходе, сбой Диска
         // приходит в ответе причиной.
@@ -151,74 +142,25 @@ export class InitSupplyUseCase {
             rpaId,
             formFiles: formFiles.files,
         });
+
+        // Состав в ленту заявки (повторная отправка правит прежние записи) и
+        // ссылка на заявку в ленту сделки. Сбой записи приходит в ответе.
+        const timelineWarnings =
+            rpaId && dto.userId
+                ? await this.supplyTimelines.write({
+                      dto,
+                      bitrix,
+                      rpaTypeId: Number(rpaTypeId),
+                      rpaId,
+                      disk,
+                  })
+                : [];
         const diskWarnings = [
             ...formFiles.warnings,
             ...(disk.warning ? [disk.warning] : []),
+            // прежний фронт timelineWarning не читает (режима он тоже не шлёт)
+            ...(dto.compositionMode ? [] : timelineWarnings),
         ];
-
-        // страница таймлайна на каждого участника: наборы сервис смотрит по
-        // отдельности
-        const timelineEntries =
-            await this.initSupplyTimelineCommentService.getTimelineEntries(
-                dto,
-                flowTitle,
-            );
-        if (rpaId && dto.userId) {
-            for (const entry of timelineEntries) {
-                await addRpaComment(bitrix, {
-                    typeId: rpaTypeId,
-                    itemId: rpaId,
-                    title: entry.title,
-                    description: entry.description,
-                });
-            }
-
-            // Ссылка на папку Диска отдельной страницей: при любом числе
-            // договоров заявка одна, документы лежат в одной папке.
-            if (disk.folderUrl) {
-                const diskEntry = buildDiskTimelineEntry(
-                    dto.flow,
-                    disk.folderUrl,
-                    disk.fileNames,
-                );
-                try {
-                    await addRpaComment(bitrix, {
-                        typeId: rpaTypeId,
-                        itemId: rpaId,
-                        title: diskEntry.title,
-                        description: diskEntry.description,
-                    });
-                } catch (error) {
-                    const reason =
-                        error instanceof Error ? error.message : String(error);
-                    this.logger.warn(
-                        `${dto.domain}: ссылка на папку Диска не добавлена в таймлайн заявки ${rpaId}: ${reason}`,
-                    );
-                    diskWarnings.push(
-                        `Ссылка на папку Диска не добавлена в таймлайн заявки: ${reason}`,
-                    );
-                }
-            }
-
-            if (dto.dealId) {
-                await bitrix.timeline.addTimelineComment({
-                    ENTITY_ID: Number(dto.dealId),
-                    ENTITY_TYPE: EBXEntity.DEAL,
-                    COMMENT: toTimelineCommentDirect([
-                        this.getCommentEntityMessage(
-                            dto.domain,
-                            rpaTypeId,
-                            rpaId,
-                            flowTitle,
-                        ),
-                        disk.folderUrl
-                            ? buildDiskCommentLine(disk.folderUrl)
-                            : '',
-                    ]),
-                    AUTHOR_ID: dto.userId.toString(),
-                });
-            }
-        }
 
         // заявка записана: сообщаем о поставке потоку продаж один раз на запуск
         if (rpaId) {
@@ -236,6 +178,9 @@ export class InitSupplyUseCase {
             diskFolderUrl: disk.folderUrl,
             ...(diskWarnings.length > 0
                 ? { diskWarning: diskWarnings.join('; ') }
+                : {}),
+            ...(timelineWarnings.length > 0
+                ? { timelineWarning: timelineWarnings.join('; ') }
                 : {}),
             ...(closedVariantIds.length > 0 ? { closedVariantIds } : {}),
             ...(contacts.linked.length > 0
@@ -346,16 +291,5 @@ export class InitSupplyUseCase {
                 return [key, value];
             }),
         );
-    }
-
-    private getCommentEntityMessage(
-        domain: string,
-        rpaTypeId: number,
-        rpaId: number,
-        flowTitle: string,
-    ) {
-        const link = `https://${domain}/rpa/item/${rpaTypeId}/${rpaId}/`;
-        const message = `📝 <a href="${link}"  target="_blank">${flowTitle}</a>`;
-        return message;
     }
 }

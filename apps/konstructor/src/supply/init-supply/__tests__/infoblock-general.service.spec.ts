@@ -5,6 +5,7 @@ import { InitSupplyDto } from '../dto/init-supply.dto';
 import type { ArmCommentService } from '../services/rpa-timeline-comment/arm-comment.service';
 import type { ComplectCommentService } from '../services/rpa-timeline-comment/complect-comment.service';
 import type { ContractCommentService } from '../services/rpa-timeline-comment/contract-comment.service';
+import type { GoodsCommentService } from '../services/rpa-timeline-comment/goods-comment.service';
 import type { InfoblockConsaltingService } from '../services/rpa-timeline-comment/infoblock/infoblock-consalting.service';
 import { InfoblockGeneralService } from '../services/rpa-timeline-comment/infoblock/infoblock-general.service';
 import { InfoblockLtService } from '../services/rpa-timeline-comment/infoblock/infoblock-lt.service';
@@ -37,13 +38,20 @@ const makeService = (catalog: ErCatalogPacket[] = CATALOG) => {
             getInfoblockConsaltingComment: () => '',
         } as unknown as InfoblockConsaltingService,
         { getComplectComment: () => '' } as unknown as ComplectCommentService,
+        {
+            getGoodsComment: () => '',
+            getSetsComment: () => '',
+        } as unknown as GoodsCommentService,
         new InfoblocksCommentService(
             new InfoblockGeneralService(),
             new InfoblockOtherService(),
             new InfoblockLtService(),
         ),
         { getContractComment: () => '' } as unknown as ContractCommentService,
-        { getTotalSumComment: () => '' } as unknown as TotalSumCommentService,
+        {
+            getTotalSumComment: () => '',
+            getSaleSumComment: () => '',
+        } as unknown as TotalSumCommentService,
         { getPackets } as unknown as ErPacketCatalogService,
     );
     return { service, getPackets };
@@ -73,7 +81,7 @@ const variantWith = (
         rows: [],
         complect: Object.entries(groups).map(([type, names]) => ({
             type,
-            value: names.map(name => ({ name, checked: true })),
+            value: names.map(name => ({ name, weight: 0.5, checked: true })),
         })),
     }) as unknown as DocumentVariantDto;
 
@@ -180,7 +188,10 @@ describe('комментарий заявки: пакеты энциклопед
             ),
             'Поставка',
         );
-        const [buh, law, master] = pages.map(page => page.description);
+        // первая запись общая, наполнения в ней нет
+        const [sale, buh, law, master] = pages.map(page => page.description);
+
+        expect(sale).toBe('');
 
         expect(buh).toContain(`• [b]${BUH}[/b]\n${nested('ЭР. Налоги')}`);
         expect(law).toContain(`• [b]${LAW}[/b]\n${nested('ЭР. Госзакупки')}`);

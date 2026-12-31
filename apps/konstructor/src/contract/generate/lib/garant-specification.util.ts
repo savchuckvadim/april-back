@@ -3,12 +3,12 @@ import { ContractGarantSectionDto } from '@app/konstructor/document-generate/dto
 import { ComplectDto } from '@app/konstructor/document-generate/dto/complect/complect.dto';
 import { INFOBLOCK_GROUP_TYPE } from '@app/konstructor/document-generate/dto/complect/complect.type';
 import { ProductRowDto } from '@app/konstructor/document-generate/dto/product-row/product-row.dto';
-import { SupplyTypeEnum } from '@app/konstructor/document-generate/type/bx-rq.type';
 import { CONTRACT_LTYPE } from '@app/konstructor/document-generate/type/contract.type';
 import { SupplyDto } from '@app/konstructor/dto/supply.dto';
 import { consaltingFromComplect } from '../../specification-form/lib/contract-consalting.util';
 import { supplyTextsForContract } from '../../specification-form/lib/contract-form.util';
 import { getContractIBlocks } from '../../specification-form/lib/contract-iblocks.util';
+import { toSupplyType } from '../../specification-form/lib/set-specification.util';
 import type { ContractGarantData } from '../type/contract-generate.type';
 import {
     parseSpecificationLines,
@@ -35,11 +35,6 @@ export interface GarantSupplyTexts {
     comment: string;
     loginsQuantity: string;
 }
-
-const toSupplyType = (value: unknown): SupplyTypeEnum =>
-    value === SupplyTypeEnum.PROXIMA
-        ? SupplyTypeEnum.PROXIMA
-        : SupplyTypeEnum.INTERNET;
 
 /**
  * Тексты поставки строки Гаранта: вид размещения, примечание и число

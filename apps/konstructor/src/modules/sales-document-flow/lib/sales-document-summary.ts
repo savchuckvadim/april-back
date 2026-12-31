@@ -23,25 +23,30 @@ export const formatRubles = (value: number): string => {
 const clean = (value: string | null | undefined): string =>
     (value ?? '').trim();
 
-/** Комплект документа: главная строка Гаранта общего набора, иначе первая строка. */
-const leadRowOf = (source: SalesDocumentSource): ProductRowDto | undefined => {
-    const garant = (source.sets?.general ?? [])
-        .map(set => set?.rows?.garant?.[0])
-        .find(row => Boolean(row));
-    return garant ?? generalRowsOf(source)[0];
+/** Комплекты документа: строки Гаранта общего набора, иначе его первая строка. */
+const complectRowsOf = (source: SalesDocumentSource): ProductRowDto[] => {
+    const garants = (source.sets?.general ?? [])
+        .flatMap(set => set?.rows?.garant ?? [])
+        .filter(Boolean);
+    return garants.length ? garants : generalRowsOf(source).slice(0, 1);
 };
 
-/** «Комплект, поставка» одного документа; пусто, когда назвать нечем. */
+/**
+ * «Комплект, поставка» одного документа; пусто, когда назвать нечем. Комплектов
+ * в наборе несколько — названы все: «Гарант-Бухгалтер + Гарант-Юрист, Интернет 5 ОД».
+ */
 const titleOf = (source: SalesDocumentSource): string => {
-    const row = leadRowOf(source);
+    const rows = complectRowsOf(source);
+    const names = rows
+        .map(row => clean(row.alternativeName) || clean(row.name))
+        .filter(Boolean);
     const complect =
-        clean(row?.alternativeName) ||
-        clean(row?.name) ||
+        [...new Set(names)].join(' + ') ||
         clean(source.title) ||
         clean(source.total?.name);
     const supply =
         clean(source.supply?.name) ||
-        clean(row?.supply?.name) ||
+        clean(rows[0]?.supply?.name) ||
         clean(source.total?.supply?.name);
     return [complect, supply].filter(Boolean).join(', ');
 };

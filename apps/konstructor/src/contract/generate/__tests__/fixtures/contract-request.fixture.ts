@@ -364,6 +364,16 @@ export const contractRequest = (
     } as unknown as ContractGenerateDto;
 };
 
+/** Общий набор варианта построчно; `show`: набор продаётся одной строкой. */
+export const generalSetsOf = (
+    rows: ProductRowDto[],
+    show = false,
+): DocumentVariantDto['sets'] =>
+    ({
+        general: [{ id: 0, show, rows: { garant: rows }, total: [] }],
+        alternative: [],
+    }) as unknown as DocumentVariantDto['sets'];
+
 /** Вариант комплекта для режима «все варианты одним договором». */
 export const variantOf = (
     title: string,

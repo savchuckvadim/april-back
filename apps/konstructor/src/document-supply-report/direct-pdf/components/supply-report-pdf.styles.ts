@@ -135,6 +135,13 @@ const buildStyles = ({
             borderBottomColor: colors.hairline,
             paddingVertical: 4,
         },
+        tableCaption: {
+            flexDirection: 'row',
+            borderBottomWidth: 0.5,
+            borderBottomColor: colors.muted,
+            paddingTop: 8,
+            paddingBottom: 3,
+        },
         cellRight: { textAlign: 'right' },
         cellPad: { paddingRight: 6 },
         colNumber: { width: PRODUCT_COLUMNS.number, flexShrink: 0 },

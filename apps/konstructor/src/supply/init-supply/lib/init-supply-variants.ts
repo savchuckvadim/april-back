@@ -1,15 +1,19 @@
 import { DocumentVariantDto } from '@app/konstructor/document-generate/dto/document-variant/document-variant.dto';
 import { RegionDto } from '@app/konstructor/document-generate/dto/region.dto';
-import { INFOBLOCK_GROUP_TYPE } from '@app/konstructor/document-generate/dto/complect/complect.type';
 import {
-    ContractSpecificationCodeEnum,
     ContractSpecificationDto,
     ContractSpecificationItemDto,
 } from '@app/konstructor/document-generate/dto/specification/specification.dto';
+import { productNamesOf } from '@app/konstructor/contract/specification-form/lib/set-specification.util';
+import {
+    saleGoodsOf,
+    variantSpecificationOf,
+} from '@app/konstructor/document-generate/lib/sale-set.util';
+import { isLtSpecificationCode } from '@app/konstructor/document-generate/lib/specification-lt.util';
 import { PortalModel } from '@lib/portal-lib/portal/services/portal.model';
 import { COMPLECT_VARIANT_SMART_TYPE } from '@lib/portal-lib/pbx/pbx-complect-variant-smart';
 import { InitSupplyDto } from '../dto/init-supply.dto';
-import { variantLtRows } from './variant-lt-rows';
+import { fallbackLtRows } from './variant-lt-rows';
 
 /** Код поля заявки RPA со ссылками на элементы вариантов (множественное crm). */
 export const RPA_COMPLECT_VARIANTS_FIELD = 'complect_variants';
@@ -55,85 +59,38 @@ export const regionForVariant = (
     return isInComplect ? region : { ...region, title: '' };
 };
 
-/** Группы наполнения → код спецификации, который читают блоки таймлайна. */
-const SPECIFICATION_CODE_BY_GROUP: Partial<
-    Record<INFOBLOCK_GROUP_TYPE, ContractSpecificationCodeEnum>
-> = {
-    [INFOBLOCK_GROUP_TYPE.NPA]: ContractSpecificationCodeEnum.IBLOCKS,
-    [INFOBLOCK_GROUP_TYPE.LA]: ContractSpecificationCodeEnum.IBLOCKS,
-    [INFOBLOCK_GROUP_TYPE.CONS]: ContractSpecificationCodeEnum.IBLOCKS,
-    [INFOBLOCK_GROUP_TYPE.SP]: ContractSpecificationCodeEnum.IBLOCKS,
-    [INFOBLOCK_GROUP_TYPE.ER]: ContractSpecificationCodeEnum.IERS,
-    [INFOBLOCK_GROUP_TYPE.PER]: ContractSpecificationCodeEnum.IERS_PACKETS,
-    [INFOBLOCK_GROUP_TYPE.FREE]: ContractSpecificationCodeEnum.IFREE,
-    [INFOBLOCK_GROUP_TYPE.CONSULTING]: ContractSpecificationCodeEnum.SERVICES,
-};
-
 /**
- * Пакеты ЭР и их состав. Пакета у участника может не быть вовсе, и тогда
- * строки заявки показали бы на его странице пакет открытого набора.
- */
-const ER_PACKET_CODES = [
-    ContractSpecificationCodeEnum.IERS_PACKETS,
-    ContractSpecificationCodeEnum.IERS_IN_PACKETS,
-] as const;
-
-/**
- * Спецификация участника из его наполнения.
+ * Спецификация участника из его собственных данных: наполнение, консалтинг,
+ * срок лицензии и Legal Tech. Наименование составляют его комплекты; Гаранта в
+ * наборе нет — название варианта.
  *
- * Спецификацию договора фронт получает от Laravel при инициализации формы —
- * по одному состоянию, для открытого набора. У остальных участников её нет,
- * а страница в таймлайне читает инфоблоки именно из неё. Поэтому поля про
- * инфоблоки и имя комплекта пересобираются из `complect` варианта, а всё
- * остальное (ОД, дистрибутив, комментарии) остаётся от заявки.
- *
- * Legal Tech собирается отдельно (см. variantLtRows): группа LT в `complect`
- * не делит сервисы на бесплатные и платные и не знает названий пакетов.
+ * Спецификация заявки описывает открытую сборку, поэтому из неё не берётся
+ * ничего: раньше соседний вариант получал чужие ПК/ГЛ и срок лицензии.
+ * Исключение одно: старый фронт не присылает `lt` варианта, и бесплатный
+ * Legal Tech тогда остаётся от заявки (см. fallbackLtRows).
  */
 export const specificationFromComplect = (
     variant: DocumentVariantDto,
     base: ContractSpecificationDto,
 ): ContractSpecificationDto => {
-    const values = new Map<ContractSpecificationCodeEnum, string[]>();
-    for (const group of variant.complect ?? []) {
-        const code = SPECIFICATION_CODE_BY_GROUP[group.type];
-        if (!code) {
-            continue;
-        }
-        const names = group.value
-            .filter(item => item.checked)
-            .map(item => item.name);
-        values.set(code, [...(values.get(code) ?? []), ...names]);
-    }
-
-    const overridden = new Set<string>([
-        ...values.keys(),
-        ...(variant.complect?.length ? ER_PACKET_CODES : []),
-        ContractSpecificationCodeEnum.COMPLECT_NAME,
-    ]);
-    const lt = variantLtRows(variant, base);
-    const kept = (base?.items ?? []).filter(
-        item =>
-            !overridden.has(String(item.code)) &&
-            !lt.replaces(String(item.code)),
+    const complects = productNamesOf(saleGoodsOf(variant).rows);
+    const own = variantSpecificationOf(
+        variant,
+        complects.length ? complects : [variant.title].filter(Boolean),
     );
-    // Синтезированные пункты несут только код и значение — ровно то, что
-    // читают блоки таймлайна; остальные поля формы здесь не нужны.
-    const synthesized = [
-        {
-            code: ContractSpecificationCodeEnum.COMPLECT_NAME,
-            value: variant.title,
-        },
-        ...[...values.entries()].map(([code, names]) => ({
-            code,
-            value: names.join('\n'),
-        })),
-        ...lt.rows,
-    ].map(
-        item => ({ ...item, name: item.code }) as ContractSpecificationItemDto,
-    );
+    if (variant.lt) return own;
 
-    return { ...base, items: [...kept, ...synthesized] };
+    // строки запасного пути несут только код и значение: ровно это читают
+    // разделы записи
+    const fallback = fallbackLtRows(variant, base).map(
+        row => ({ ...row, name: row.code }) as ContractSpecificationItemDto,
+    );
+    return {
+        items: [
+            ...own.items.filter(item => !isLtSpecificationCode(item.code)),
+            ...fallback,
+        ],
+    };
 };
 
 /**

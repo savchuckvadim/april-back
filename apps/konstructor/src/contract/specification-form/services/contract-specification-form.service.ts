@@ -3,7 +3,6 @@ import { SupplyTextService } from '@lib/garant';
 import { ComplectDto } from '@app/konstructor/document-generate/dto/complect/complect.dto';
 import { FormFieldDto } from '@app/konstructor/document-generate/dto/form-field/form-field.dto';
 import { ProductRowDto } from '@app/konstructor/document-generate/dto/product-row/product-row.dto';
-import { ProductTypeEnum } from '@app/konstructor/document-generate/dto/product/product.dto';
 import { ContractSpecificationItemDto } from '@app/konstructor/document-generate/dto/specification/specification.dto';
 import {
     RQ_TYPE,
@@ -19,17 +18,17 @@ import {
     buildSpecificationItems,
     filterSpecificationItems,
     supplyTextsForContract,
-    type RowMoney,
     type SpecificationConsalting,
-    type SpecificationInput,
     type SpecificationLt,
 } from '../lib/contract-form.util';
-import {
-    consaltingFromComplect,
-    HOTLINE_NAME,
-} from '../lib/contract-consalting.util';
+import { HOTLINE_NAME } from '../lib/contract-consalting.util';
 import { getContractIBlocks } from '../lib/contract-iblocks.util';
 import { legacyFreeLt } from '../lib/legacy-free-lt.util';
+import {
+    buildSetSpecification,
+    rowsMoney,
+    toSupplyType,
+} from '../lib/set-specification.util';
 
 /** Легаси-аргументы `InitFormService.getSpecification` — ровно то, что присылал старый фронт. */
 export interface LegacySpecificationArgs {
@@ -45,20 +44,6 @@ export interface LegacySpecificationArgs {
     /** `legalTech` легаси: `packages` по весу и каталог `value`. */
     legalTech?: unknown;
 }
-
-const toSupplyType = (value: unknown): SupplyTypeEnum =>
-    value === SupplyTypeEnum.PROXIMA
-        ? SupplyTypeEnum.PROXIMA
-        : SupplyTypeEnum.INTERNET;
-
-const rowsMoney = (rows: ProductRowDto[]): RowMoney[] =>
-    rows
-        .filter(row => row.price)
-        .map(row => ({
-            month: row.price.month,
-            sum: row.price.sum,
-            quantity: row.price.quantity,
-        }));
 
 const text = (value: unknown): string =>
     typeof value === 'string' ? value : '';
@@ -77,32 +62,27 @@ export class ContractSpecificationFormService {
     ): Promise<ContractSpecificationFormResponseDto> {
         const supply = await this.supplyTexts.enrich(request.supply);
         const supplyType = toSupplyType(supply.type);
-        const money = rowsMoney(request.rows);
         const contractCoefficient = Number(request.contract?.prepayment) || 1;
 
-        const input: SpecificationInput = {
-            contractType: request.contractType,
-            supplyType,
-            supply: supplyTextsForContract(
-                supply,
-                request.contractType,
-                supplyType,
-            ),
-            contractCoefficient,
-            productNames: this.productNames(request.rows),
-            rows: money,
-            consalting: consaltingFromComplect(request.complect, request.rows),
-            lt: request.lt,
-            iblocks: getContractIBlocks(request.complect),
-        };
-
         return {
-            contract: buildContractGeneralForm(money, {
+            contract: buildContractGeneralForm(rowsMoney(request.rows), {
                 contractType: request.contractType,
                 contractCoefficient,
             }),
             specification: filterSpecificationItems(
-                buildSpecificationItems(input),
+                buildSetSpecification({
+                    contractType: request.contractType,
+                    supplyType,
+                    supply: supplyTextsForContract(
+                        supply,
+                        request.contractType,
+                        supplyType,
+                    ),
+                    contractCoefficient,
+                    rows: request.rows,
+                    complect: request.complect,
+                    lt: request.lt,
+                }),
                 {
                     supplyType,
                     contractType: request.contractType,
@@ -199,16 +179,5 @@ export class ContractSpecificationFormService {
             lt,
             iblocks: getContractIBlocks(args.documentInfoblocks ?? []),
         });
-    }
-
-    private productNames(rows: ProductRowDto[]): string[] {
-        return rows
-            .filter(
-                row =>
-                    (row.productType ?? row.product?.type) ===
-                    ProductTypeEnum.garant,
-            )
-            .map(row => row.product?.name || row.name)
-            .filter(Boolean);
     }
 }

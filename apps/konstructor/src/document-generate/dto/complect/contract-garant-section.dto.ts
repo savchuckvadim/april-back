@@ -1,5 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsInt, IsOptional, Min } from 'class-validator';
+import { Type } from 'class-transformer';
+import { IsInt, IsOptional, Min, ValidateNested } from 'class-validator';
+import { ContractSpecificationLtDto } from '../../../contract/specification-form/dto/contract-specification-form.dto';
 import { OfferComplectSectionDto } from './offer-complect-section.dto';
 
 /**
@@ -11,6 +13,9 @@ import { OfferComplectSectionDto } from './offer-complect-section.dto';
  * из `title`, наполнение — из `complect`, а вид размещения, примечание к нему
  * и число доступов — из строки `rows[rowIndex]` после дополнения текстами
  * поставок.
+ *
+ * Заявка на поставку и отчёт о поставке печатают по этим же разделам
+ * наполнение каждого комплекта, а по `lt` его бесплатный и платный Legal Tech.
  */
 export class ContractGarantSectionDto extends OfferComplectSectionDto {
     @ApiPropertyOptional({
@@ -24,4 +29,14 @@ export class ContractGarantSectionDto extends OfferComplectSectionDto {
     @IsInt()
     @Min(0)
     rowIndex?: number;
+
+    @ApiPropertyOptional({
+        type: ContractSpecificationLtDto,
+        description:
+            'Legal Tech этого комплекта: бесплатная часть и платные пакеты со своим составом. По нему заявка на поставку и отчёт о поставке печатают «Бесплатный» и «Платный Legal Tech» комплекта. Без поля сервисы группы Legal Tech печатаются одним списком',
+    })
+    @IsOptional()
+    @ValidateNested()
+    @Type(() => ContractSpecificationLtDto)
+    lt?: ContractSpecificationLtDto;
 }

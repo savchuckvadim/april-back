@@ -3,12 +3,26 @@ import { ContractSpecificationCodeEnum } from '@app/konstructor/document-generat
 import {
     RpaCommentHelper,
     RpaIconEnum,
+    toBbText,
 } from './lib/rpa-comment-helper.service';
 import { InitSupplyDto } from '../../dto/init-supply.dto';
 import { ContractTypeService } from './lib/contract-type.service';
 
 const normalize = (text: string): string =>
     text.replace(/\s+/g, ' ').trim().toLowerCase();
+
+const NAME_CODE: string = ContractSpecificationCodeEnum.COMPLECT_NAME;
+
+/**
+ * Комплекты набора: «Офис + Юрист». Спецификация разделяет их пробелом с
+ * переводом строки, а перевод строки без пробела бывает внутри одного названия.
+ */
+const joinNames = (value: unknown): string =>
+    toBbText(typeof value === 'string' ? value : '')
+        .split(' \n')
+        .map(name => name.trim())
+        .filter(Boolean)
+        .join(' + ');
 
 @Injectable()
 export class ComplectCommentService {
@@ -18,9 +32,9 @@ export class ComplectCommentService {
 
         const contractSpecification = dto.contractSpecificationState;
         const complectName = contractSpecification.items.find(
-            item => item.code === ContractSpecificationCodeEnum.COMPLECT_NAME,
+            item => item.code === NAME_CODE,
         );
-        let complectNameValue = complectName?.value as string;
+        let complectNameValue = joinNames(complectName?.value);
 
         if (complectNameValue) {
             // оба уже жирные: вторая обёртка дала бы [b][b]…[/b][/b]

@@ -23,6 +23,7 @@ import {
 import { ClientTypeEnum } from '../../document-generate/type/client.type';
 import { BxRqDto } from '../../document-generate/dto/bx-rq/bx-rq.dto';
 import { ContractSpecificationDto } from '../../document-generate/dto/specification/specification.dto';
+import { DocumentVariantDto } from '../../document-generate/dto/document-variant/document-variant.dto';
 import { CONTRACT_LTYPE } from '../../document-generate/type/contract.type';
 import {
     ApiProperty,
@@ -306,6 +307,17 @@ export class DocumentSupplyReportGenerateDto {
     @ValidateNested({ each: true })
     @Type(() => ProductRowDto)
     arows: ProductRowDto[];
+
+    @ApiPropertyOptional({
+        type: [DocumentVariantDto],
+        description:
+            'Варианты комплекта, проданные вместе: у каждого свой договор, товары, итог и спецификация, а в `complects` наполнение каждого комплекта. Отчёт печатает товары под названием своего варианта и наполнение под названием комплекта, суммы складывает. Один вариант из нескольких комплектов тоже приходит сюда. Без поля отчёт собирается из `arows`, `total`, `contract` и `contractSpecificationState`',
+    })
+    @IsOptional()
+    @IsArray()
+    @ValidateNested({ each: true })
+    @Type(() => DocumentVariantDto)
+    variants?: DocumentVariantDto[];
 
     @ApiProperty({
         description:

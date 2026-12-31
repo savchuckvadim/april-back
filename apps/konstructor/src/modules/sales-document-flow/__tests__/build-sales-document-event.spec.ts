@@ -2,7 +2,7 @@ import {
     buildSalesDocumentEvent,
     SalesDocumentEventInput,
 } from '../lib/build-sales-document-event';
-import { offerSource, priceRow } from './sales-document.fixtures';
+import { garantSet, offerSource, priceRow } from './sales-document.fixtures';
 
 const CREATED_AT = new Date('2026-11-26T09:30:00.000Z');
 
@@ -81,6 +81,26 @@ describe('buildSalesDocumentEvent: виды документов', () => {
         expect(event?.kinds).toEqual(['supply']);
         expect(event?.summary).toBe(
             'Поставка: Гарант-Максимум, Интернет 5 ОД, 12 000 ₽',
+        );
+    });
+
+    it('комплектов в наборе несколько: названы все, повтор названия один раз', () => {
+        const office = priceRow({ name: 'Гарант-Бухгалтер' });
+        const jurist = priceRow({ name: 'Гарант-Юрист' });
+        const event = buildSalesDocumentEvent(
+            base({
+                kinds: ['supply'],
+                sources: [
+                    {
+                        ...offerSource({ totalSum: 24000 }),
+                        sets: { general: [garantSet(office, jurist, office)] },
+                    },
+                ],
+            }),
+        );
+
+        expect(event?.summary).toBe(
+            'Поставка: Гарант-Бухгалтер + Гарант-Юрист, Интернет 5 ОД, 24 000 ₽',
         );
     });
 

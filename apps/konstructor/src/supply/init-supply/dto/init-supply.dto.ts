@@ -22,10 +22,10 @@ import { CONTRACT_LTYPE } from '@app/konstructor/document-generate/type/contract
 import {
     DocumentVariantDto,
     ProductRowDto,
-    ProductRowSupplyDto,
 } from '@app/konstructor/document-generate';
 import { SupplyDto } from '@app/konstructor/dto';
 import { SalesFlowProperty } from '@app/konstructor/modules/sales-document-flow/dto/sales-flow-fields';
+import { ComplectModeEnum } from '@app/konstructor/modules/inner-deal/type/complect-composition.type';
 
 export class ClientTypeDto {
     @ApiProperty({ description: 'Client type', type: String })
@@ -278,7 +278,7 @@ export class InitSupplyDto {
 
     @ApiProperty({
         description:
-            'Участники заявки — варианты комплекта. На каждого своя страница в таймлайне и ссылка в поле заявки. Нет или один — заявка как раньше',
+            'Участники заявки — варианты комплекта. В ленте заявки на каждого своя запись, на каждый комплект варианта (`complects`) тоже своя, а в поле заявки ссылки на варианты. Один вариант с одним комплектом или без вариантов: одна запись',
         type: [DocumentVariantDto],
         required: false,
     })
@@ -287,6 +287,17 @@ export class InitSupplyDto {
     @ValidateNested({ each: true })
     @Type(() => DocumentVariantDto)
     variants?: DocumentVariantDto[];
+
+    @ApiProperty({
+        description:
+            'Сколько договоров у вариантов, проданных вместе: single_contract — один на все, multi_contract — у каждого свой. Печатается в общей записи ленты, когда вариантов несколько',
+        enum: ComplectModeEnum,
+        enumName: 'ComplectMode',
+        required: false,
+    })
+    @IsOptional()
+    @IsEnum(ComplectModeEnum)
+    compositionMode?: ComplectModeEnum;
 
     @SalesFlowProperty()
     salesFlow?: boolean;

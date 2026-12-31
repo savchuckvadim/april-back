@@ -1,12 +1,24 @@
 import { Injectable } from '@nestjs/common';
+import {
+    supplyReportSetNote,
+    supplyReportSetSum,
+} from '../../lib/supply-report-merge.util';
 import { buildSupplyReportRenderData } from '../../lib/supply-report-render-data.util';
+import type {
+    SupplyReportContentData,
+    SupplyReportProductRow,
+    SupplyReportSetData,
+} from '../../lib/supply-report-set.util';
 import type { SupplyReportTemplateData } from '../../services/data/supply-report-data.service';
 import type {
     SupplyReportPdfContact,
+    SupplyReportPdfContent,
     SupplyReportPdfField,
     SupplyReportPdfModel,
+    SupplyReportPdfProductGroup,
     SupplyReportPdfProductRow,
     SupplyReportPdfSection,
+    SupplyReportPdfTotal,
 } from '../model/supply-report-pdf.model';
 import { SUPPLY_REPORT_PDF_DEFAULT_STYLE_CODE } from '../style/supply-report-pdf-style.registry';
 
@@ -71,42 +83,12 @@ export class SupplyReportPdfModelService {
             contract: this.contract(field, text),
             products: {
                 title: 'Комплект и стоимость',
-                rows: asRecords(render.productRows).map(row =>
-                    this.productRow(row),
-                ),
-                totals: [
-                    {
-                        label: 'Итого стоимость в месяц',
-                        value: text('total_month_sum'),
-                        strong: false,
-                    },
-                    {
-                        label: 'Срок аванса (мес.)',
-                        value: text('prepayment_quantity'),
-                        strong: false,
-                    },
-                    {
-                        label: 'Итого стоимость',
-                        value: text('contract_total_sum'),
-                        strong: true,
-                    },
-                ],
+                groups: data.sets.map(set => this.productGroup(set)),
+                totals: this.totals(data, text),
             },
-            content: {
-                title: 'Наполнение',
-                legalSupport: {
-                    label: 'Правовая поддержка',
-                    value: text('complect_pk'),
-                },
-                fields: {
-                    left: text('complect_fields_left'),
-                    right: text('complect_fields_right'),
-                },
-                legalTech: {
-                    left: text('complect_lt_left'),
-                    right: text('complect_lt_right'),
-                },
-            },
+            contents: data.sets
+                .flatMap(set => set.contents)
+                .map(content => this.content(content)),
             contacts: {
                 title: 'Контакты',
                 lines: [assigned, text('email_garant')].filter(Boolean),
@@ -179,7 +161,57 @@ export class SupplyReportPdfModelService {
         };
     }
 
-    private productRow(row: RenderData): SupplyReportPdfProductRow {
+    private totals(
+        { prepayment_quantity }: SupplyReportTemplateData,
+        text: (key: string) => string,
+    ): SupplyReportPdfTotal[] {
+        const total = (label: string, value: string, strong = false) => ({
+            label,
+            value,
+            strong,
+        });
+        return [
+            total('Итого стоимость в месяц', text('total_month_sum')),
+            // сроки у вариантов разные: каждый стоит под названием своего варианта
+            ...(typeof prepayment_quantity === 'number'
+                ? [total('Срок аванса (мес.)', String(prepayment_quantity))]
+                : []),
+            total('Итого стоимость', text('contract_total_sum'), true),
+        ];
+    }
+
+    private productGroup(
+        set: SupplyReportSetData,
+    ): SupplyReportPdfProductGroup {
+        return {
+            title: set.title,
+            note: set.title ? supplyReportSetNote(set) : '',
+            sum: set.title ? supplyReportSetSum(set) : '',
+            rows: set.rows.map(row => this.productRow(row)),
+        };
+    }
+
+    private content({
+        title,
+        pk,
+        iblocks,
+        ifree,
+        ltFree,
+        ltPaid,
+    }: SupplyReportContentData): SupplyReportPdfContent {
+        return {
+            title: title ? `Наполнение: ${title}` : 'Наполнение',
+            legalSupport: {
+                label: 'Правовая поддержка',
+                // у набора консалтинг один: остальные комплекты честно без него
+                value: toText(pk) || (title ? '—' : ''),
+            },
+            fields: { left: toText(iblocks), right: toText(ifree) },
+            legalTech: { left: toText(ltFree), right: toText(ltPaid) },
+        };
+    }
+
+    private productRow(row: SupplyReportProductRow): SupplyReportPdfProductRow {
         return {
             number: toText(row.productNumber),
             name: toText(row.complectName),

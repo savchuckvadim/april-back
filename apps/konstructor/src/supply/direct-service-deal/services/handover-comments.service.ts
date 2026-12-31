@@ -65,7 +65,10 @@ export class HandoverCommentsService {
         return saved?.folderUrl ?? null;
     }
 
-    /** Страница на каждый набор, сверху запись о передаче. */
+    /**
+     * Состав по записям, сверху запись о передаче. Лента показывает новые
+     * записи первыми, поэтому пишутся они с последней.
+     */
     private async describeServiceDeal(
         context: HandoverContext,
         target: HandoverTarget,
@@ -81,7 +84,7 @@ export class HandoverCommentsService {
                 PAGE_TITLE,
             ),
         );
-        for (const page of pages ?? []) {
+        for (const page of [...(pages ?? [])].reverse()) {
             await this.comment(
                 context,
                 target.dealId,

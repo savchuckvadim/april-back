@@ -164,6 +164,7 @@ function harness(options: HarnessOptions = {}) {
             }),
         },
         api: { call: apiCall },
+        rpaTimeline: { addComment: jest.fn(async () => Promise.resolve({})) },
         item: {
             get: jest.fn(async () => {
                 await Promise.resolve();
@@ -234,9 +235,7 @@ function harness(options: HarnessOptions = {}) {
         store as unknown as InitDealProgressStore,
     );
 
-    const rpaComments = () =>
-        apiCall.mock.calls.filter(([method]) => method === 'rpa.comment.add')
-            .length;
+    const rpaComments = () => bitrix.rpaTimeline.addComment.mock.calls.length;
     const productSets = () =>
         apiCall.mock.calls.filter(
             ([method]) => method === 'crm.deal.productrows.set',
@@ -456,6 +455,7 @@ describe('InitDealUseCase: идемпотентность', () => {
         expect(result).toEqual({ status: 'already-done', dealId: NEW_DEAL });
         expect(h.bitrix.deal.set).not.toHaveBeenCalled();
         expect(h.bitrix.api.call).not.toHaveBeenCalled();
+        expect(h.rpaComments()).toBe(0);
         expect(h.dispatcher.dispatch).not.toHaveBeenCalled();
         expect(h.bitrix.rpaItem.update).not.toHaveBeenCalled();
     });

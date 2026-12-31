@@ -1,11 +1,8 @@
 import { BitrixService } from '@lib/bitrix';
 import { RpaCommentHelper } from './rpa-comment-helper.service';
 
-/** Запись в таймлайн RPA — комментарием: только он показывает BB-разметку. */
-export const RPA_COMMENT_ADD_METHOD = 'rpa.comment.add';
-
 export interface RpaCommentEntry {
-    typeId: number | string;
+    typeId: number;
     itemId: number;
     /** Заголовок записи — первой жирной строкой комментария. */
     title: string;
@@ -14,7 +11,9 @@ export interface RpaCommentEntry {
 }
 
 /**
- * Комментарий в таймлайн заявки RPA.
+ * Разовый комментарий в таймлайн заявки RPA: «Новая Сделка», «Задача для
+ * бухгалтера». Записи о составе ведёт `RpaTimelineSyncService`, эти он не
+ * трогает.
  *
  * Раньше писали `rpa.timeline.add` с HTML; с 26.11.2026 на gsr описание такой
  * записи выводится простым текстом. Автор комментария — пользователь
@@ -24,7 +23,7 @@ export const addRpaComment = async (
     bitrix: BitrixService,
     entry: RpaCommentEntry,
 ): Promise<void> => {
-    await bitrix.api.call(RPA_COMMENT_ADD_METHOD, {
+    await bitrix.rpaTimeline.addComment({
         typeId: entry.typeId,
         itemId: entry.itemId,
         fields: {

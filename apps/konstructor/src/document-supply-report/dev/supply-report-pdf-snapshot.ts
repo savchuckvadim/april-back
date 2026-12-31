@@ -2,8 +2,8 @@
  * Настоящий рендер PDF-отчёта о поставке на фикстуре: без БД и без сервера.
  * Пишет PDF по вариантам (с блоком реквизитов и без, пустые необязательные
  * поля, длинная таблица, длинные тексты, верхний ряд с длинными значениями и
- * с переносом колонки на следующий лист), печатает страницы, размер, время и
- * проверку раскладки.
+ * с переносом колонки на следующий лист, набор из двух комплектов, несколько
+ * вариантов), печатает страницы, размер, время и проверку раскладки.
  *
  *   npm run supply-report-pdf:snapshot -- --out tmp/supply-report-pdf
  *
@@ -20,10 +20,15 @@ import {
     auditLayout,
     formatAudit,
 } from '@app/konstructor/offer-pdf/dev/layout-audit';
+import type { SupplyReportSetData } from '../lib/supply-report-set.util';
 import type { SupplyReportTemplateData } from '../services/data/supply-report-data.service';
 import { SupplyReportPdfModelService } from '../direct-pdf/services/supply-report-pdf-model.service';
 import { SupplyReportPdfRenderService } from '../direct-pdf/services/supply-report-pdf-render.service';
 import { createSupplyReportTemplateDataFixture } from '../__tests__/fixtures/supply-report-dto.fixture';
+import {
+    LICENCE_VARIANT,
+    TWO_COMPLECTS,
+} from '../__tests__/fixtures/supply-report-variants.fixture';
 
 const readOutDir = (): string => {
     const index = process.argv.indexOf('--out');
@@ -74,9 +79,26 @@ const longTopRow = (
     },
 });
 
+/** Тот же отчёт с изменённым набором: товарами или наполнением. */
+const withSet = (
+    base: SupplyReportTemplateData,
+    change: (set: SupplyReportSetData) => Partial<SupplyReportSetData>,
+): Pick<SupplyReportTemplateData, 'sets'> => ({
+    sets: base.sets.map(set => ({ ...set, ...change(set) })),
+});
+
+/** Строки таблицы товаров подряд: проверка переноса на следующие листы. */
+const manyRows = ({ rows }: SupplyReportSetData, length: number) =>
+    Array.from({ length }, (_, index) => ({
+        ...rows[0],
+        productNumber: index + 1,
+    }));
+
 const buildVariants = (): Variant[] => {
     const base = createSupplyReportTemplateDataFixture();
-    const row = base.productRows[0];
+    const several = createSupplyReportTemplateDataFixture({
+        variants: [TWO_COMPLECTS, LICENCE_VARIANT],
+    });
     const contact = base.contacts[0];
 
     return [
@@ -93,8 +115,13 @@ const buildVariants = (): Variant[] => {
                 garant_client_assigned_phone: undefined,
                 email_garant: undefined,
                 present_period: '',
-                complect_lt_left: '',
-                complect_lt_right: '',
+                ...withSet(base, ({ contents }) => ({
+                    contents: contents.map(content => ({
+                        ...content,
+                        ltFree: '',
+                        ltPaid: '',
+                    })),
+                })),
                 contacts: [],
                 companyItems: {},
                 dealItems: {},
@@ -108,10 +135,7 @@ const buildVariants = (): Variant[] => {
             domain: WITH_RQ,
             data: {
                 ...base,
-                productRows: Array.from({ length: 40 }, (_, index) => ({
-                    ...row,
-                    productNumber: index + 1,
-                })),
+                ...withSet(base, set => ({ rows: manyRows(set, 40) })),
                 contacts: Array.from({ length: 12 }, () => contact),
             },
         },
@@ -121,14 +145,43 @@ const buildVariants = (): Variant[] => {
             domain: WITH_RQ,
             data: {
                 ...base,
-                complect_fields_left: Array.from(
-                    { length: 60 },
-                    (_, index) => `Информационный блок номер ${index + 1}`,
-                ).join('\n'),
+                ...withSet(base, ({ contents }) => ({
+                    contents: contents.map(content => ({
+                        ...content,
+                        iblocks: Array.from(
+                            { length: 60 },
+                            (_, index) =>
+                                `Информационный блок номер ${index + 1}`,
+                        ).join('\n'),
+                    })),
+                })),
                 supplyReportItems: {
                     ...base.supplyReportItems,
                     situation_comments: LONG_TEXT.repeat(30),
                 },
+            },
+        },
+        {
+            // набор из двух комплектов: наполнение каждого своим разделом
+            name: 'two-complects',
+            domain: WITHOUT_RQ,
+            data: createSupplyReportTemplateDataFixture({
+                variants: [TWO_COMPLECTS],
+            }),
+        },
+        {
+            // варианты: товары под названием своего варианта
+            name: 'several-variants',
+            domain: WITHOUT_RQ,
+            data: several,
+        },
+        {
+            // подзаголовок варианта не остаётся внизу листа без товара
+            name: 'several-variants-long',
+            domain: WITHOUT_RQ,
+            data: {
+                ...several,
+                ...withSet(several, set => ({ rows: manyRows(set, 14) })),
             },
         },
         {

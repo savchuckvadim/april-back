@@ -11,6 +11,7 @@
  *   sales_report_april-garant.docx     портальный шаблон april-garant
  *   пример-отчета.docx                 общий шаблон на тестовых данных
  *   пример-отчета_april-garant.docx    портальный шаблон на тестовых данных
+ *   пример-отчета_варианты.docx        общий шаблон, варианты и комплекты
  *
  * Печатает проверки: метки прежних шаблонов на месте, в собранном документе
  * не осталось тегов, «undefined» и «[object Object]».
@@ -22,6 +23,10 @@ import { join, resolve } from 'path';
 import type { StorageService } from '@lib/core/storage';
 import { SupplyReportTemplateService } from '../services/template/supply-report-template.service';
 import { createSupplyReportTemplateDataFixture } from '../__tests__/fixtures/supply-report-dto.fixture';
+import {
+    LICENCE_VARIANT,
+    TWO_COMPLECTS,
+} from '../__tests__/fixtures/supply-report-variants.fixture';
 import {
     buildSupplyReportTemplate,
     COMMON_ONLY_TAGS,
@@ -45,6 +50,8 @@ interface VariantSpec {
     templateFile: string;
     exampleFile: string;
     legacyTags: readonly string[];
+    /** Чем отличается запрос примера от общей фикстуры. */
+    request?: Record<string, unknown>;
 }
 
 const VARIANTS: VariantSpec[] = [
@@ -59,6 +66,13 @@ const VARIANTS: VariantSpec[] = [
         templateFile: 'sales_report_april-garant.docx',
         exampleFile: 'пример-отчета_april-garant.docx',
         legacyTags: LEGACY_APRIL_GARANT_TEMPLATE_TAGS,
+    },
+    {
+        variant: 'common',
+        templateFile: 'sales_report.docx',
+        exampleFile: 'пример-отчета_варианты.docx',
+        legacyTags: LEGACY_COMMON_TEMPLATE_TAGS,
+        request: { variants: [TWO_COMPLECTS, LICENCE_VARIANT] },
     },
 ];
 
@@ -96,7 +110,6 @@ const findLeftovers = (text: string): string[] => {
 const main = async (): Promise<void> => {
     const outDir = readOutDir();
     mkdirSync(outDir, { recursive: true });
-    const data = createSupplyReportTemplateDataFixture();
     let problems = 0;
 
     for (const spec of VARIANTS) {
@@ -123,7 +136,7 @@ const main = async (): Promise<void> => {
             memoryStorage(templates, outDir, exampleFile),
         );
         const { filePath } = await service.createWordDocument(
-            data,
+            createSupplyReportTemplateDataFixture(spec.request),
             'april-garant.bitrix24.ru',
             7,
             spec.variant,

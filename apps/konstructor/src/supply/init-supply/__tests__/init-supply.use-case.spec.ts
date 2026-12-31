@@ -16,7 +16,11 @@ import {
     InitSupplyContactsService,
 } from '../services/contacts/init-supply-contacts.service';
 import { InitSupplyTimelineCommentService } from '../services/rpa-timeline-comment/init-supply-timeline-comment.service';
+import { RpaTimelineSyncService } from '../services/rpa-timeline-comment/rpa-timeline-sync.service';
+import { SupplyTimelinesService } from '../services/rpa-timeline-comment/supply-timelines.service';
+import { FakeRpaTimeline } from './rpa-timeline.fixture';
 import { InnerDealService } from '../../../modules/inner-deal/services/inner-deal.service';
+import { ComplectModeEnum } from '../../../modules/inner-deal/type/complect-composition.type';
 import { DocumentVariantDto } from '@app/konstructor/document-generate/dto/document-variant/document-variant.dto';
 import { QueueDispatcherService } from '@lib/queue/dispatch/queue-dispatcher.service';
 import { SalesDocumentFlowService } from '../../../modules/sales-document-flow/services/sales-document-flow.service';
@@ -26,16 +30,6 @@ import {
     failingDispatch,
     okDispatch,
 } from '../../../modules/sales-document-flow/__tests__/sales-document.fixtures';
-
-/** Комментарий RPA: заголовок записи — первой жирной строкой описания. */
-interface RpaTimelineRequest {
-    typeId: number;
-    itemId: number;
-    fields: { description: string };
-}
-
-const titleOf = (page: RpaTimelineRequest): string =>
-    page.fields.description.split('\n')[0];
 
 interface DealCommentRequest {
     ENTITY_ID: number;
@@ -61,9 +55,9 @@ interface ItemUpdateFields {
 }
 
 /**
- * Шаги заявки: RPA → участники → файлы сделки → Диск → страницы таймлайна RPA →
- * комментарий сделки. Диск дополняет заявку: ссылка на папку идёт в таймлайн,
- * сбой Диска заявку не роняет.
+ * Шаги заявки: RPA → участники → файлы сделки → Диск → записи ленты RPA →
+ * комментарий сделки. Диск дополняет заявку: ссылка на папку идёт в ленту,
+ * сбой Диска или ленты заявку не роняет.
  *
  * Варианты сделки: `dealVariants` — строки слепков сделки (listVariants),
  * `stageById` — текущая стадия элемента смарта; по умолчанию черновик.
@@ -72,7 +66,8 @@ interface ItemUpdateFields {
 const setup = async (
     options: {
         disk?: InitSupplyDiskResult;
-        failDiskPage?: boolean;
+        entriesError?: Error;
+        dealCommentError?: Error;
         dealFileFields?: Record<string, { fileData: [string, string] }>;
         dealVariants?: { smartId: number }[];
         stageById?: Record<number, string>;
@@ -87,7 +82,8 @@ const setup = async (
 ) => {
     const {
         disk = DISK_OK,
-        failDiskPage = false,
+        entriesError,
+        dealCommentError,
         dealFileFields = {},
         dealVariants = [],
         stageById = {},
@@ -106,14 +102,12 @@ const setup = async (
     const rpaUpdate = jest
         .fn()
         .mockResolvedValue({ result: { item: { id: 55 } } });
-    const apiCall = jest.fn<Promise<void>, [string, RpaTimelineRequest]>(
-        (_method, request) =>
-            failDiskPage && titleOf(request).startsWith('[b]Документы')
-                ? Promise.reject(new Error('RPA отказала'))
-                : Promise.resolve(),
-    );
+    const rpaTimeline = new FakeRpaTimeline();
     const addTimelineComment = jest.fn<Promise<void>, [DealCommentRequest]>(
-        () => Promise.resolve(),
+        () =>
+            dealCommentError
+                ? Promise.reject(dealCommentError)
+                : Promise.resolve(),
     );
     const dealUpdate = jest.fn().mockResolvedValue({});
     const saveToDisk = jest.fn<
@@ -178,8 +172,8 @@ const setup = async (
                 useValue: {
                     init: jest.fn().mockResolvedValue({
                         bitrix: {
+                            ...rpaTimeline.bitrix(),
                             rpaItem: { add: rpaAdd, update: rpaUpdate },
-                            api: { call: apiCall },
                             timeline: { addTimelineComment },
                             deal: { update: dealUpdate },
                             item: { get: itemGet, update: itemUpdate },
@@ -204,13 +198,22 @@ const setup = async (
             {
                 provide: InitSupplyTimelineCommentService,
                 useValue: {
-                    getTimelineEntries: jest
-                        .fn()
-                        .mockResolvedValue([
-                            { title: 'Поставка', description: '[b]Набор[/b]' },
-                        ]),
+                    getTimelineEntries: jest.fn(
+                        (_dto: InitSupplyDto, title: string) =>
+                            entriesError
+                                ? Promise.reject(entriesError)
+                                : Promise.resolve([
+                                      {
+                                          key: 'main',
+                                          title,
+                                          description: '[b]Набор[/b]',
+                                      },
+                                  ]),
+                    ),
                 },
             },
+            SupplyTimelinesService,
+            RpaTimelineSyncService,
             {
                 provide: InitSupplyFileService,
                 useValue: {
@@ -236,7 +239,7 @@ const setup = async (
         useCase: moduleRef.get(InitSupplyUseCase),
         rpaAdd,
         rpaUpdate,
-        apiCall,
+        rpaTimeline,
         addTimelineComment,
         dealUpdate,
         saveToDisk,
@@ -261,8 +264,8 @@ const dtoOf = (over: Partial<InitSupplyDto> = {}): InitSupplyDto =>
     });
 
 describe('InitSupplyUseCase: документы заявки на Диске', () => {
-    it('поставка: страница «Документы поставки» в таймлайне RPA со ссылкой на папку и списком файлов', async () => {
-        const { useCase, apiCall, saveToDisk, rpaAdd } = await setup();
+    it('поставка: запись «Документы поставки» в ленте RPA со ссылкой на папку и списком файлов', async () => {
+        const { useCase, rpaTimeline, saveToDisk, rpaAdd } = await setup();
         const dto = dtoOf();
 
         const result = await useCase.initSupply(dto);
@@ -275,33 +278,87 @@ describe('InitSupplyUseCase: документы заявки на Диске', (
         expect(rpaAdd.mock.invocationCallOrder[0]).toBeLessThan(
             saveToDisk.mock.invocationCallOrder[0],
         );
-        expect(apiCall).toHaveBeenCalledTimes(2);
-        const [method, page] = apiCall.mock.calls[1];
-        // запись таймлайна RPA больше не показывает разметку — только комментарий
-        expect(method).toBe('rpa.comment.add');
-        expect(page).toMatchObject({ typeId: 9, itemId: 77 });
-        expect(titleOf(page)).toBe('[b]Документы поставки[/b]');
-        expect(page.fields.description).toContain(
-            `[url=${FOLDER_URL}]Папка на Диске[/url]`,
-        );
-        expect(page.fields.description).not.toMatch(/<[a-z]/);
+        expect(rpaTimeline.addComment).toHaveBeenCalledTimes(2);
+        for (const [request] of rpaTimeline.addComment.mock.calls) {
+            expect(request).toMatchObject({ typeId: 9, itemId: 77 });
+        }
+        const [page] = rpaTimeline.texts();
+        expect(rpaTimeline.titles()[0]).toBe('Документы поставки');
+        expect(page).toContain(`[url=${FOLDER_URL}]Папка на Диске[/url]`);
+        expect(page).not.toMatch(/<[a-z]/);
         for (const name of DISK_OK.fileNames) {
-            expect(page.fields.description).toContain(`• ${name}`);
+            expect(page).toContain(`• ${name}`);
         }
         expect(result.diskFolderUrl).toBe(FOLDER_URL);
         expect(result.diskWarning).toBeUndefined();
+        expect(result.timelineWarning).toBeUndefined();
     });
 
-    it('страница участника идёт раньше страницы Диска', async () => {
-        const { useCase, apiCall } = await setup();
+    it('ссылка на папку стоит над составом: лента показывает новые записи сверху', async () => {
+        const { useCase, rpaTimeline } = await setup();
 
         await useCase.initSupply(dtoOf());
 
-        const titles = apiCall.mock.calls.map(([, page]) => titleOf(page));
-        expect(titles).toEqual([
-            '[b]Поставка[/b]',
-            '[b]Документы поставки[/b]',
+        expect(rpaTimeline.titles()).toEqual([
+            'Документы поставки',
+            'Поставка',
         ]);
+        expect(rpaTimeline.listAll).not.toHaveBeenCalled();
+    });
+
+    it('заголовок записи ведёт в сделку, без сделки в саму заявку', async () => {
+        const withDeal = await setup();
+        await withDeal.useCase.initSupply(dtoOf());
+        expect(withDeal.rpaTimeline.texts()[1]).toMatch(
+            /^\[b\]\[url=https:\/\/gsr\.bitrix24\.ru\/crm\/deal\/details\/35018\/#kst-main\.[0-9a-f]{8}\]Поставка\[\/url\]\[\/b\]\n/,
+        );
+
+        const withoutDeal = await setup();
+        await withoutDeal.useCase.initSupply(dtoOf({ dealId: null }));
+        expect(withoutDeal.rpaTimeline.texts()[1]).toContain(
+            `[url=${RPA_LINK}#kst-main.`,
+        );
+        expect(withoutDeal.addTimelineComment).not.toHaveBeenCalled();
+    });
+
+    it('повторная отправка той же заявки: записи прежние, второго комплекта рядом нет', async () => {
+        const { useCase, rpaTimeline } = await setup();
+        await useCase.initSupply(dtoOf());
+        const before = rpaTimeline.texts();
+
+        await useCase.initSupply(dtoOf({ rpa_id: 77 }));
+
+        expect(rpaTimeline.texts()).toEqual(before);
+        expect(rpaTimeline.updateComment).not.toHaveBeenCalled();
+    });
+
+    it('состав не собрался: заявка создана, папка и ссылка в ленте сделки, причина в ответе', async () => {
+        const { useCase, rpaTimeline, addTimelineComment } = await setup({
+            entriesError: new Error('поставщик не найден'),
+        });
+
+        const result = await useCase.initSupply(dtoOf());
+
+        expect(result.id_rpa).toBe(77);
+        expect(result.timelineWarning).toBe(
+            'Состав не записан в ленту заявки: поставщик не найден',
+        );
+        expect(rpaTimeline.titles()).toEqual([]);
+        expect(addTimelineComment).toHaveBeenCalledTimes(1);
+    });
+
+    it('лента сделки не приняла ссылку: заявка создана, причина в ответе', async () => {
+        const { useCase, rpaTimeline } = await setup({
+            dealCommentError: new Error('Access denied'),
+        });
+
+        const result = await useCase.initSupply(dtoOf());
+
+        expect(result.id_rpa).toBe(77);
+        expect(result.timelineWarning).toBe(
+            'Ссылка на заявку не добавлена в ленту сделки: Access denied',
+        );
+        expect(rpaTimeline.titles()).toHaveLength(2);
     });
 
     // gsr 25.11: Битрикс отдаёт DETAIL_URL с пробелом, пробел вырезался —
@@ -311,7 +368,7 @@ describe('InitSupplyUseCase: документы заявки на Диске', (
             'https://gsr.bitrix24.ru/workgroups/group/41/disk/path/182917/Перезаключение 2071';
         const encoded =
             'https://gsr.bitrix24.ru/workgroups/group/41/disk/path/182917/%D0%9F%D0%B5%D1%80%D0%B5%D0%B7%D0%B0%D0%BA%D0%BB%D1%8E%D1%87%D0%B5%D0%BD%D0%B8%D0%B5%202071';
-        const { useCase, apiCall, addTimelineComment } = await setup({
+        const { useCase, rpaTimeline, addTimelineComment } = await setup({
             disk: { ...DISK_OK, folderUrl },
         });
 
@@ -319,8 +376,7 @@ describe('InitSupplyUseCase: документы заявки на Диске', (
 
         const [comment] = addTimelineComment.mock.calls[0];
         expect(comment.COMMENT).toContain(`<a href="${encoded}"`);
-        const [, page] = apiCall.mock.calls[1];
-        expect(page.fields.description).toContain(`[url=${encoded}]`);
+        expect(rpaTimeline.texts()[0]).toContain(`[url=${encoded}]`);
     });
 
     it('комментарий сделки: ссылка на заявку и ссылка на папку Диска', async () => {
@@ -342,7 +398,7 @@ describe('InitSupplyUseCase: документы заявки на Диске', (
     });
 
     it('перезаключение: заголовок страницы и подпись другие, flow идёт в сервис Диска', async () => {
-        const { useCase, apiCall, addTimelineComment, saveToDisk } =
+        const { useCase, rpaTimeline, addTimelineComment, saveToDisk } =
             await setup();
         const dto = dtoOf({ flow: InitSupplyFlow.RENEWAL });
 
@@ -353,8 +409,10 @@ describe('InitSupplyUseCase: документы заявки на Диске', (
             rpaId: 77,
             formFiles: [],
         });
-        const [, page] = apiCall.mock.calls[1];
-        expect(titleOf(page)).toBe('[b]Документы перезаключения[/b]');
+        expect(rpaTimeline.titles()).toEqual([
+            'Документы перезаключения',
+            'Перезаключение',
+        ]);
         const [comment] = addTimelineComment.mock.calls[0];
         expect(comment.COMMENT).toContain('>Перезаключение</a>');
         expect(comment.COMMENT).toContain('Папка на Диске');
@@ -375,11 +433,12 @@ describe('InitSupplyUseCase: документы заявки на Диске', (
         });
     });
 
-    it('сбой Диска: заявка создана, diskFolderUrl null, причина в ответе, таймлайн как раньше', async () => {
+    it('сбой Диска: заявка создана, diskFolderUrl null, причина в ответе, состав в ленте', async () => {
         const warning = 'Документы не загружены на Диск: нет хранилища';
-        const { useCase, apiCall, addTimelineComment, rpaAdd } = await setup({
-            disk: { folderUrl: null, fileNames: [], warning },
-        });
+        const { useCase, rpaTimeline, addTimelineComment, rpaAdd } =
+            await setup({
+                disk: { folderUrl: null, fileNames: [], warning },
+            });
 
         const result = await useCase.initSupply(dtoOf());
 
@@ -387,8 +446,7 @@ describe('InitSupplyUseCase: документы заявки на Диске', (
         expect(result.id_rpa).toBe(77);
         expect(result.diskFolderUrl).toBeNull();
         expect(result.diskWarning).toBe(warning);
-        // только страница участника, без страницы Диска
-        expect(apiCall).toHaveBeenCalledTimes(1);
+        expect(rpaTimeline.titles()).toEqual(['Поставка']);
         const [comment] = addTimelineComment.mock.calls[0];
         expect(comment.COMMENT).toBe(
             `📝 <a href="${RPA_LINK}"  target="_blank">Поставка</a>`,
@@ -410,16 +468,28 @@ describe('InitSupplyUseCase: документы заявки на Диске', (
         expect(result.diskWarning).toContain('не полностью');
     });
 
-    it('страница Диска не записалась в RPA: заявка цела, причина в ответе, комментарий сделки уходит', async () => {
-        const { useCase, addTimelineComment } = await setup({
-            failDiskPage: true,
-        });
+    it('лента заявки не принимает записи: заявка цела, причина в ответе, комментарий сделки уходит', async () => {
+        const { useCase, rpaTimeline, addTimelineComment } = await setup();
+        rpaTimeline.addComment.mockRejectedValue(new Error('RPA отказала'));
+
+        const result = await useCase.initSupply(
+            dtoOf({ compositionMode: ComplectModeEnum.COMPARE }),
+        );
+
+        expect(result.id_rpa).toBe(77);
+        expect(result.timelineWarning).toContain('RPA отказала');
+        expect(result.diskWarning).toBeUndefined();
+        expect(addTimelineComment).toHaveBeenCalledTimes(1);
+    });
+
+    it('прежний фронт timelineWarning не читает: сбой ленты виден ему среди замечаний о Диске', async () => {
+        const { useCase, rpaTimeline } = await setup();
+        rpaTimeline.addComment.mockRejectedValue(new Error('RPA отказала'));
 
         const result = await useCase.initSupply(dtoOf());
 
-        expect(result.id_rpa).toBe(77);
+        expect(result.diskWarning).toBe(result.timelineWarning);
         expect(result.diskWarning).toContain('RPA отказала');
-        expect(addTimelineComment).toHaveBeenCalledTimes(1);
     });
 
     it('договор по ссылке скачан один раз: тот же файл идёт в заявку и на Диск', async () => {
@@ -499,14 +569,14 @@ describe('InitSupplyUseCase: документы заявки на Диске', (
         expect(result.dealFileFields).toEqual(['UF_CRM_CONTRACT']);
     });
 
-    it('без пользователя таймлайн не пишется, документы на Диск всё равно уходят', async () => {
-        const { useCase, apiCall, addTimelineComment, saveToDisk } =
+    it('без пользователя ленты не пишутся, документы на Диск всё равно уходят', async () => {
+        const { useCase, rpaTimeline, addTimelineComment, saveToDisk } =
             await setup();
 
         const result = await useCase.initSupply(dtoOf({ userId: null }));
 
         expect(saveToDisk).toHaveBeenCalledTimes(1);
-        expect(apiCall).not.toHaveBeenCalled();
+        expect(rpaTimeline.addComment).not.toHaveBeenCalled();
         expect(addTimelineComment).not.toHaveBeenCalled();
         expect(result.diskFolderUrl).toBe(FOLDER_URL);
     });

@@ -1,6 +1,10 @@
 import { timelineLink } from '@lib/bitrix/consts/timeline.consts';
 import { InitSupplyFlow } from '../dto/init-supply.dto';
 import {
+    DISK_ENTRY_KEY,
+    type SupplyTimelineEntry,
+} from './supply-timeline-entry';
+import {
     RpaCommentHelper,
     toBbText,
     toSafeHref,
@@ -36,14 +40,16 @@ export const buildDiskTimelineEntry = (
     flow: InitSupplyFlow | undefined,
     folderUrl: string,
     fileNames: readonly string[],
-): { title: string; description: string } => {
+): SupplyTimelineEntry => {
     const link = RpaCommentHelper.getBoldString(
         RpaCommentHelper.getLink(folderUrl, DISK_FOLDER_LINK_LABEL),
     );
     const list = RpaCommentHelper.getList(fileNames.map(toBbText));
     return {
+        key: DISK_ENTRY_KEY,
         title: buildDiskTimelineTitle(flow),
         description: RpaCommentHelper.toTimelineText(`${link}\n${list}`),
+        files: fileNames,
     };
 };
 

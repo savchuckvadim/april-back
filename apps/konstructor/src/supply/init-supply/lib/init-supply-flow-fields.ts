@@ -1,3 +1,4 @@
+import type { ContractDto } from '@app/konstructor/dto/contract.dto';
 import { InitSupplyDto, InitSupplyFlow } from '../dto/init-supply.dto';
 
 /**
@@ -19,17 +20,29 @@ export interface InitSupplyFlowFieldIds {
 }
 
 /**
- * Тип договора для заявки. Берём имя портального договора — именно он
- * источник правды (`portal_contracts`), а не подпись из состояния фронта.
+ * Имя портального договора: источник правды здесь `portal_contracts`, подписи
+ * из состояния фронта нужны, когда его нет.
+ */
+const contractNameOf = (contract: ContractDto | undefined): string =>
+    contract?.contract?.name ||
+    contract?.bitrixName ||
+    contract?.aprilName ||
+    '';
+
+/**
+ * Тип договора для заявки. Вариантов продаётся несколько — названы договоры
+ * всех, одинаковые по одному разу.
  */
 export const resolveSupplyContractTypeName = (
     dto: InitSupplyDto,
 ): string | null => {
-    const portalContractName = dto.contract?.contract?.name;
-    if (portalContractName) {
-        return portalContractName;
-    }
-    return dto.contract?.bitrixName || dto.contract?.aprilName || null;
+    const variants = dto.variants ?? [];
+    const contracts =
+        variants.length > 1
+            ? variants.map(({ contract }) => contract)
+            : [dto.contract];
+    const names = new Set(contracts.map(contractNameOf).filter(Boolean));
+    return [...names].join(', ') || null;
 };
 
 export const buildInitSupplyFlowFields = (

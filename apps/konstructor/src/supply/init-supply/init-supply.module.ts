@@ -19,6 +19,9 @@ import { ArmCommentService } from './services/rpa-timeline-comment/arm-comment.s
 import { RqCommentService } from './services/rpa-timeline-comment/rq-comment.service';
 import { InfoblockConsaltingService } from './services/rpa-timeline-comment/infoblock/infoblock-consalting.service';
 import { ComplectCommentService } from './services/rpa-timeline-comment/complect-comment.service';
+import { GoodsCommentService } from './services/rpa-timeline-comment/goods-comment.service';
+import { RpaTimelineSyncService } from './services/rpa-timeline-comment/rpa-timeline-sync.service';
+import { SupplyTimelinesService } from './services/rpa-timeline-comment/supply-timelines.service';
 import { InfoblockGeneralService } from './services/rpa-timeline-comment/infoblock/infoblock-general.service';
 import { InfoblockOtherService } from './services/rpa-timeline-comment/infoblock/infoblock-other.service';
 import { InfoblockLtService } from './services/rpa-timeline-comment/infoblock/infoblock-lt.service';
@@ -77,10 +80,13 @@ import { SalesDocumentFlowModule } from '../../modules/sales-document-flow/sales
 
         // RPA timeline comment
         InitSupplyTimelineCommentService,
+        RpaTimelineSyncService,
+        SupplyTimelinesService,
         ProviderCommentService,
         ArmCommentService,
         RqCommentService,
         ComplectCommentService,
+        GoodsCommentService,
         InfoblocksCommentService,
         InfoblockConsaltingService,
         InfoblockGeneralService,

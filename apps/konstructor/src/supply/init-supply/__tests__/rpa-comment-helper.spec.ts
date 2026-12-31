@@ -5,10 +5,7 @@ import {
     RpaIconEnum,
     toSafeHref,
 } from '../services/rpa-timeline-comment/lib/rpa-comment-helper.service';
-import {
-    RPA_COMMENT_ADD_METHOD,
-    addRpaComment,
-} from '../services/rpa-timeline-comment/lib/rpa-comment.writer';
+import { addRpaComment } from '../services/rpa-timeline-comment/lib/rpa-comment.writer';
 
 const H = RpaCommentHelper;
 
@@ -103,10 +100,12 @@ describe('ссылки в записи RPA', () => {
 
 describe('addRpaComment', () => {
     it('пишет комментарием RPA, заголовок — первой строкой', async () => {
-        const call = jest.fn<Promise<unknown>, [string, unknown]>(() =>
+        const addComment = jest.fn<Promise<unknown>, [unknown]>(() =>
             Promise.resolve({}),
         );
-        const bitrix = { api: { call } } as unknown as BitrixService;
+        const bitrix = {
+            rpaTimeline: { addComment },
+        } as unknown as BitrixService;
 
         await addRpaComment(bitrix, {
             typeId: 9,
@@ -115,7 +114,7 @@ describe('addRpaComment', () => {
             description: '[url=https://d.b24.ru/t/1/]Задача[/url]',
         });
 
-        expect(call).toHaveBeenCalledWith(RPA_COMMENT_ADD_METHOD, {
+        expect(addComment).toHaveBeenCalledWith({
             typeId: 9,
             itemId: 2063,
             fields: {
@@ -123,6 +122,5 @@ describe('addRpaComment', () => {
                     '[b]Задача для бухгалтера[/b]\n[url=https://d.b24.ru/t/1/]Задача[/url]',
             },
         });
-        expect(RPA_COMMENT_ADD_METHOD).toBe('rpa.comment.add');
     });
 });

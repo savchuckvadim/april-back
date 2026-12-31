@@ -1,7 +1,11 @@
+import type { InitSupplyDiskService } from '../../init-supply/services/disk/init-supply-disk.service';
+import type { InitSupplyTimelineCommentService } from '../../init-supply/services/rpa-timeline-comment/init-supply-timeline-comment.service';
 import {
     buildHandoverComment,
     toDealTimelinePage,
 } from '../lib/handover-comments';
+import { HandoverCommentsService } from '../services/handover-comments.service';
+import { makeBitrix, makeContext, SERVICE_DEAL_ID } from './handover.fixtures';
 
 describe('записи о передаче в лентах сделок', () => {
     const input = {
@@ -54,5 +58,52 @@ describe('записи о передаче в лентах сделок', () => 
                 '• <b>Название:</b> ООО Ромашка\n' +
                 '• <a href="https://ya.ru/a%20b" target="_blank"><b>Договор</b></a>',
         );
+    });
+});
+
+describe('лента сервисной сделки: порядок записей', () => {
+    it('новые записи показываются сверху, поэтому состав пишется с последней, а запись о передаче в конце', async () => {
+        const { bitrix } = makeBitrix();
+        const written: string[] = [];
+        bitrix.timeline.addTimelineComment = jest.fn(
+            ({
+                ENTITY_ID,
+                COMMENT,
+            }: {
+                ENTITY_ID: number;
+                COMMENT: string;
+            }) => {
+                if (ENTITY_ID === SERVICE_DEAL_ID) {
+                    written.push(COMMENT.split('\n')[0]);
+                }
+                return Promise.resolve({ result: 1 });
+            },
+        ) as unknown as typeof bitrix.timeline.addTimelineComment;
+        const service = new HandoverCommentsService(
+            {
+                save: () => Promise.resolve({ folderUrl: null, fileNames: [] }),
+            } as unknown as InitSupplyDiskService,
+            {
+                getTimelineEntries: () =>
+                    Promise.resolve([
+                        { key: 'main', title: 'Поставка', description: '' },
+                        { key: 'n1-c1', title: 'Комплект 1', description: '' },
+                        { key: 'n1-c2', title: 'Комплект 2', description: '' },
+                    ]),
+            } as unknown as InitSupplyTimelineCommentService,
+        );
+
+        await service.write(makeContext({ bitrix }), {
+            dealId: SERVICE_DEAL_ID,
+            action: 'created',
+            isNew: true,
+        });
+
+        expect(written).toEqual([
+            '<b>Комплект 2</b>',
+            '<b>Комплект 1</b>',
+            '<b>Поставка</b>',
+            '<b>Передано из отдела продаж</b>',
+        ]);
     });
 });

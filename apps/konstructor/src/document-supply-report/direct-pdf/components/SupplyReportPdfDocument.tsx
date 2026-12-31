@@ -51,10 +51,13 @@ export const SupplyReportPdfDocument: FC<SupplyReportPdfDocumentProps> = ({
                         products={model.products}
                         theme={theme}
                     />
-                    <SupplyReportContent
-                        content={model.content}
-                        theme={theme}
-                    />
+                    {model.contents.map((content, index) => (
+                        <SupplyReportContent
+                            key={index}
+                            content={content}
+                            theme={theme}
+                        />
+                    ))}
                     <SupplyReportContacts
                         contacts={model.contacts}
                         theme={theme}

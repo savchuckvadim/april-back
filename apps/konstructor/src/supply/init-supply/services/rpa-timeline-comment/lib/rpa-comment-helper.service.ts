@@ -18,7 +18,8 @@ export const RPA_HEADER_COLOR = '#005fa8';
 export const RPA_BULLET = '• ';
 export const RPA_NESTED_BULLET = '    ◦ ';
 
-const HEADER_PREFIX = `[b][color=${RPA_HEADER_COLOR}]`;
+/** Начало строки-заголовка раздела: по нему запись делится на разделы. */
+export const RPA_HEADER_PREFIX = `[b][color=${RPA_HEADER_COLOR}]`;
 
 /** Кодирование адреса Диска для ссылки — общее для всех комментариев таймлайна. */
 export { toSafeHref };
@@ -97,7 +98,7 @@ export class RpaCommentHelper {
         _iconType: RpaIconEnum,
         text: string,
     ): string {
-        return `\n${HEADER_PREFIX}${text.trim()}[/color][/b]\n`;
+        return `\n${RPA_HEADER_PREFIX}${text.trim()}[/color][/b]\n`;
     }
 
     /** Ссылка. Адрес кодируется: пробел или «]» в нём рвут разметку. */
@@ -115,7 +116,7 @@ export class RpaCommentHelper {
             .map(trimSpaces)
             .filter(line => line)
             .map((line, index) =>
-                index > 0 && line.startsWith(HEADER_PREFIX)
+                index > 0 && line.startsWith(RPA_HEADER_PREFIX)
                     ? `\n${line}`
                     : line,
             )

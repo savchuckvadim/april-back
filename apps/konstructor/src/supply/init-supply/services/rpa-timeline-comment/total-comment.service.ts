@@ -1,45 +1,57 @@
 import { Injectable } from '@nestjs/common';
+import { roundMoney } from '@app/konstructor/document-generate/lib/money.util';
 import {
-    productTermOf,
     termMonthSum,
     type ProductTerm,
 } from '@app/konstructor/document-generate/lib/product-term.util';
-import { CONTRACT_LTYPE } from '@app/konstructor/document-generate/type/contract.type';
 import { InitSupplyDto } from '../../dto/init-supply.dto';
 import {
     RpaCommentHelper,
     RpaIconEnum,
 } from './lib/rpa-comment-helper.service';
+import { saleSumOf, sumText, type SaleSum } from './lib/sale-sum';
 
 @Injectable()
 export class TotalSumCommentService {
     getTotalSumComment(dto: InitSupplyDto): string {
-        let comment = '';
-        const totals = dto.total;
-        const total = totals[0];
-        if (total && total.price) {
-            const totalSum = Number(total.price.sum.toFixed(2));
-            const term = productTermOf(
-                total.price.quantity,
-                dto.contract.prepayment,
-                dto.contractType === CONTRACT_LTYPE.LIC,
-            );
+        const sum = saleSumOf(dto);
+        return sum
+            ? this.section('Сумма:', [
+                  `Всего за ${this.getPeriod(sum.term)}: ${sumText(sum.total)}`,
+                  this.getMonth(sum),
+              ])
+            : '';
+    }
 
-            const totalSumString = RpaCommentHelper.getBoldString(
-                `Всего за ${this.getPeriod(term)}: ${totalSum} руб.`,
-            );
-            const totalMonthSumString = RpaCommentHelper.getBoldString(
-                this.getMonth(totalSum, term),
-            );
+    /**
+     * Общая сумма вариантов заявки. Сроки у вариантов могут отличаться: срок
+     * печатается, когда он у всех один, а месяц складывается из месяцев. Число
+     * лицензий у каждого варианта своё и стоит в его записи.
+     */
+    getSaleSumComment(dtos: readonly InitSupplyDto[]): string {
+        const sums = dtos
+            .map(saleSumOf)
+            .filter((sum): sum is SaleSum => sum !== null);
+        if (!sums.length) return '';
+        const terms = new Set(sums.map(({ term }) => term.months));
+        const period = terms.size === 1 ? ` за ${[...terms][0]} мес.` : '';
+        const add = (key: 'total' | 'month'): number =>
+            roundMoney(sums.reduce((acc, sum) => acc + sum[key], 0));
+        return this.section('Сумма по всем вариантам:', [
+            `Всего${period}: ${sumText(add('total'))}`,
+            `В месяц: ${sumText(add('month'))}`,
+        ]);
+    }
 
-            const paragrafName = RpaCommentHelper.getHeaderWithIcon(
-                RpaIconEnum.TOTAL_SUM,
-                'Сумма:',
-            );
-            const list = [totalSumString, totalMonthSumString];
-            comment += `${paragrafName} ${RpaCommentHelper.getList(list)}`;
-        }
-        return comment;
+    private section(title: string, lines: string[]): string {
+        const header = RpaCommentHelper.getHeaderWithIcon(
+            RpaIconEnum.TOTAL_SUM,
+            title,
+        );
+        const list = RpaCommentHelper.getList(
+            lines.map(line => RpaCommentHelper.getBoldString(line)),
+        );
+        return `${header} ${list}`;
     }
 
     /** «5 мес.»; у нескольких лицензий штуки и срок отдельно: «4 шт. на 24 мес.» */
@@ -50,12 +62,12 @@ export class TotalSumCommentService {
     /**
      * Цена месяца: сумма на весь срок. У лицензии на год это сумма / 12, у
      * договора услуг на 5 месяцев сумма / 5. У нескольких лицензий рядом стоит
-     * и месяц одной: «В месяц: 40000 руб., за 1 шт.: 10000 руб.».
+     * и месяц одной: «В месяц: 40 000 руб., за 1 шт.: 10 000 руб.».
      */
-    private getMonth(totalSum: number, term: ProductTerm): string {
-        const month = `В месяц: ${termMonthSum(totalSum, term)} руб.`;
+    private getMonth({ total, month, term }: SaleSum): string {
+        const text = `В месяц: ${sumText(month)}`;
         return term.count > 1
-            ? `${month}, за 1 шт.: ${termMonthSum(totalSum / term.count, term)} руб.`
-            : month;
+            ? `${text}, за 1 шт.: ${sumText(termMonthSum(total / term.count, term))}`
+            : text;
     }
 }

@@ -8,7 +8,9 @@ import {
 } from '@lib/core/bootstrap/global-validation-pipe';
 import { DocumentSupplyInitFormDto } from '../dto/document-supply-init-form.dto';
 import { DocumentSupplyReportGenerateDto } from '../dto/document-supply-report-generate.dto';
+import { DocumentVariantDto } from '../../document-generate/dto/document-variant/document-variant.dto';
 import { ProductRowSupplyDto } from '../../document-generate/dto/product-row/product-row.dto';
+import { TWO_COMPLECTS } from './fixtures/supply-report-variants.fixture';
 
 /**
  * Тела отчёта о поставке через тот же ValidationPipe, что и в проде.
@@ -19,7 +21,10 @@ import { ProductRowSupplyDto } from '../../document-generate/dto/product-row/pro
  */
 type Json = Record<string, any>;
 
-const EXAMPLE_PATH = join(__dirname, '../dto/suppli-init-form-example.dto.json');
+const EXAMPLE_PATH = join(
+    __dirname,
+    '../dto/suppli-init-form-example.dto.json',
+);
 const loadInitFormExample = (): Json =>
     JSON.parse(readFileSync(EXAMPLE_PATH, 'utf8')) as Json;
 
@@ -80,8 +85,14 @@ describe('Отчёт о поставке: тела через глобальны
                 DocumentSupplyInitFormDto,
             );
 
-            expectPlainObjectsOrNull(dto.legalTech.value, source.legalTech.value);
-            expectPlainObjectsOrNull(dto.consalting.value, source.consalting.value);
+            expectPlainObjectsOrNull(
+                dto.legalTech.value,
+                source.legalTech.value,
+            );
+            expectPlainObjectsOrNull(
+                dto.consalting.value,
+                source.consalting.value,
+            );
             expectPlainObjectsOrNull(dto.star.value, source.star.value);
             expectPlainObjectsOrNull(dto.star.items, source.star.items);
             expect(dto.documentInfoblocks).toHaveLength(
@@ -99,14 +110,21 @@ describe('Отчёт о поставке: тела через глобальны
             ['нет поля', undefined],
             ['null', null],
             ['объект', { inComplect: [], noWidth: [] }],
-        ])('complect.regions: %s — читается пустым списком, без 400', async (_name, regions) => {
-            const body = loadInitFormExample();
-            if (regions === undefined) delete body.complect.regions;
-            else body.complect.regions = regions;
+        ])(
+            'complect.regions: %s — читается пустым списком, без 400',
+            async (_name, regions) => {
+                const body = loadInitFormExample();
+                if (regions === undefined) delete body.complect.regions;
+                else body.complect.regions = regions;
 
-            const dto = await runPipe(pipe, body, DocumentSupplyInitFormDto);
-            expect(dto.complect.regions).toEqual([]);
-        });
+                const dto = await runPipe(
+                    pipe,
+                    body,
+                    DocumentSupplyInitFormDto,
+                );
+                expect(dto.complect.regions).toEqual([]);
+            },
+        );
 
         it('пустые массивы допустимы', async () => {
             const body = loadInitFormExample();
@@ -128,7 +146,10 @@ describe('Отчёт о поставке: тела через глобальны
             body.star.items = [null, ...body.star.items];
             const dto = await runPipe(pipe, body, DocumentSupplyInitFormDto);
 
-            expectPlainObjectsOrNull(dto.legalTech.value, source.legalTech.value);
+            expectPlainObjectsOrNull(
+                dto.legalTech.value,
+                source.legalTech.value,
+            );
             expect(dto.star.items[0]).toBeNull();
         });
 
@@ -151,7 +172,11 @@ describe('Отчёт о поставке: тела через глобальны
         const arrays = (): Json => ({
             bxContacts: [{ ID: '17', NAME: 'Иван', PHONE: [{ VALUE: '+7' }] }],
             supplyReport: [
-                { code: 'contact_name', name: 'Контактное лицо', value: 'Иван' },
+                {
+                    code: 'contact_name',
+                    name: 'Контактное лицо',
+                    value: 'Иван',
+                },
                 { code: 'buh', name: 'Бухгалтер', value: { id: 5 } },
             ],
             products: [{ name: 'Гарант-Офис', number: 1, type: 'garant' }],
@@ -168,6 +193,44 @@ describe('Отчёт о поставке: тела через глобальны
             expectPlainObjects(dto.bxContacts, source.bxContacts);
             expectPlainObjects(dto.supplyReport, source.supplyReport);
             expectPlainObjects(dto.products, source.products);
+        });
+
+        it('variants: строка цены и Legal Tech каждого комплекта доходят до сервиса', async () => {
+            const lt = {
+                freePacket: 'Малый пакет',
+                freeServices: ['Сутяжник'],
+                paidPacket: '',
+                paidServices: [],
+            };
+            const [office, jurist] = TWO_COMPLECTS.complects!;
+            const body = JSON.parse(
+                JSON.stringify({
+                    ...TWO_COMPLECTS,
+                    complects: [office, { ...jurist, lt }],
+                }),
+            ) as unknown;
+
+            const variant = (await pipe.transform(body, {
+                type: 'body',
+                metatype: DocumentVariantDto,
+            })) as DocumentVariantDto;
+            const dto = plainToInstance(
+                DocumentSupplyReportGenerateDto,
+                { variants: [body] },
+                GLOBAL_VALIDATION_PIPE_OPTIONS.transformOptions,
+            );
+
+            expect(dto.variants?.[0]).toBeInstanceOf(DocumentVariantDto);
+            expect(
+                variant.complects?.map(section => [
+                    section.title,
+                    section.rowIndex,
+                    section.lt?.freeServices,
+                ]),
+            ).toEqual([
+                [office.title, 0, undefined],
+                [jurist.title, 1, lt.freeServices],
+            ]);
         });
 
         it('generate: null в supplyReport отклоняется — сервис разбирает элементы', async () => {
@@ -211,7 +274,8 @@ describe('Отчёт о поставке: тела через глобальны
             contractPropLoginsQuantity: 'Неограниченно',
             number: 1,
             acontractName: 'Многопользовательская Интернет-версия 1',
-            quantityForKp: 'Интернет версия на 1 одновременный доступ к системе',
+            quantityForKp:
+                'Интернет версия на 1 одновременный доступ к системе',
             name: 'Интернет 1 ОД',
             coefficient: 1.25,
             contractName: 'В электронном виде…',

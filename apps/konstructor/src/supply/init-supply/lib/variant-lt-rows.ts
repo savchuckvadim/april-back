@@ -1,4 +1,3 @@
-import { paidLtPacketsOf } from '@app/konstructor/contract/specification-form/lib/contract-form.util';
 import { INFOBLOCK_GROUP_TYPE } from '@app/konstructor/document-generate/dto/complect/complect.type';
 import { DocumentVariantDto } from '@app/konstructor/document-generate/dto/document-variant/document-variant.dto';
 import { ProductTypeEnum } from '@app/konstructor/document-generate/dto/product/product.dto';
@@ -13,12 +12,6 @@ import {
     LtPaidPacketRow,
     LtSpecificationRow,
 } from '@app/konstructor/document-generate/lib/specification-lt.util';
-
-/** Legal Tech участника: его строки спецификации и какие LT-строки заявки они заменяют. */
-export interface VariantLtRows {
-    rows: LtSpecificationRow[];
-    replaces: (code: string) => boolean;
-}
 
 const textOf = (value: unknown): string =>
     typeof value === 'string' ? value.trim() : '';
@@ -97,33 +90,24 @@ const paidPacketsFromRows = (
 };
 
 /**
- * Строки Legal Tech страницы участника. Фронт прислал `lt` варианта — по
- * нему целиком заменяются бесплатный и платные пакеты заявки. Иначе
- * бесплатная часть остаётся из спецификации заявки, а платные пакеты
- * собираются по строкам варианта. Раньше сюда шли названия сервисов
- * наполнения как название платного пакета: платный LT выходил составом без
- * названия пакета, а бесплатный состав повторялся в нём же.
+ * Legal Tech участника, который пришёл без поля `lt` (старый фронт).
+ * Бесплатная часть остаётся из спецификации заявки, платные пакеты
+ * собираются по строкам варианта: название пакета лежит в товаре.
  */
-export const variantLtRows = (
+export const fallbackLtRows = (
     variant: DocumentVariantDto,
     base: ContractSpecificationDto,
-): VariantLtRows => {
-    if (variant.lt) {
-        return {
-            rows: buildLtSpecificationRows({
-                freePacket: textOf(variant.lt.freePacket),
-                freeServices: (variant.lt.freeServices ?? []).map(textOf),
-                paidPackets: paidLtPacketsOf(variant.lt),
-            }),
-            replaces: isLtSpecificationCode,
-        };
-    }
-    return {
-        rows: buildLtSpecificationRows({
-            freePacket: '',
-            freeServices: [],
-            paidPackets: paidPacketsFromRows(variant, base),
-        }),
-        replaces: isLtPaidSpecificationCode,
-    };
-};
+): LtSpecificationRow[] => [
+    ...(base?.items ?? [])
+        .filter(
+            item =>
+                isLtSpecificationCode(item.code) &&
+                !isLtPaidSpecificationCode(item.code),
+        )
+        .map(item => ({ code: item.code, value: textOf(item.value) })),
+    ...buildLtSpecificationRows({
+        freePacket: '',
+        freeServices: [],
+        paidPackets: paidPacketsFromRows(variant, base),
+    }),
+];

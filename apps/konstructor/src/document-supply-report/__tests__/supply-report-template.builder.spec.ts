@@ -13,6 +13,10 @@ import {
 } from '../template-builder/supply-report-template.tags';
 import { SupplyReportTemplateService } from '../services/template/supply-report-template.service';
 import { createSupplyReportTemplateDataFixture } from './fixtures/supply-report-dto.fixture';
+import {
+    LICENCE_VARIANT,
+    TWO_COMPLECTS,
+} from './fixtures/supply-report-variants.fixture';
 
 /**
  * Новый Word-шаблон отчёта (28.11.2026): метки прежних шаблонов на месте, а
@@ -150,6 +154,29 @@ describe('шаблон отчёта о поставке: сборка на да�
         expect(text).toContain('Система торговых аналитических решений');
         expect(text).toContain('Орлова Анна Игоревна');
         expect(text).toContain('Тестов Пётр Сергеевич');
+    });
+
+    it('несколько вариантов: шаблон прежний, товары и наполнение подписаны', async () => {
+        const text = await render(
+            'common',
+            WITHOUT_RQ,
+            createSupplyReportTemplateDataFixture({
+                variants: [TWO_COMPLECTS, LICENCE_VARIANT],
+            }),
+        );
+
+        expect(text).not.toMatch(/\$\{|\{[#/^]?[A-Za-z_]+\}/);
+        expect(text).not.toContain('undefined');
+        for (const expected of [
+            'Договор услуг, 12 месяцев, 21200.00 руб. в месяц, всего 254400.00 руб.',
+            'Офис и юрист: 12; Лицензия: 6',
+            'Офис и юрист: Договор услуг; Лицензия: Абонентский договор',
+            'Офис и юрист. ГАРАНТ-Профессионал. Юрист, Интернет 5 ОД:',
+            'Судебная практика',
+            '291600.00',
+        ]) {
+            expect(text).toContain(expected);
+        }
     });
 
     it('блок реквизитов: есть у april-garant, у других порталов исчезает целиком', async () => {

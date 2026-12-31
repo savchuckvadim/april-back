@@ -16,6 +16,8 @@ export class InfoblocksCommentService {
     getInfoblocksComment(
         dto: InitSupplyDto,
         erCatalog: readonly ErCatalogPacket[],
+        /** Legal Tech одним списком: у раздела нет деления на бесплатный и платный. */
+        ltServices: readonly string[] = [],
     ): string {
         let timelineComment = '';
         const infoblockGeneralComment =
@@ -31,10 +33,17 @@ export class InfoblocksCommentService {
         if (infoblockOtherComment) {
             timelineComment += infoblockOtherComment;
         }
-        const infoblockLtComment = this.infoblockLtService.getLtComment(dto);
+        const infoblockLtComment =
+            this.infoblockLtService.getLtComment(dto) +
+            this.infoblockLtService.getServicesComment(ltServices);
         if (infoblockLtComment) {
             timelineComment += infoblockLtComment;
         }
         return timelineComment;
+    }
+
+    /** Один Legal Tech, без остального наполнения. */
+    getLtComment(dto: InitSupplyDto): string {
+        return this.infoblockLtService.getLtComment(dto);
     }
 }

@@ -1,3 +1,4 @@
+import type { DocumentVariantDto } from '@app/konstructor/document-generate/dto/document-variant/document-variant.dto';
 import { InitSupplyDto, InitSupplyFlow } from '../dto/init-supply.dto';
 import {
     buildInitSupplyFlowFields,
@@ -71,6 +72,23 @@ describe('buildInitSupplyFlowFields', () => {
                 } as Partial<InitSupplyDto>),
             ),
         ).toBe('Абонентский год');
+    });
+
+    it('вариантов продаётся несколько: названы договоры всех, одинаковые один раз', () => {
+        const named = (name: string) =>
+            ({ contract: { contract: { name } } }) as DocumentVariantDto;
+        const service = named('Договор услуг');
+        const licence = named('Лицензионный договор');
+
+        expect(
+            resolveSupplyContractTypeName(
+                dto({ variants: [service, licence, service] }),
+            ),
+        ).toBe('Договор услуг, Лицензионный договор');
+        // один вариант: договор заявки, как и без вариантов
+        expect(
+            resolveSupplyContractTypeName(dto({ variants: [service] })),
+        ).toBe('Абонентский договор');
     });
 
     it('поля нет на портале — значение не пишется, а не уходит в undefined-ключ', () => {

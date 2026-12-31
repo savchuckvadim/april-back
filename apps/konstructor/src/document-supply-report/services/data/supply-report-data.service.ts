@@ -1,32 +1,26 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { DocumentSupplyReportGenerateDto } from '../../dto/document-supply-report-generate.dto';
-import { CONTRACT_LTYPE } from '../../../document-generate/type/contract.type';
-import { ProductRowDto } from '../../../document-generate/dto/product-row/product-row.dto';
-import {
-    ProductDto,
-    ProductTypeEnum,
-} from '../../../document-generate/dto/product/product.dto';
 import { formatRu } from '@lib/shared/lib/date/format-ru';
 import dayjs from 'dayjs';
 import customParseFormat from 'dayjs/plugin/customParseFormat';
 import localizedFormat from 'dayjs/plugin/localizedFormat';
-import { roundMoney } from '../../../document-generate/lib/money.util';
-import {
-    productTermOf,
-    termMonthSum,
-} from '../../../document-generate/lib/product-term.util';
-import { formatRuble } from '../../../document-generate/lib/rubles.util';
 import { ClientTypeEnum } from '../../../document-generate/type/client.type';
 import {
-    getMonthTitleAccusative,
     readFieldText,
     readPbxCurrent,
     resolveClientTypeCode,
-    toMoneyString,
     toPbxEntries,
 } from '../../lib/supply-report.util';
 import {
-    ConsaltingPayload,
+    mergeSupplyReportSets,
+    type SupplyReportMergedSets,
+} from '../../lib/supply-report-merge.util';
+import {
+    buildSupplyReportSets,
+    type SupplyReportComplectRow,
+    type SupplyReportSetData,
+} from '../../lib/supply-report-set.util';
+import {
     ContractProviderStatePayload,
     SupplyReportContactPayload,
     SupplyReportFormPayloadItem,
@@ -38,16 +32,8 @@ import {
     BX_ADDRESS_TYPE,
     RQ_ITEM_CODE,
 } from '../../../document-generate/type/bx-rq.type';
-import {
-    ContractSpecificationCodeEnum,
-    ContractSpecificationItemDto,
-} from '../../../document-generate/dto/specification/specification.dto';
 import { getErrorString } from '@lib/shared';
-import { readLtPaidPackets } from '../../../document-generate/lib/specification-lt.util';
-import {
-    readErPackets,
-    type ErCatalogPacket,
-} from '../../../document-generate/lib/specification-er.util';
+import type { ErCatalogPacket } from '../../../document-generate/lib/specification-er.util';
 
 /** Куда в блоке реквизитов кладётся банковское поле. */
 type BankRqSlot = 'bank' | 'rs' | 'ks' | 'bik' | 'other';
@@ -55,7 +41,7 @@ type BankRqSlot = 'bank' | 'rs' | 'ks' | 'bik' | 'other';
 dayjs.extend(customParseFormat);
 dayjs.extend(localizedFormat);
 
-export interface SupplyReportTemplateData {
+export interface SupplyReportTemplateData extends SupplyReportMergedSets {
     // Client data
     client_company_name: string;
     client_inn: string;
@@ -64,14 +50,8 @@ export interface SupplyReportTemplateData {
 
     // Contract data
     region: string;
-    contract_type: string;
     provider_fullname: string;
     bx_deal: string;
-
-    // Price data
-    total_sum: number;
-    prepayment_sum: number;
-    prepayment_quantity: number;
 
     // Dates
     contract_start: string;
@@ -83,28 +63,17 @@ export interface SupplyReportTemplateData {
     garant_client_assigned_phone?: string;
     email_garant?: string;
 
-    // Specification
-    complect_fields_left: string;
-    complect_fields_right: string;
-    complect_lt_left: string;
-    complect_lt_right: string;
-    complect_pk: string;
-
     // Client RQ (if withRq)
     client_rq?: string;
 
-    // Products rows
-    productRows: Record<string, string | number>[];
-
-    // Total data
-    totalData: Record<string, string | number>;
+    /**
+     * Наборы отчёта: варианты со своими товарами и наполнением. PDF печатает
+     * их по отдельности, Word берёт те же данные из общих полей выше.
+     */
+    sets: SupplyReportSetData[];
 
     // Complects
-    complects: Array<{
-        complect_name: string;
-        complect_sup: string;
-        complect_hdd: string;
-    }>;
+    complects: SupplyReportComplectRow[];
 
     // Contacts
     contacts: Array<{
@@ -139,44 +108,18 @@ export class SupplyReportDataService {
     ): SupplyReportTemplateData {
         const {
             companyId,
-            contractType,
-            contract,
-            arows,
-            total,
-            supply,
             region,
             bxrq,
             contractProviderState,
-            contractSpecificationState,
             bxCompanyItems,
             bxDealItems,
             bxContacts,
             supplyReport,
             clientType,
-            consalting,
         } = dto;
 
-        // Название продукта лежит во вложенной модели контракта (contract.contract):
-        // именно её конструктор заполняет из справочника портала.
-        const contractProductName = contract.contract?.productName ?? '';
-        const contractCoefficient = contract?.prepayment || 1;
-        const isProduct = contractType !== CONTRACT_LTYPE.SERVICE;
-
-        // Обрабатываем total: конструктор шлёт его то объектом, то массивом строк
-        const totalPayload = total as ProductRowDto | ProductRowDto[];
-        const contractFullTotal: ProductRowDto | undefined = Array.isArray(
-            totalPayload,
-        )
-            ? totalPayload[0]
-            : totalPayload;
-
-        // Вычисляем суммы
-        const isLicence = contractType === CONTRACT_LTYPE.LIC;
-        const { totalSum, totalMonth, quantity } = this.calculateTotals(
-            arows,
-            contractFullTotal,
-            isLicence,
-        );
+        // товары, договоры, итоги и наполнение: по набору на вариант
+        const sets = buildSupplyReportSets(dto, erCatalog);
 
         // фронт шлёт clientType объектом SelectItem, ветка IS_BACK — строкой
         const clientTypeCode = resolveClientTypeCode(clientType);
@@ -190,47 +133,11 @@ export class SupplyReportDataService {
             contractProviderState,
         );
 
-        // Получаем строку консалтинга
-        const consaltingString = this.getConsaltingString(consalting);
-
-        // Фильтруем спецификацию контракта
-        const filteredSpecification = this.filterContractSpecification(
-            contractSpecificationState.items,
-            contractType,
-            supply?.type,
-        );
-
-        // Обрабатываем спецификацию
-        const specificationData = this.processSpecification(
-            filteredSpecification,
-            consaltingString,
-            erCatalog,
-        );
-
         // Обрабатываем даты
         const datesData = this.processDates(bxDealItems);
 
-        // Обрабатываем продукты
-        const productRows = this.getSupplyProducts(
-            arows,
-            contractProductName,
-            isProduct,
-            contractCoefficient,
-            clientTypeCode,
-        );
-
-        // Обрабатываем итоги
-        const totalData = this.getSupplyTotal(
-            contractFullTotal,
-            clientTypeCode,
-            isLicence,
-        );
-
         // Обрабатываем реквизиты клиента
         const clientRqData = this.getClientRQ(clientTypeCode, bxrq);
-
-        // Обрабатываем комплекты
-        const complects = this.processComplects(arows);
 
         // Обрабатываем контакты
         const contacts = this.processContacts(bxContacts);
@@ -250,12 +157,9 @@ export class SupplyReportDataService {
             client_company_registred_address: registredString,
             client_company_primary_address: primaryString,
             region: region.title,
-            contract_type: contract.aprilName,
             provider_fullname: providerFullname,
             bx_deal: companyId,
-            total_sum: totalSum,
-            prepayment_sum: totalMonth,
-            prepayment_quantity: quantity,
+            ...mergeSupplyReportSets(sets),
             contract_start: datesData.contract_start,
             contract_end: datesData.contract_end,
             present_period: datesData.present_period,
@@ -263,50 +167,13 @@ export class SupplyReportDataService {
             garant_client_assigned_phone:
                 datesData.garant_client_assigned_phone,
             email_garant: datesData.email_garant,
-            complect_fields_left: specificationData.iblocks,
-            complect_fields_right: specificationData.ifree,
-            complect_lt_left: specificationData.lt_free,
-            complect_lt_right: specificationData.lt_packet,
-            complect_pk: specificationData.pk,
             client_rq: clientRqData,
-            productRows,
-            totalData,
-            complects,
+            sets,
+            complects: sets.flatMap(set => set.complects),
             contacts,
             companyItems,
             dealItems,
             supplyReportItems,
-        };
-    }
-
-    /**
-     * Вычисляет итоговые суммы. Сумма строк округляется до копеек и после
-     * сложения: копеечные слагаемые дают хвост плавающей точки
-     * (21604.8 + 43209.6 = 64814.399999999994), а он печатается в отчёте.
-     * `quantity` — срок в месяцах: четыре лицензии на два года дают 24.
-     */
-    private calculateTotals(
-        arows: ProductRowDto[],
-        total: ProductRowDto | undefined,
-        isLicence: boolean,
-    ): { totalSum: number; totalMonth: number; quantity: number } {
-        let sum = 0;
-
-        for (const arow of arows) {
-            sum += roundMoney(Number(arow.price?.sum) || 0);
-        }
-
-        const totalSum = roundMoney(sum);
-        const term = productTermOf(
-            total?.price?.quantity || 1,
-            total?.product?.contractCoefficient || 1,
-            isLicence,
-        );
-
-        return {
-            totalSum,
-            totalMonth: termMonthSum(totalSum, term),
-            quantity: term.months,
         };
     }
 
@@ -393,125 +260,6 @@ export class SupplyReportDataService {
         contractProviderState: ContractProviderStatePayload | undefined,
     ): string {
         return contractProviderState?.current?.rq?.fullname ?? '';
-    }
-
-    /**
-     * Получает строку консалтинга
-     */
-    private getConsaltingString(consalting?: ConsaltingPayload): string {
-        return consalting?.current?.title ?? 'Горячая Линия';
-    }
-
-    /**
-     * Фильтрует спецификацию контракта
-     */
-    private filterContractSpecification(
-        items: ContractSpecificationItemDto[],
-        contractType: CONTRACT_LTYPE,
-        supplyType?: string,
-    ): ContractSpecificationItemDto[] {
-        let filtered = items.filter(item =>
-            item.contractType?.includes(contractType),
-        );
-
-        if (supplyType) {
-            // supplies — enum SupplyTypeEnum, а тип поставки приходит строкой,
-            // поэтому сравниваем строковые значения
-            filtered = filtered.filter(item =>
-                (item.supplies ?? []).some(
-                    supply => String(supply) === supplyType,
-                ),
-            );
-        }
-
-        return filtered;
-    }
-
-    /**
-     * Обрабатывает спецификацию
-     */
-    private processSpecification(
-        filteredSpecification: ContractSpecificationItemDto[],
-        consaltingString: string,
-        erCatalog: readonly ErCatalogPacket[],
-    ): {
-        iblocks: string;
-        ifree: string;
-        lt_free: string;
-        lt_packet: string;
-        pk: string;
-    } {
-        void consaltingString; // в Laravel аргумент тоже не используется — оставлен ради совпадения сигнатур
-
-        let iblocks = '';
-        let ifree = '';
-        let lt_free = '';
-        let lt_packet = '';
-        let pk = '';
-
-        /** Значение связанного пункта спецификации (список услуг LT). */
-        const findValue = (code: ContractSpecificationCodeEnum): string => {
-            const found = filteredSpecification.find(i => i.code === code);
-            return found ? readFieldText(found.value) : '';
-        };
-
-        const { packets, separateErs } = readErPackets(
-            filteredSpecification,
-            erCatalog,
-        );
-        // отдельные ЭР раньше пакетов: под названием пакета они читались бы как
-        // его состав; состав пакета неизвестен — печатается одно название
-        let ersText = [
-            ...separateErs,
-            ...packets.flatMap(({ name, ers }) =>
-                ers.length ? [`${name}: `, ...ers] : [name],
-            ),
-        ]
-            .map(line => `${line}\n`)
-            .join('');
-
-        for (const item of filteredSpecification) {
-            const value = readFieldText(item.value);
-
-            if (item.code === ContractSpecificationCodeEnum.IBLOCKS) {
-                iblocks += `${value}\n`;
-            } else if (item.code === ContractSpecificationCodeEnum.IERS) {
-                iblocks += `${value}\n`;
-            } else if (
-                item.code === ContractSpecificationCodeEnum.IERS_PACKETS ||
-                item.code === ContractSpecificationCodeEnum.IERS_IN_PACKETS
-            ) {
-                // оба пункта одним блоком, на месте первого из них
-                iblocks += ersText;
-                ersText = '';
-            } else if (item.code === ContractSpecificationCodeEnum.IFREE) {
-                ifree = value;
-            } else if (item.code === ContractSpecificationCodeEnum.LT_FREE) {
-                if (value) {
-                    lt_free = `Бесплатный LT ${value}`;
-                    // Ищем связанные сервисы
-                    const services = findValue(
-                        ContractSpecificationCodeEnum.LT_FREE_SERVICES,
-                    );
-                    if (services) {
-                        lt_free += `: \n${services}`;
-                    }
-                }
-            } else if (item.code === ContractSpecificationCodeEnum.PK) {
-                pk = value;
-            }
-        }
-
-        // каждый платный пакет своей строкой (легаси склеивал все в одну)
-        lt_packet = readLtPaidPackets(filteredSpecification)
-            .map(packet =>
-                packet.services.length
-                    ? `Платный Пакет Legal Tech ${packet.name}: \n${packet.services.map(service => `${service}\n`).join('')}`
-                    : `Платный Пакет Legal Tech ${packet.name}`,
-            )
-            .join('\n');
-
-        return { iblocks, ifree, lt_free, lt_packet, pk };
     }
 
     /**
@@ -623,102 +371,6 @@ export class SupplyReportDataService {
             );
             return String(date);
         }
-    }
-
-    /**
-     * Строки таблицы товаров.
-     * Порт `ContractController::getSupplyProducts` (Laravel, строка 4353).
-     */
-    private getSupplyProducts(
-        arows: ProductRowDto[],
-        contractProductName: string,
-        isProduct: boolean,
-        contractCoefficient: number,
-        clientType: ClientTypeEnum,
-    ): Record<string, string | number>[] {
-        void clientType; // в Laravel аргумент тоже не используется — оставлен ради совпадения сигнатур
-
-        const contractFullName = isProduct
-            ? `${contractProductName} длительность ${contractCoefficient} мес. `
-            : contractProductName;
-
-        return arows.map((row, index) => {
-            const productQuantity = row.price?.quantity ?? 0;
-            const productContractCoefficient =
-                row.product?.contractCoefficient ?? 1;
-
-            return {
-                productNumber: index + 1,
-                productName: `${contractFullName}(${row.name})`,
-                productQuantity,
-                productMeasure: row.price?.measure?.name ?? '',
-                productPrice: toMoneyString(row.price?.current),
-                productSum: toMoneyString(row.price?.sum),
-                // вид размещения показываем только у гарантовских строк
-                complect_sup:
-                    row.productType === ProductTypeEnum.garant
-                        ? (row.currentSupply?.name ?? '')
-                        : '',
-                complectName: row.name,
-                productPriceDefault: toMoneyString(row.price?.default),
-                // произведение количества и коэффициента Laravel считает, но в
-                // строку таблицы не кладёт — оставляем для шаблонов, где нужно
-                productTotalQuantity:
-                    productQuantity * productContractCoefficient,
-            };
-        });
-    }
-
-    /**
-     * Итоги под таблицей товаров (в т.ч. суммы прописью).
-     * Порт `ContractController::getSupplyTotal` (Laravel, строка 4462).
-     *
-     * Ветка `org_state` в Laravel закомментирована — итоги одинаковы для всех
-     * типов клиента, поэтому её здесь нет. От Laravel отличается срок
-     * нескольких лицензий: он остаётся сроком одной, а месяц считается за все.
-     */
-    private getSupplyTotal(
-        total: ProductRowDto | undefined,
-        clientType: ClientTypeEnum,
-        isLicence: boolean,
-    ): Record<string, string | number> {
-        void clientType;
-
-        if (!total) {
-            return {};
-        }
-
-        const term = productTermOf(
-            Number(total.price?.quantity) || 0,
-            Number(total.product?.contractCoefficient) || 1,
-            isLicence,
-        );
-        const totalQuantity = term.months;
-
-        const contractSum = toMoneyString(total.price?.sum);
-        const totalSumMonth = toMoneyString(
-            termMonthSum(Number(total.price?.sum) || 0, term),
-        );
-
-        const totalQuantityString = getMonthTitleAccusative(totalQuantity);
-        const contractSumString = `(${formatRuble(Number(contractSum))})`;
-        const totalSumMonthString = `(${formatRuble(Number(totalSumMonth))})`;
-
-        return {
-            total_product_name: total.name ?? '',
-            total_supply_name: total.supply?.name ?? '',
-            total_prepayment_quantity: totalQuantity,
-            total_prepayment_quantity_string: totalQuantityString,
-            total_prepayment_sum: contractSum,
-            total_prepayment_sum_string: contractSumString,
-            contract_total_sum: contractSum,
-            contract_total_sum_string: contractSumString,
-            total_quantity: totalQuantity,
-            total_quantity_string: totalQuantityString,
-            total_month_sum: totalSumMonth,
-            total_month_sum_string: totalSumMonthString,
-            total_measure: total.price?.measure?.name ?? '',
-        };
     }
 
     /**
@@ -899,44 +551,6 @@ export class SupplyReportDataService {
             `Телефон.: ${phone}\n` +
             tail
         );
-    }
-
-    /**
-     * Обрабатывает комплекты
-     */
-    private processComplects(arows: ProductRowDto[]): Array<{
-        complect_name: string;
-        complect_sup: string;
-        complect_hdd: string;
-    }> {
-        const complects: Array<{
-            complect_name: string;
-            complect_sup: string;
-            complect_hdd: string;
-        }> = [];
-
-        for (const row of arows) {
-            let supply = '';
-            let complect_hdd = '';
-
-            if (row.supply?.name) {
-                supply = row.supply.name;
-                // contractSupplyProp1 в ProductDto не объявлен — его кладёт
-                // конструктор рядом с остальными полями продукта
-                const product = row.product as ProductDto & {
-                    contractSupplyProp1?: string;
-                };
-                complect_hdd = product?.contractSupplyProp1 ?? '';
-            }
-
-            complects.push({
-                complect_name: row.name,
-                complect_sup: supply,
-                complect_hdd: complect_hdd,
-            });
-        }
-
-        return complects;
     }
 
     /**

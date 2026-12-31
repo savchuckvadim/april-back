@@ -1,13 +1,13 @@
 import type { FC } from 'react';
 import { Text, View } from '@react-pdf/renderer';
-import type { SupplyReportPdfModel } from '../model/supply-report-pdf.model';
+import type { SupplyReportPdfContent } from '../model/supply-report-pdf.model';
 import type { SupplyReportPdfTheme } from '../style/supply-report-pdf-style.registry';
 import { SupplyReportFieldRow } from './SupplyReportFieldRow';
 import { SupplyReportSection } from './SupplyReportSection';
 import { supplyReportStyles } from './supply-report-pdf.styles';
 
 export interface SupplyReportContentProps {
-    content: SupplyReportPdfModel['content'];
+    content: SupplyReportPdfContent;
     theme: SupplyReportPdfTheme;
 }
 
