@@ -2,6 +2,11 @@ import { Injectable, Logger } from '@nestjs/common';
 import { BitrixService } from '@lib/bitrix';
 import { PBXService } from '@lib/pbx';
 import { ProviderService } from '@lib/portal-lib/konstructor/provider';
+import {
+    EnumPortalAppCode,
+    PortalAppSettingsService,
+    splitSupplyReportRequired,
+} from '@lib/portal-lib/store/app-settings';
 import { getErrorString } from '@lib/shared';
 import { DocumentSupplyInitFormDto } from '../dto/document-supply-init-form.dto';
 import { SupplyReportFormRequestDto } from '../dto/supply-report-form.dto';
@@ -20,6 +25,12 @@ import { ContractSpecificationFormService } from '../../contract/specification-f
 import { ComplectDto } from '../../document-generate/dto/complect/complect.dto';
 import { FormFieldDto } from '../../document-generate/dto/form-field/form-field.dto';
 import { ContractSpecificationItemDto } from '../../document-generate/dto/specification/specification.dto';
+
+/** По чему подбирается шаблон отчёта. */
+type TemplateScope = Pick<
+    DocumentSupplyInitFormDto,
+    'domain' | 'providerId' | 'contractType' | 'clientType' | 'supplyType'
+>;
 
 /** Реквизит компании из битрикса, в том виде, в котором его отдаёт REST. */
 interface BxRequisiteRaw {
@@ -53,6 +64,7 @@ export class InitFormService {
         private readonly provider: ProviderService,
         private readonly templateSource: SupplyReportTemplateSourceService,
         private readonly contractForm: ContractSpecificationFormService,
+        private readonly appSettings: PortalAppSettingsService,
     ) {}
 
     /**
@@ -124,7 +136,7 @@ export class InitFormService {
 
         if (dto.isSupplyReport) {
             result.supply = getSupplyReportFormFields(
-                await this.getFieldOverrides(dto),
+                ...(await this.getFieldOverrides(dto)),
             );
         }
 
@@ -153,18 +165,52 @@ export class InitFormService {
         dto: SupplyReportFormRequestDto,
     ): Promise<SupplyReportFormField[]> {
         return getSupplyReportFormFields(
-            await this.getFieldOverrides({
+            ...(await this.getFieldOverrides({
                 domain: dto.domain,
                 providerId: dto.providerId,
                 contractType: dto.contractType,
                 clientType: dto.clientType,
                 supplyType: dto.supplyType,
-            }),
+            })),
         );
     }
 
     /**
-     * Портальная настройка состава формы отчёта.
+     * Обязательность полей формы: сначала настройка портала
+     * (`supply_report_fields_required`), поверх неё — шаблон отчёта, он
+     * подобран по поставщику и типу договора.
+     */
+    private async getFieldOverrides(
+        dto: TemplateScope,
+    ): Promise<(SupplyReportFieldOverrides | undefined)[]> {
+        return Promise.all([
+            this.getPortalOverrides(dto.domain),
+            this.getTemplateOverrides(dto),
+        ]);
+    }
+
+    /** Настройки не прочитались — обязательность берётся из кода. */
+    private async getPortalOverrides(
+        domain: string,
+    ): Promise<SupplyReportFieldOverrides | undefined> {
+        try {
+            const settings = await this.appSettings.resolve(
+                domain,
+                EnumPortalAppCode.konstructor,
+            );
+            return splitSupplyReportRequired(
+                settings.supplyReportFieldsRequired,
+            );
+        } catch (error) {
+            this.logger.warn(
+                `Настройки отчёта о поставке портала ${domain} не прочитаны, обязательность полей берём из кода: ${getErrorString(error)}`,
+            );
+            return undefined;
+        }
+    }
+
+    /**
+     * Настройка состава формы у шаблона отчёта.
      *
      * Меняет ТОЛЬКО `isRequired` у полей, которые и так есть в коде
      * (см. `applyFieldOverrides`): состав и порядок полей — контракт с
@@ -174,15 +220,8 @@ export class InitFormService {
      * менеджеру независимо от того, доступна ли БД шаблонов, а без
      * настройки она просто такая же, как до её появления.
      */
-    private async getFieldOverrides(
-        dto: Pick<
-            DocumentSupplyInitFormDto,
-            | 'domain'
-            | 'providerId'
-            | 'contractType'
-            | 'clientType'
-            | 'supplyType'
-        >,
+    private async getTemplateOverrides(
+        dto: TemplateScope,
     ): Promise<SupplyReportFieldOverrides | undefined> {
         try {
             const template = await this.templateSource.resolve({

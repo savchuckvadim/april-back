@@ -2,6 +2,7 @@ import { StorageModule } from '@lib/core/storage/storage.module';
 import { LibreOfficeModule } from '@app/konstructor/modules/libre-office';
 import { PBXModule } from '@lib/pbx';
 import { ProviderModule } from '@lib/portal-lib/konstructor/provider';
+import { PortalAppSettingsModule } from '@lib/portal-lib/store/app-settings';
 import { DocumentSupplyReportController } from './controllers/document-supply-report.controller';
 import { InitFormService } from './services/init-form.service';
 import { GenerateUseCase } from './use-cases/generate.use-case';
@@ -30,6 +31,8 @@ import { SupplyReportPdfRenderService } from './direct-pdf/services/supply-repor
         LibreOfficeModule,
         ProviderModule,
         FileLinkModule,
+        // какие поля отчёта портал считает обязательными
+        PortalAppSettingsModule,
         DocumentTemplateModule,
         // общая форма договора и спецификация — одним кодом с contract/specification-form
         ContractSpecificationFormModule,
