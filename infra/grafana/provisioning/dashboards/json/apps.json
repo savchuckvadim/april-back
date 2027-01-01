@@ -7,7 +7,7 @@
   ],
   "timezone": "browser",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "editable": true,
   "refresh": "1m",
   "time": {
@@ -29,6 +29,29 @@
           "refId": "app"
         },
         "definition": "label_values(process_resident_memory_bytes, app)",
+        "includeAll": true,
+        "multi": true,
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "refresh": 2,
+        "sort": 1
+      },
+      {
+        "name": "node",
+        "label": "Узел",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "query": "label_values(up{job=\"apps\"}, node)",
+          "refId": "node"
+        },
+        "definition": "label_values(up{job=\"apps\"}, node)",
         "includeAll": true,
         "multi": true,
         "allValue": ".*",
@@ -142,7 +165,7 @@
         {
           "refId": "A",
           "instant": true,
-          "expr": "up{job=\"apps\"}",
+          "expr": "up{job=\"apps\", node=~\"$node\"}",
           "legendFormat": "{{instance}}"
         }
       ]
@@ -190,7 +213,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (app) (rate(http_requests_total{app=~\"$app\"}[5m]))",
+          "expr": "sum by (app) (rate(http_requests_total{app=~\"$app\", node=~\"$node\"}[5m]))",
           "legendFormat": "{{app}}"
         }
       ]
@@ -238,15 +261,16 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (app) (rate(http_requests_total{app=~\"$app\", status=~\"5..\"}[5m])) > 0",
+          "expr": "sum by (app) (rate(http_requests_total{app=~\"$app\", node=~\"$node\", status=~\"5..\"}[5m])) > 0",
           "legendFormat": "{{app}}"
         }
       ]
     },
     {
-      "id": 4,
+      "id": 12,
       "type": "timeseries",
-      "title": "Время ответа p95",
+      "title": "Запросов в секунду по узлам",
+      "description": "Три узла работают одновременно: каждый запрос клиента попадает на один из них. Линии идут рядом — нагрузка делится поровну. Линия одного узла заметно ниже остальных или оборвалась — на него не приходят запросы или он не отвечает. В счёт входят служебные проверки готовности.",
       "gridPos": {
         "x": 0,
         "y": 13,
@@ -259,7 +283,7 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "s",
+          "unit": "short",
           "min": 0,
           "custom": {
             "drawStyle": "line",
@@ -286,16 +310,16 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (le, app) (rate(http_request_duration_seconds_bucket{app=~\"$app\"}[5m])))",
-          "legendFormat": "{{app}}"
+          "expr": "sum by (node) (rate(http_requests_total{app=~\"$app\", node=~\"$node\"}[5m]))",
+          "legendFormat": "{{node}}"
         }
       ]
     },
     {
-      "id": 5,
+      "id": 13,
       "type": "timeseries",
-      "title": "Ответы 4xx, в секунду",
-      "description": "401/403/404/400 — чаще ошибки клиентов, чем наши.",
+      "title": "Ответы 5xx по узлам, в секунду",
+      "description": "На каком узле приложения отвечают ошибкой. Пусто — ошибок нет.",
       "gridPos": {
         "x": 12,
         "y": 13,
@@ -335,7 +359,104 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (app) (rate(http_requests_total{app=~\"$app\", status=~\"4..\"}[5m])) > 0",
+          "expr": "sum by (node) (rate(http_requests_total{app=~\"$app\", node=~\"$node\", status=~\"5..\"}[5m])) > 0",
+          "legendFormat": "{{node}}"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Время ответа p95",
+      "gridPos": {
+        "x": 0,
+        "y": 21,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "lineWidth": 1
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le, app) (rate(http_request_duration_seconds_bucket{app=~\"$app\", node=~\"$node\"}[5m])))",
+          "legendFormat": "{{app}}"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Ответы 4xx, в секунду",
+      "description": "401/403/404/400 — чаще ошибки клиентов, чем наши.",
+      "gridPos": {
+        "x": 12,
+        "y": 21,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "lineWidth": 1
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (app) (rate(http_requests_total{app=~\"$app\", node=~\"$node\", status=~\"4..\"}[5m])) > 0",
           "legendFormat": "{{app}}"
         }
       ]
@@ -346,7 +467,7 @@
       "title": "Самые медленные маршруты, p95 за 15 мин",
       "gridPos": {
         "x": 0,
-        "y": 21,
+        "y": 29,
         "w": 12,
         "h": 10
       },
@@ -388,7 +509,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "topk(15, histogram_quantile(0.95, sum by (le, app, route) (rate(http_request_duration_seconds_bucket{app=~\"$app\"}[15m]))))",
+          "expr": "topk(15, histogram_quantile(0.95, sum by (le, app, route) (rate(http_request_duration_seconds_bucket{app=~\"$app\", node=~\"$node\"}[15m]))))",
           "instant": true,
           "format": "table"
         }
@@ -400,7 +521,7 @@
       "title": "Самые частые маршруты за час",
       "gridPos": {
         "x": 12,
-        "y": 21,
+        "y": 29,
         "w": 12,
         "h": 10
       },
@@ -442,7 +563,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "topk(15, sum by (app, route) (increase(http_requests_total{app=~\"$app\"}[1h])))",
+          "expr": "topk(15, sum by (app, route) (increase(http_requests_total{app=~\"$app\", node=~\"$node\"}[1h])))",
           "instant": true,
           "format": "table"
         }
@@ -455,7 +576,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 31,
+        "y": 39,
         "w": 24,
         "h": 1
       },
@@ -468,7 +589,7 @@
       "description": "Только запросы, где есть домен портала. other — домен, которого приложение не знает.",
       "gridPos": {
         "x": 0,
-        "y": 32,
+        "y": 40,
         "w": 12,
         "h": 8
       },
@@ -505,7 +626,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (domain) (rate(http_portal_requests_total{app=~\"$app\", domain=~\"$domain\"}[5m]))",
+          "expr": "sum by (domain) (rate(http_portal_requests_total{app=~\"$app\", node=~\"$node\", domain=~\"$domain\"}[5m]))",
           "legendFormat": "{{domain}}"
         }
       ]
@@ -517,7 +638,7 @@
       "description": "5xx — сбой у нас, 4xx — запрос отклонён (нет доступа, неверные данные).",
       "gridPos": {
         "x": 12,
-        "y": 32,
+        "y": 40,
         "w": 12,
         "h": 8
       },
@@ -554,7 +675,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (domain, status_class) (increase(http_portal_requests_total{app=~\"$app\", domain=~\"$domain\", status_class=~\"4xx|5xx\"}[15m])) > 0",
+          "expr": "sum by (domain, status_class) (increase(http_portal_requests_total{app=~\"$app\", node=~\"$node\", domain=~\"$domain\", status_class=~\"4xx|5xx\"}[15m])) > 0",
           "legendFormat": "{{domain}} · {{status_class}}"
         }
       ]
@@ -566,7 +687,7 @@
       "description": "Сколько наши приложения спрашивают у портала клиента: менеджеры и фон вместе.",
       "gridPos": {
         "x": 0,
-        "y": 40,
+        "y": 48,
         "w": 12,
         "h": 8
       },
@@ -603,7 +724,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (domain) (rate(bitrix_requests_total{app=~\"$app\", domain=~\"$domain\"}[5m]))",
+          "expr": "sum by (domain) (rate(bitrix_requests_total{app=~\"$app\", node=~\"$node\", domain=~\"$domain\"}[5m]))",
           "legendFormat": "{{domain}}"
         }
       ]
@@ -615,7 +736,7 @@
       "description": "error — портал ответил ошибкой, timeout — не ответил вовремя.",
       "gridPos": {
         "x": 12,
-        "y": 40,
+        "y": 48,
         "w": 12,
         "h": 8
       },
@@ -652,7 +773,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (domain, result) (increase(bitrix_requests_total{app=~\"$app\", domain=~\"$domain\", result!=\"ok\"}[15m])) > 0",
+          "expr": "sum by (domain, result) (increase(bitrix_requests_total{app=~\"$app\", node=~\"$node\", domain=~\"$domain\", result!=\"ok\"}[15m])) > 0",
           "legendFormat": "{{domain}} · {{result}}"
         }
       ]
@@ -664,7 +785,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 48,
+        "y": 56,
         "w": 24,
         "h": 1
       },
@@ -677,7 +798,7 @@
       "description": "Клиент × приложение: запросы с доменом портала. Долгие отчёты считаются в очереди, их ошибки сюда не входят.",
       "gridPos": {
         "x": 0,
-        "y": 49,
+        "y": 57,
         "w": 12,
         "h": 12
       },
@@ -743,28 +864,28 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "round(sum by (domain, app) ((http_portal_requests_total{app=~\"$app\", domain=~\"$domain\"} unless http_portal_requests_total{app=~\"$app\", domain=~\"$domain\"} offset $__range) * 1 or increase(http_portal_requests_total{app=~\"$app\", domain=~\"$domain\"}[$__range])))",
+          "expr": "round(sum by (domain, app) ((http_portal_requests_total{app=~\"$app\", node=~\"$node\", domain=~\"$domain\"} unless http_portal_requests_total{app=~\"$app\", node=~\"$node\", domain=~\"$domain\"} offset $__range) * 1 or increase(http_portal_requests_total{app=~\"$app\", node=~\"$node\", domain=~\"$domain\"}[$__range])))",
           "format": "table",
           "instant": true,
           "range": false
         },
         {
           "refId": "B",
-          "expr": "round(sum by (domain, app) ((http_portal_requests_total{app=~\"$app\", domain=~\"$domain\", status_class=\"5xx\"} unless http_portal_requests_total{app=~\"$app\", domain=~\"$domain\", status_class=\"5xx\"} offset $__range) * 1 or increase(http_portal_requests_total{app=~\"$app\", domain=~\"$domain\", status_class=\"5xx\"}[$__range])))",
+          "expr": "round(sum by (domain, app) ((http_portal_requests_total{app=~\"$app\", node=~\"$node\", domain=~\"$domain\", status_class=\"5xx\"} unless http_portal_requests_total{app=~\"$app\", node=~\"$node\", domain=~\"$domain\", status_class=\"5xx\"} offset $__range) * 1 or increase(http_portal_requests_total{app=~\"$app\", node=~\"$node\", domain=~\"$domain\", status_class=\"5xx\"}[$__range])))",
           "format": "table",
           "instant": true,
           "range": false
         },
         {
           "refId": "C",
-          "expr": "round(sum by (domain, app) ((http_portal_requests_total{app=~\"$app\", domain=~\"$domain\", status_class=\"4xx\"} unless http_portal_requests_total{app=~\"$app\", domain=~\"$domain\", status_class=\"4xx\"} offset $__range) * 1 or increase(http_portal_requests_total{app=~\"$app\", domain=~\"$domain\", status_class=\"4xx\"}[$__range])))",
+          "expr": "round(sum by (domain, app) ((http_portal_requests_total{app=~\"$app\", node=~\"$node\", domain=~\"$domain\", status_class=\"4xx\"} unless http_portal_requests_total{app=~\"$app\", node=~\"$node\", domain=~\"$domain\", status_class=\"4xx\"} offset $__range) * 1 or increase(http_portal_requests_total{app=~\"$app\", node=~\"$node\", domain=~\"$domain\", status_class=\"4xx\"}[$__range])))",
           "format": "table",
           "instant": true,
           "range": false
         },
         {
           "refId": "D",
-          "expr": "histogram_quantile(0.95, sum by (le, domain, app) (increase(http_portal_request_duration_seconds_bucket{app=~\"$app\", domain=~\"$domain\"}[$__range])))",
+          "expr": "histogram_quantile(0.95, sum by (le, domain, app) (increase(http_portal_request_duration_seconds_bucket{app=~\"$app\", node=~\"$node\", domain=~\"$domain\"}[$__range])))",
           "format": "table",
           "instant": true,
           "range": false
@@ -778,7 +899,7 @@
       "description": "Клиент × приложение: кто из наших приложений сколько спросил у портала и сколько не удалось.",
       "gridPos": {
         "x": 12,
-        "y": 49,
+        "y": 57,
         "w": 12,
         "h": 12
       },
@@ -844,28 +965,28 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "round(sum by (domain, app) ((bitrix_requests_total{app=~\"$app\", domain=~\"$domain\"} unless bitrix_requests_total{app=~\"$app\", domain=~\"$domain\"} offset $__range) * 1 or increase(bitrix_requests_total{app=~\"$app\", domain=~\"$domain\"}[$__range])))",
+          "expr": "round(sum by (domain, app) ((bitrix_requests_total{app=~\"$app\", node=~\"$node\", domain=~\"$domain\"} unless bitrix_requests_total{app=~\"$app\", node=~\"$node\", domain=~\"$domain\"} offset $__range) * 1 or increase(bitrix_requests_total{app=~\"$app\", node=~\"$node\", domain=~\"$domain\"}[$__range])))",
           "format": "table",
           "instant": true,
           "range": false
         },
         {
           "refId": "B",
-          "expr": "round(sum by (domain, app) ((bitrix_requests_total{app=~\"$app\", domain=~\"$domain\", result=\"error\"} unless bitrix_requests_total{app=~\"$app\", domain=~\"$domain\", result=\"error\"} offset $__range) * 1 or increase(bitrix_requests_total{app=~\"$app\", domain=~\"$domain\", result=\"error\"}[$__range])))",
+          "expr": "round(sum by (domain, app) ((bitrix_requests_total{app=~\"$app\", node=~\"$node\", domain=~\"$domain\", result=\"error\"} unless bitrix_requests_total{app=~\"$app\", node=~\"$node\", domain=~\"$domain\", result=\"error\"} offset $__range) * 1 or increase(bitrix_requests_total{app=~\"$app\", node=~\"$node\", domain=~\"$domain\", result=\"error\"}[$__range])))",
           "format": "table",
           "instant": true,
           "range": false
         },
         {
           "refId": "C",
-          "expr": "round(sum by (domain, app) ((bitrix_requests_total{app=~\"$app\", domain=~\"$domain\", result=\"timeout\"} unless bitrix_requests_total{app=~\"$app\", domain=~\"$domain\", result=\"timeout\"} offset $__range) * 1 or increase(bitrix_requests_total{app=~\"$app\", domain=~\"$domain\", result=\"timeout\"}[$__range])))",
+          "expr": "round(sum by (domain, app) ((bitrix_requests_total{app=~\"$app\", node=~\"$node\", domain=~\"$domain\", result=\"timeout\"} unless bitrix_requests_total{app=~\"$app\", node=~\"$node\", domain=~\"$domain\", result=\"timeout\"} offset $__range) * 1 or increase(bitrix_requests_total{app=~\"$app\", node=~\"$node\", domain=~\"$domain\", result=\"timeout\"}[$__range])))",
           "format": "table",
           "instant": true,
           "range": false
         },
         {
           "refId": "D",
-          "expr": "(round(sum by (domain, app) ((bitrix_requests_total{app=~\"$app\", domain=~\"$domain\", result!=\"ok\"} unless bitrix_requests_total{app=~\"$app\", domain=~\"$domain\", result!=\"ok\"} offset $__range) * 1 or increase(bitrix_requests_total{app=~\"$app\", domain=~\"$domain\", result!=\"ok\"}[$__range]))) or round(sum by (domain, app) ((bitrix_requests_total{app=~\"$app\", domain=~\"$domain\"} unless bitrix_requests_total{app=~\"$app\", domain=~\"$domain\"} offset $__range) * 1 or increase(bitrix_requests_total{app=~\"$app\", domain=~\"$domain\"}[$__range]))) * 0) / (round(sum by (domain, app) ((bitrix_requests_total{app=~\"$app\", domain=~\"$domain\"} unless bitrix_requests_total{app=~\"$app\", domain=~\"$domain\"} offset $__range) * 1 or increase(bitrix_requests_total{app=~\"$app\", domain=~\"$domain\"}[$__range]))) > 0)",
+          "expr": "(round(sum by (domain, app) ((bitrix_requests_total{app=~\"$app\", node=~\"$node\", domain=~\"$domain\", result!=\"ok\"} unless bitrix_requests_total{app=~\"$app\", node=~\"$node\", domain=~\"$domain\", result!=\"ok\"} offset $__range) * 1 or increase(bitrix_requests_total{app=~\"$app\", node=~\"$node\", domain=~\"$domain\", result!=\"ok\"}[$__range]))) or round(sum by (domain, app) ((bitrix_requests_total{app=~\"$app\", node=~\"$node\", domain=~\"$domain\"} unless bitrix_requests_total{app=~\"$app\", node=~\"$node\", domain=~\"$domain\"} offset $__range) * 1 or increase(bitrix_requests_total{app=~\"$app\", node=~\"$node\", domain=~\"$domain\"}[$__range]))) * 0) / (round(sum by (domain, app) ((bitrix_requests_total{app=~\"$app\", node=~\"$node\", domain=~\"$domain\"} unless bitrix_requests_total{app=~\"$app\", node=~\"$node\", domain=~\"$domain\"} offset $__range) * 1 or increase(bitrix_requests_total{app=~\"$app\", node=~\"$node\", domain=~\"$domain\"}[$__range]))) > 0)",
           "format": "table",
           "instant": true,
           "range": false
@@ -879,7 +1000,7 @@
       "description": "Сбои наших приложений на запросах клиента.",
       "gridPos": {
         "x": 0,
-        "y": 61,
+        "y": 69,
         "w": 12,
         "h": 8
       },
@@ -916,7 +1037,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (domain, app) (increase(http_portal_requests_total{app=~\"$app\", domain=~\"$domain\", status_class=\"5xx\"}[15m])) > 0",
+          "expr": "sum by (domain, app) (increase(http_portal_requests_total{app=~\"$app\", node=~\"$node\", domain=~\"$domain\", status_class=\"5xx\"}[15m])) > 0",
           "legendFormat": "{{domain}} · {{app}}"
         }
       ]
@@ -928,7 +1049,7 @@
       "description": "Ошибки и таймауты портала вместе.",
       "gridPos": {
         "x": 12,
-        "y": 61,
+        "y": 69,
         "w": 12,
         "h": 8
       },
@@ -965,7 +1086,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (domain, app) (increase(bitrix_requests_total{app=~\"$app\", domain=~\"$domain\", result!=\"ok\"}[15m])) > 0",
+          "expr": "sum by (domain, app) (increase(bitrix_requests_total{app=~\"$app\", node=~\"$node\", domain=~\"$domain\", result!=\"ok\"}[15m])) > 0",
           "legendFormat": "{{domain}} · {{app}}"
         }
       ]
@@ -977,7 +1098,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 69,
+        "y": 77,
         "w": 24,
         "h": 1
       },
@@ -989,7 +1110,7 @@
       "title": "Память процесса (RSS)",
       "gridPos": {
         "x": 0,
-        "y": 70,
+        "y": 78,
         "w": 12,
         "h": 8
       },
@@ -1026,8 +1147,8 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "process_resident_memory_bytes{app=~\"$app\"}",
-          "legendFormat": "{{app}}"
+          "expr": "process_resident_memory_bytes{job=\"apps\", app=~\"$app\", node=~\"$node\"}",
+          "legendFormat": "{{app}} · {{node}}"
         }
       ]
     },
@@ -1038,7 +1159,7 @@
       "description": "Растёт без спадов часами — похоже на утечку памяти.",
       "gridPos": {
         "x": 12,
-        "y": 70,
+        "y": 78,
         "w": 12,
         "h": 8
       },
@@ -1075,8 +1196,8 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "nodejs_heap_size_used_bytes{app=~\"$app\"}",
-          "legendFormat": "{{app}}"
+          "expr": "nodejs_heap_size_used_bytes{app=~\"$app\", node=~\"$node\"}",
+          "legendFormat": "{{app}} · {{node}}"
         }
       ]
     },
@@ -1087,7 +1208,7 @@
       "description": "Node работает в одном потоке: около 1 — приложение упёрлось в процессор.",
       "gridPos": {
         "x": 0,
-        "y": 78,
+        "y": 86,
         "w": 12,
         "h": 8
       },
@@ -1124,8 +1245,8 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "rate(process_cpu_seconds_total{app=~\"$app\"}[5m])",
-          "legendFormat": "{{app}}"
+          "expr": "rate(process_cpu_seconds_total{job=\"apps\", app=~\"$app\", node=~\"$node\"}[5m])",
+          "legendFormat": "{{app}} · {{node}}"
         }
       ]
     },
@@ -1136,7 +1257,7 @@
       "description": "Больше 0,1 с — приложение подвисает на тяжёлой синхронной работе, все запросы ждут.",
       "gridPos": {
         "x": 12,
-        "y": 78,
+        "y": 86,
         "w": 12,
         "h": 8
       },
@@ -1173,8 +1294,8 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "nodejs_eventloop_lag_p99_seconds{app=~\"$app\"}",
-          "legendFormat": "{{app}}"
+          "expr": "nodejs_eventloop_lag_p99_seconds{app=~\"$app\", node=~\"$node\"}",
+          "legendFormat": "{{app}} · {{node}}"
         }
       ]
     }
