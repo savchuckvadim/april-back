@@ -34,8 +34,15 @@ ALL="$(compose config --services | sed -n 's/^front-//p' | sort | tr '\n' ' ')"
 [ -n "$ALL" ] || die "не удалось прочитать список фронтов из compose"
 if [ "$1" = all ]; then APPS="$ALL"; else APPS="$*"; fi
 for app in $APPS; do case " $ALL " in *" $app "*) ;; *) die "нет фронта «$app». Есть: $ALL" ;; esac; done
+# Чистка старых версий образов и проверка свободного места — общие с бэком
+ROOM_LIB="$(dirname "$(readlink -f "$0")")/deploy-room.sh"
+[ -f "$ROOM_LIB" ] || die "нет файла $ROOM_LIB — разложить infra на узел (infra/ha/provision.sh)"
+# shellcheck source=infra/ha/node/deploy-room.sh
+. "$ROOM_LIB"
 
 log "узел $(hostname): фронт $TAG, приложения: $APPS"
+# Как у бэка: чистка → проверка свободного места → скачивание. Мало места — отказ, узел не тронут
+deploy_make_room фронт || exit 1
 for app in $APPS; do
     compose pull -q "front-$app" || die "front-$app: образ не скачался — остальные фронты не тронуты"
     compose up -d "front-$app"
@@ -46,6 +53,6 @@ for app in $APPS; do
     done
     log "готово: front-$app"
 done
-if command -v april-image-clean >/dev/null; then april-image-clean || true; fi
+deploy_clean_images
 compose ps --format 'table {{.Name}}\t{{.Status}}'
 log "узел $(hostname): фронт обновлён до $TAG"

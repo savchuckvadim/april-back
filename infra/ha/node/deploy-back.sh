@@ -48,9 +48,11 @@ compose() {
     docker compose -p back --env-file "$PORTS_ENV" --env-file "$NODE_ENV_FILE" \
         -f infra/compose/docker-compose.prod.yml -f infra/ha/back/compose.ha.yml "$@"
 }
-clean_images() {
-    if command -v april-image-clean >/dev/null; then april-image-clean || true; else docker image prune -f >/dev/null || true; fi
-}
+# Чистка старых версий образов и проверка свободного места — общие с фронтом
+ROOM_LIB="$(dirname "$(readlink -f "$0")")/deploy-room.sh"
+[ -f "$ROOM_LIB" ] || die "нет файла $ROOM_LIB — разложить infra на узел (infra/ha/provision.sh)"
+# shellcheck source=infra/ha/node/deploy-room.sh
+. "$ROOM_LIB"
 
 # Приложения — сервисы с нашими образами (ghcr.io/…/april-*); остальное в файле — инфраструктура
 CONFIG_JSON="$(compose config --format json)"
@@ -137,8 +139,9 @@ wait_healthy() {
 }
 
 log "узел $(hostname): версия $TAG, приложения: $APPS"
-# Место под новую версию — до скачивания: одна версия всех образов занимает десятки гигабайт
-clean_images
+# Место под новую версию — до скачивания и до любых изменений на узле: чистка, затем проверка.
+# Мало места — отказ: полный диск остановил бы базу и приложения узла
+deploy_make_room бэк || exit 1
 
 # Вспомогательные сервисы: приложения стартуют с --no-deps и сами их не поднимут.
 # Redis, Prometheus и Grafana на узле не запускаются (compose.ha.yml): Redis кластерный, мониторинг — на своём сервере
@@ -175,6 +178,6 @@ if [ "$LOGS_URL" != "$LOCAL_LOGS" ]; then
     fi
 fi
 
-clean_images
+deploy_clean_images
 compose ps --format 'table {{.Name}}\t{{.Status}}'
 log "узел $(hostname) обновлён до $TAG"

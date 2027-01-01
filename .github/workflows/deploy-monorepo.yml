@@ -380,7 +380,7 @@ jobs:
                       { echo "::error::файлы infra на $NODE из коммита $INFRA, которого нет в этой ветке — $hint"; exit 1; }
                   changed=$(git diff --name-only "$INFRA" "$GITHUB_SHA" -- \
                       infra/compose/docker-compose.prod.yml infra/ha/back/compose.ha.yml \
-                      infra/ha/node/deploy-back.sh infra/ha/node/ci-gate.sh)
+                      infra/ha/node/deploy-back.sh infra/ha/node/deploy-room.sh infra/ha/node/ci-gate.sh)
                   if [ -n "$changed" ]; then
                       echo "::error::после версии infra на $NODE (${INFRA:0:8}) менялись файлы запуска приложений — $hint"
                       printf '%s\n' "$changed"
