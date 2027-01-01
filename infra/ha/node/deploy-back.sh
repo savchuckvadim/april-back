@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Обновить приложения бэка на ЭТОМ узле до заданной версии образов. Запускается на узле от root —
-# руками или выкладкой (.github/workflows/deploy-ha.yml), которая обходит узлы по одному.
+# руками или выкладкой (задание deploy-nodes в .github/workflows/deploy-monorepo.yml, вход через ci-gate.sh), которая обходит узлы по одному.
 #
 #   deploy-back.sh <тег образов> all
 #   deploy-back.sh <тег образов> admin event-sales

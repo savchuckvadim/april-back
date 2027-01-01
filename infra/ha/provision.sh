@@ -26,6 +26,9 @@ echo "== файлы из $REF"
 git -C "$REPO" -c core.autocrlf=false archive "$REF" infra | tar -x -C "$TMP"
 # Windows-checkout может дать CRLF — на сервере только LF
 find "$TMP" -type f \( -name '*.sh' -o -name '*.yml' -o -name '*.cnf' \) -exec sed -i 's/\r$//' {} +
+# Отметка версии: по ней выкладка из GitHub (node/ci-gate.sh, ping) видит, из какого коммита файлы infra узла,
+# и отказывается раскладывать приложения, если с тех пор менялись compose или скрипты узла
+git -C "$REPO" rev-parse "$REF^{commit}" >"$TMP/infra/.ref"
 
 echo "== кладу на $HOST"
 tar -C "$TMP" -czf - infra | ssh -o BatchMode=yes "$HOST" 'set -e

@@ -3,7 +3,12 @@ name: Deploy monorepo (per-app, GHCR + matrix)
 # Изоляция «менялся один app — остальные не трогаем»:
 #  - detect: определяет изменённые приложения (dorny/paths-filter);
 #  - build:  matrix собирает/пушит в GHCR ТОЛЬКО изменённые apps;
-#  - deploy: на сервере pull + up -d --no-deps ТОЛЬКО изменённые apps.
+#  - deploy: на старом сервере pull + up -d --no-deps ТОЛЬКО изменённые apps;
+#  - deploy-nodes: то же на узлах отказоустойчивой схемы, по одному (infra/ha/README.md, «Выкладка на узлы»).
+# Куда раскладывать, решают переменные репозитория (Settings → Secrets and variables → Actions → Variables),
+# пуш для переключения не нужен:
+#   OLD_PROD_DEPLOY=off   старый сервер больше не обновлять (не задана — обновляется, как раньше);
+#   HA_DEPLOY=on          обновлять узлы (не задана — узлы не трогаются).
 # Изменение в libs/**, prisma/**, package*.json и т.п. (фильтр shared) осознанно
 # пересобирает ВСЕ apps (общий код шарится между ними).
 
@@ -50,6 +55,9 @@ jobs:
             # вытесняет второй pending), тогда не теряется — его правки войдут
             # в следующий деплой. Коммита нет в истории (force-push, первый
             # прогон) или API недоступен — база пустая, собираем всё.
+            # Удачные прогоны отбираем сами из последних тридцати: с фильтром
+            # status=success список у GitHub отстаёт — 31.12.2026 он отдал прогон
+            # суточной давности, и выпуск пересобрал все 12 приложений.
             - name: База сравнения — последний удачный деплой ветки
               id: base
               env:
@@ -57,8 +65,8 @@ jobs:
               run: |
                   sha=$(gh api -X GET \
                         "repos/${{ github.repository }}/actions/workflows/deploy-monorepo.yml/runs" \
-                        -f branch="${{ github.ref_name }}" -f status=success -f per_page=1 \
-                        --jq '.workflow_runs[0].head_sha' 2>/dev/null || true)
+                        -f branch="${{ github.ref_name }}" -f per_page=30 \
+                        --jq '[.workflow_runs[] | select(.conclusion == "success")][0].head_sha' 2>/dev/null || true)
                   if [ -n "$sha" ] && [ "$sha" != "null" ] && git cat-file -e "$sha^{commit}" 2>/dev/null; then
                     echo "База сравнения: $sha (последний удачный деплой)"
                     echo "base=$sha" >> "$GITHUB_OUTPUT"
@@ -179,9 +187,10 @@ jobs:
                   cache-to: type=registry,ref=ghcr.io/${{ steps.owner.outputs.owner }}/april-${{ matrix.app }}:buildcache,mode=max
 
     # ---------------------------------------------------------------
+    # Старый сервер. После переезда выключается переменной репозитория OLD_PROD_DEPLOY=off.
     deploy:
         needs: [detect, build]
-        if: needs.detect.outputs.apps != '[]'
+        if: needs.detect.outputs.apps != '[]' && vars.OLD_PROD_DEPLOY != 'off'
         runs-on: ubuntu-latest
         steps:
             - name: Deploy изменённых приложений по SSH
@@ -299,3 +308,95 @@ jobs:
 
                       docker image prune -f || true
                       $COMPOSE ps
+
+    # ---------------------------------------------------------------
+    # Узлы отказоустойчивой схемы. Включается переменной репозитория HA_DEPLOY=on.
+    # Узлы обновляются ПО ОДНОМУ; приложение не поднялось — остановка: остальные узлы остаются на
+    # прежней версии и продолжают работать. На узле работу делает infra/ha/node/deploy-back.sh, вход —
+    # только через infra/ha/node/ci-gate.sh: ключ выкладки не даёт оболочку, им можно лишь разложить
+    # уже собранные образы. Файлы infra выкладка на узел не кладёт (это делает provision.sh с рабочей
+    # машины), а проверяет: менялись compose или скрипт выкладки после версии, лежащей на узле, —
+    # отказ с подсказкой, приложения не трогаются.
+    # Секреты репозитория (адресов и ключей в репозитории нет — он публичный):
+    #   HA_DEPLOY_SSH_KEY                  закрытый ключ выкладки
+    #   HA_NODE1_HOST … HA_NODE3_HOST      адрес узла
+    #   HA_NODE1_HOST_KEY … _3_HOST_KEY    строка known_hosts узла — без неё не подключаемся
+    deploy-nodes:
+        needs: [detect, build]
+        if: needs.detect.outputs.apps != '[]' && vars.HA_DEPLOY == 'on'
+        runs-on: ubuntu-latest
+        timeout-minutes: 120
+        strategy:
+            # По одному узлу; первый же сбой отменяет остальные
+            max-parallel: 1
+            fail-fast: true
+            matrix:
+                node: [node1, node2, node3]
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  fetch-depth: 0
+
+            - name: Подключение к узлу
+              id: node
+              env:
+                  SSH_KEY: ${{ secrets.HA_DEPLOY_SSH_KEY }}
+                  HOST: ${{ secrets[format('HA_{0}_HOST', matrix.node)] }}
+                  HOST_KEY: ${{ secrets[format('HA_{0}_HOST_KEY', matrix.node)] }}
+                  NODE: ${{ matrix.node }}
+              run: |
+                  set -euo pipefail
+                  [ -n "$SSH_KEY" ] && [ -n "$HOST" ] && [ -n "$HOST_KEY" ] || { echo "::error::нет секретов для $NODE"; exit 1; }
+                  install -d -m 700 ~/.ssh
+                  printf '%s\n' "$SSH_KEY" > ~/.ssh/ha_deploy && chmod 600 ~/.ssh/ha_deploy
+                  printf '%s\n' "$HOST_KEY" > ~/.ssh/known_hosts
+                  {
+                      echo "Host ha-node"
+                      echo "    HostName $HOST"
+                      echo "    User root"
+                      echo "    IdentityFile ~/.ssh/ha_deploy"
+                      echo "    IdentitiesOnly yes"
+                      echo "    BatchMode yes"
+                      echo "    StrictHostKeyChecking yes"
+                      echo "    ConnectTimeout 20"
+                      echo "    ServerAliveInterval 30"
+                      echo "    ServerAliveCountMax 6"
+                  } > ~/.ssh/config
+                  answer=$(ssh ha-node ping)
+                  [[ "$answer" =~ ^ok\ ([A-Za-z0-9._-]+)\ infra=([0-9a-f]{40}|unknown)\ front=([0-9a-f]{64}|none)$ ]] ||
+                      { echo "::error::$NODE ответил не так, как ждали"; exit 1; }
+                  echo "$NODE: ${BASH_REMATCH[1]}, файлы infra из ${BASH_REMATCH[2]}"
+                  echo "infra=${BASH_REMATCH[2]}" >> "$GITHUB_OUTPUT"
+
+            - name: Файлы infra на узле подходят этой версии
+              env:
+                  INFRA: ${{ steps.node.outputs.infra }}
+                  NODE: ${{ matrix.node }}
+              run: |
+                  set -euo pipefail
+                  hint='разложить infra на узлы с рабочей машины (infra/ha/provision.sh <узел> monorepo), затем повторить задание'
+                  [ "$INFRA" != unknown ] || { echo "::error::на $NODE нет отметки версии infra — $hint"; exit 1; }
+                  git cat-file -e "$INFRA^{commit}" 2>/dev/null ||
+                      { echo "::error::файлы infra на $NODE из коммита $INFRA, которого нет в этой ветке — $hint"; exit 1; }
+                  changed=$(git diff --name-only "$INFRA" "$GITHUB_SHA" -- \
+                      infra/compose/docker-compose.prod.yml infra/ha/back/compose.ha.yml \
+                      infra/ha/node/deploy-back.sh infra/ha/node/ci-gate.sh)
+                  if [ -n "$changed" ]; then
+                      echo "::error::после версии infra на $NODE (${INFRA:0:8}) менялись файлы запуска приложений — $hint"
+                      printf '%s\n' "$changed"
+                      exit 1
+                  fi
+                  echo "файлы запуска приложений на $NODE те же, что в этом коммите"
+
+            - name: Обновить приложения на узле
+              env:
+                  APPS_JSON: ${{ needs.detect.outputs.apps }}
+              run: |
+                  set -euo pipefail
+                  apps=$(jq -r 'join(" ")' <<<"$APPS_JSON")
+                  [[ "$apps" =~ ^[a-z0-9\ -]+$ ]] || { echo "::error::список приложений не разобран"; exit 1; }
+                  ssh ha-node "back $GITHUB_SHA $apps"
+
+            - name: Убрать ключ
+              if: always()
+              run: rm -f ~/.ssh/ha_deploy
