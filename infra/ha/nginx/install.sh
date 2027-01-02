@@ -19,6 +19,22 @@ install -d -m 755 "$APRIL_NGINX_DIR"
 install -d -m 700 "$CERT_DIR"
 echo "nginx: $(nginx -v 2>&1)"
 
+# Если упадёт сам nginx, systemd поднимет его через 2 с. В пакете Ubuntu этого нет: узел остался бы жив, но закрыт
+# для клиентов, пока nginx не запустят руками. OOMPolicy: при нехватке памяти ядро снимает один рабочий процесс,
+# nginx заводит новый сам; по умолчанию systemd из-за этого остановил бы всю службу (проверено 02.01.2027, README).
+install -d -m 755 /etc/systemd/system/nginx.service.d
+cat > /etc/systemd/system/nginx.service.d/april.conf <<'EOT'
+# Пишет infra/ha/nginx/install.sh
+[Unit]
+# Не сдаваться после пяти неудачных запусков подряд
+StartLimitIntervalSec=0
+[Service]
+Restart=on-failure
+RestartSec=2
+OOMPolicy=continue
+EOT
+systemctl daemon-reload
+
 log "таблицы, шаблоны и общие правила → $APRIL_NGINX_DIR"
 # Скрипты запускаются из этого каталога репозитория; на узел кладутся данные. Таблицы и шаблоны
 # из репозитория перезаписываются при каждом запуске (правда — в репозитории), лишние локальные файлы не удаляются.
